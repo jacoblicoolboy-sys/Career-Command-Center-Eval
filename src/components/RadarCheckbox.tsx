@@ -25,14 +25,14 @@ export function RadarCheckbox({
         className={cn(
           "relative mt-1 inline-block size-[18px] shrink-0 rounded-full border transition-all duration-200",
           checked
-            ? "border-live shadow-[0_0_10px_rgba(34,211,238,0.5)]"
+            ? "border-live shadow-[0_0_10px_rgba(8,145,178,0.35)]"
             : "border-line group-hover:border-dim"
         )}
       >
         <span
           className={cn(
             "absolute left-1/2 top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-200",
-            checked ? "scale-100 bg-live shadow-[0_0_6px_rgba(34,211,238,0.9)]" : "scale-0 bg-transparent"
+            checked ? "scale-100 bg-live shadow-[0_0_6px_rgba(8,145,178,0.6)]" : "scale-0 bg-transparent"
           )}
         />
       </span>

@@ -17,8 +17,8 @@ export default defineConfig({
         name: "职业作战指挥台",
         short_name: "作战指挥台",
         description: "个人职业发展指挥台：现状、待办、方向、薪资、纪律与话术。",
-        theme_color: "#050810",
-        background_color: "#050810",
+        theme_color: "#f5f6f9",
+        background_color: "#f5f6f9",
         display: "standalone",
         start_url: "./",
         icons: [

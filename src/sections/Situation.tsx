@@ -27,7 +27,7 @@ export default function Situation() {
             <li key={c.company} className="relative">
               <span
                 aria-hidden
-                className="absolute -left-[31px] top-1.5 size-2.5 rounded-full border border-live bg-ink shadow-[0_0_8px_rgba(34,211,238,0.7)]"
+                className="absolute -left-[31px] top-1.5 size-2.5 rounded-full border border-live bg-panel shadow-[0_0_8px_rgba(8,145,178,0.4)]"
               />
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <span className="text-[15px] font-bold text-slate-100">{c.company}</span>

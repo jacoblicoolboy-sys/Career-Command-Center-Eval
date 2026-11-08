@@ -9,10 +9,10 @@ export function StatusDot({
   className?: string;
 }) {
   const color = {
-    live: "bg-live shadow-[0_0_8px_rgba(34,211,238,0.9)]",
-    safe: "bg-safe shadow-[0_0_8px_rgba(52,211,153,0.9)]",
-    warn: "bg-warn shadow-[0_0_8px_rgba(251,191,36,0.9)]",
-    crit: "bg-crit shadow-[0_0_8px_rgba(248,113,113,0.9)]",
+    live: "bg-live shadow-[0_0_8px_rgba(8,145,178,0.55)]",
+    safe: "bg-safe shadow-[0_0_8px_rgba(5,150,105,0.55)]",
+    warn: "bg-warn shadow-[0_0_8px_rgba(180,83,9,0.55)]",
+    crit: "bg-crit shadow-[0_0_8px_rgba(220,38,38,0.55)]",
     off: "bg-line",
   }[tone];
   return (
@@ -42,7 +42,7 @@ export function RadarLogo({ size = 34 }: { size?: number }) {
         className="absolute inset-0 animate-radar-sweep rounded-full"
         style={{
           background:
-            "conic-gradient(from 0deg, rgba(34,211,238,0.55), transparent 70deg, transparent 360deg)",
+            "conic-gradient(from 0deg, rgba(8,145,178,0.4), transparent 70deg, transparent 360deg)",
         }}
       />
       <span className="absolute left-1/2 top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-live" />

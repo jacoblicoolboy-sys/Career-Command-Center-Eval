@@ -44,7 +44,7 @@ export default function Salary() {
                     className={cn(
                       "h-full rounded-full",
                       isTarget
-                        ? "bg-safe shadow-[0_0_8px_rgba(52,211,153,0.5)]"
+                        ? "bg-safe shadow-[0_0_8px_rgba(5,150,105,0.4)]"
                         : isDip
                           ? "bg-crit/80"
                           : "bg-live/80"
