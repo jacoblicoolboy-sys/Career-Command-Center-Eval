@@ -3,6 +3,7 @@ import { RadarLogo, StatusDot } from "@/components/chrome";
 import { SECTIONS } from "@/data/content";
 import { cn } from "@/lib/utils";
 import Actions from "@/sections/Actions";
+import Jobs from "@/sections/Jobs";
 import Discipline from "@/sections/Discipline";
 import Overview from "@/sections/Overview";
 import Playbook from "@/sections/Playbook";
@@ -12,6 +13,7 @@ import Targets from "@/sections/Targets";
 
 const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) => void }>> = {
   overview: Overview,
+  jobs: Jobs,
   situation: Situation,
   actions: Actions,
   targets: Targets,
