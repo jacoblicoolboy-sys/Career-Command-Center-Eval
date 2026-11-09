@@ -5,6 +5,7 @@ import {
   type JobSearchResult,
   type OfficialJob,
 } from "@contracts/jobs";
+import { searchGenericCompany } from "./companySearch";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -355,25 +356,59 @@ async function search(companyId: CompanyId, keyword: string): Promise<OfficialJo
 export const jobsRoutes = new Hono();
 
 jobsRoutes.get("/search", async (c) => {
-  const companyId = str(c.req.query("company")) as CompanyId;
+  const companyId = str(c.req.query("company")) as CompanyId | "custom";
+  const companyName = str(c.req.query("companyName")).slice(0, 60);
   const keyword = str(c.req.query("keyword")).slice(0, 50);
-  const company = JOB_COMPANIES.find((item) => item.id === companyId);
-  if (!company) return c.json({ error: "暂不支持这家公司，请从目标公司列表中选择。" }, 400);
-
-  const cacheKey = `${companyId}::${keyword}`;
-  const cached = cache.get(cacheKey);
-  if (cached && Date.now() - cached.at < 10 * 60 * 1000) {
-    return c.json(cached.value);
+  const knownCompany = JOB_COMPANIES.find((item) => item.id === companyId);
+  const isCustom = companyId === "custom" && companyName.length >= 2;
+  if (!knownCompany && !isCustom) {
+    return c.json({ error: "请输入至少两个字的企业名称，或选择常用公司。" }, 400);
   }
 
-  const jobs = await search(companyId, keyword);
-  const value: JobSearchResult = {
-    company,
-    keyword,
-    total: jobs.length,
-    jobs,
-    fetchedAt: new Date().toISOString(),
-  };
+  const cacheKey = `${companyId}::${companyName}::${keyword}`;
+  const cached = cache.get(cacheKey);
+  const forceRefresh = c.req.query("refresh") === "1";
+  if (!forceRefresh && cached && Date.now() - cached.at < 10 * 60 * 1000) {
+    return c.json({ ...cached.value, fromCache: true });
+  }
+
+  let value: JobSearchResult;
+  const fetchedAt = new Date();
+  const cacheExpiresAt = new Date(fetchedAt.getTime() + 10 * 60 * 1000).toISOString();
+  if (isCustom) {
+    const result = await searchGenericCompany(companyName, keyword);
+    value = {
+      company: {
+        id: "custom",
+        name: companyName,
+        aliases: [companyName],
+        home: result.officialUrl,
+      },
+      keyword,
+      total: result.jobs.length,
+      jobs: result.jobs,
+      fetchedAt: fetchedAt.toISOString(),
+      cacheExpiresAt,
+      fromCache: false,
+      notice: result.notice,
+    };
+  } else {
+    const jobs = await search(companyId as CompanyId, keyword);
+    value = {
+      company: knownCompany!,
+      keyword,
+      total: jobs.length,
+      jobs,
+      fetchedAt: fetchedAt.toISOString(),
+      cacheExpiresAt,
+      fromCache: false,
+    };
+  }
   cache.set(cacheKey, { at: Date.now(), value });
   return c.json(value);
+});
+
+jobsRoutes.onError((error, c) => {
+  const message = error instanceof Error ? error.message : "官网检索暂时失败";
+  return c.json({ error: message || "官网检索暂时失败，请稍后重试。" }, 502);
 });

@@ -61,7 +61,7 @@ function CompanyPicker({
           list="company-options"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="输入或选择公司，如：腾讯"
+          placeholder="输入任意企业，如：大疆创新"
           className="h-11 bg-white pl-9"
         />
         <datalist id="company-options">
@@ -194,20 +194,21 @@ export default function Jobs() {
   const savedUrls = useMemo(() => new Set(savedJobs.map((job) => job.url)), [savedJobs]);
   const visibleSaved = savedJobs.filter((job) => job.active === (savedFilter === "active"));
 
-  function resolveCompany(): CompanyId | null {
+  function resolveCompany(): CompanyId | "custom" | null {
     const normalized = companyInput.trim().toLowerCase().replace(/\s/g, "");
+    if (normalized.length < 2) return null;
     return JOB_COMPANIES.find((company) =>
       [company.id, company.name, ...company.aliases].some(
         (alias) => alias.toLowerCase().replace(/\s/g, "") === normalized,
       ),
-    )?.id || null;
+    )?.id || "custom";
   }
 
-  async function searchJobs(event?: FormEvent) {
+  async function searchJobs(event?: FormEvent, forceRefresh = false) {
     event?.preventDefault();
     const companyId = resolveCompany();
     if (!companyId) {
-      setError("暂未接入这家公司。可选择下方六家公司，或输入公司全称、常用简称。");
+      setError("请输入至少两个字的企业名称，例如“大疆创新”。");
       return;
     }
     setLoading(true);
@@ -216,6 +217,8 @@ export default function Jobs() {
     setTab("search");
     try {
       const params = new URLSearchParams({ company: companyId, keyword: keyword.trim() });
+      if (companyId === "custom") params.set("companyName", companyInput.trim());
+      if (forceRefresh) params.set("refresh", "1");
       const response = await fetch(`/api/jobs/search?${params}`);
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "检索失败");
@@ -237,7 +240,7 @@ export default function Jobs() {
       <SectionHeader
         code="LIVE"
         title="机会检索"
-        desc="直接查企业官方招聘网站。岗位名称、职责、要求与链接均来自官网，点击即可跳转。"
+        desc="常用公司直接查官网；也可输入其他企业名称，先发现官方招聘入口再检索。官网结果缓存 10 分钟，可手动刷新。"
       />
 
       <div className="mb-6 flex w-fit rounded-lg border border-[#dfdbd2] bg-[#f4f1ea] p-1">
@@ -298,12 +301,24 @@ export default function Jobs() {
               <div className="mb-2 flex flex-wrap items-end justify-between gap-2 border-b border-[#dcd6cb] pb-3">
                 <div>
                   <h3 className="font-bold text-slate-900">{result.company.name} · {result.keyword || "全部岗位"}</h3>
-                  <p className="mt-1 text-xs text-slate-400">本次返回 {result.total} 条 · 官网实时检索</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    本次返回 {result.total} 条 · {result.fromCache ? "10 分钟内缓存" : "刚刚从官网获取"} · {new Date(result.fetchedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}
+                  </p>
                 </div>
-                <a href={result.company.home} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-[#bd3d2b]">
-                  访问招聘官网 <ExternalLink className="size-3" />
-                </a>
+                <div className="flex items-center gap-3">
+                  <Button variant="ghost" size="sm" onClick={() => searchJobs(undefined, true)} className="h-8 px-2 text-xs">
+                    <RotateCcw className="size-3.5" />刷新官网
+                  </Button>
+                  <a href={result.company.home} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-[#bd3d2b]">
+                    访问招聘官网 <ExternalLink className="size-3" />
+                  </a>
+                </div>
               </div>
+              {result.notice && (
+                <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" />{result.notice}
+                </div>
+              )}
               {result.jobs.length ? result.jobs.map((job) => (
                 <ResultCard key={job.url} job={job} saved={savedUrls.has(job.url)} onSave={() => saveJob(job)} />
               )) : (

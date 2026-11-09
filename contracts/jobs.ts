@@ -1,7 +1,7 @@
 export type CompanyId = "tencent" | "netease" | "mihoyo" | "lilith" | "37" | "bytedance";
 
 export type JobCompany = {
-  id: CompanyId;
+  id: CompanyId | "custom";
   name: string;
   aliases: string[];
   home: string;
@@ -48,7 +48,7 @@ export const JOB_COMPANIES: JobCompany[] = [
 
 export type OfficialJob = {
   id: string;
-  companyId: CompanyId;
+  companyId: CompanyId | "custom";
   company: string;
   title: string;
   location: string;
@@ -66,4 +66,7 @@ export type JobSearchResult = {
   total: number;
   jobs: OfficialJob[];
   fetchedAt: string;
+  cacheExpiresAt: string;
+  fromCache?: boolean;
+  notice?: string;
 };
