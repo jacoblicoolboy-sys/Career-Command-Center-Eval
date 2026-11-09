@@ -11,6 +11,7 @@ import { log } from "./lib/logger";
 import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 import { jobsRoutes } from "./routes/jobs";
+import { githubRoutes } from "./routes/github";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -78,8 +79,9 @@ app.post(
   bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.body(null, 413) }),
   handleClientLog,
 );
-// 企业官网岗位检索，必须早于 /api/* 404。
+// 企业官网岗位检索与 GitHub 只读连接，必须早于 /api/* 404。
 app.route("/api/jobs", jobsRoutes);
+app.route("/api/github", githubRoutes);
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 
 // Unhandled request errors must reach /tmp/kimi-logs/app.log, not just stdout:

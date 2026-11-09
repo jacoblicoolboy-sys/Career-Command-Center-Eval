@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import Actions from "@/sections/Actions";
 import AutoLab from "@/sections/AutoLab";
 import CareerCopilot from "@/sections/CareerCopilot";
+import GitHubPanel from "@/sections/GitHubPanel";
 import Jobs from "@/sections/Jobs";
 import Overview from "@/sections/Overview";
 import Situation from "@/sections/Situation";
@@ -17,6 +18,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) 
   actions: Actions,
   careerCopilot: CareerCopilot,
   autoLab: AutoLab,
+  github: GitHubPanel,
   strategy: Strategy,
   // 兼容旧版导航链接，全部归入求职策略。
   targets: Strategy,
@@ -163,9 +165,9 @@ export default function Home() {
           {!isEmbeddedProject && (
             <footer className="mx-auto mt-10 max-w-4xl border-t border-line pt-4 pb-2">
               <p className="font-mono text-[11px] leading-5 text-dim">
-                DATA: LOCAL ONLY · 勾选记录保存在本机浏览器
+                LOCAL: 勾选与收藏记录保存在本机浏览器
                 <br />
-                SRC: 2026.11 职业策略对谈 · 内容可在 src/data/content.ts 中扩展
+                GITHUB: 官方 API 只读连接 · 令牌不写入浏览器存储
               </p>
             </footer>
           )}
