@@ -8,6 +8,7 @@ import CareerCopilot from "@/sections/CareerCopilot";
 import GitHubPanel from "@/sections/GitHubPanel";
 import Jobs from "@/sections/Jobs";
 import Overview from "@/sections/Overview";
+import ResumeLibrary from "@/sections/ResumeLibrary";
 import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
 
@@ -16,6 +17,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) 
   jobs: Jobs,
   situation: Situation,
   actions: Actions,
+  resumes: ResumeLibrary,
   careerCopilot: CareerCopilot,
   autoLab: AutoLab,
   github: GitHubPanel,
