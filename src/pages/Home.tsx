@@ -3,6 +3,8 @@ import { RadarLogo, StatusDot } from "@/components/chrome";
 import { SECTIONS } from "@/data/content";
 import { cn } from "@/lib/utils";
 import Actions from "@/sections/Actions";
+import AutoLab from "@/sections/AutoLab";
+import CareerCopilot from "@/sections/CareerCopilot";
 import Jobs from "@/sections/Jobs";
 import Overview from "@/sections/Overview";
 import Situation from "@/sections/Situation";
@@ -13,6 +15,8 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) 
   jobs: Jobs,
   situation: Situation,
   actions: Actions,
+  careerCopilot: CareerCopilot,
+  autoLab: AutoLab,
   strategy: Strategy,
   // 兼容旧版导航链接，全部归入求职策略。
   targets: Strategy,
@@ -57,6 +61,7 @@ export default function Home() {
   }, []);
 
   const ActiveSection = SECTION_COMPONENTS[active];
+  const isEmbeddedProject = active === "careerCopilot" || active === "autoLab";
 
   return (
     <div className="min-h-dvh">
@@ -148,17 +153,22 @@ export default function Home() {
         </aside>
 
         {/* 主内容 */}
-        <main className="min-w-0 flex-1 px-4 py-6 md:ml-60 md:px-8 md:py-8">
-          <div className="mx-auto max-w-4xl">
+        <main className={cn(
+          "min-w-0 flex-1 md:ml-60",
+          isEmbeddedProject ? "px-0 py-0" : "px-4 py-6 md:px-8 md:py-8",
+        )}>
+          <div className={cn("mx-auto", isEmbeddedProject ? "max-w-none" : "max-w-4xl")}>
             <ActiveSection go={go} />
           </div>
-          <footer className="mx-auto mt-10 max-w-4xl border-t border-line pt-4 pb-2">
-            <p className="font-mono text-[11px] leading-5 text-dim">
-              DATA: LOCAL ONLY · 勾选记录保存在本机浏览器
-              <br />
-              SRC: 2026.11 职业策略对谈 · 内容可在 src/data/content.ts 中扩展
-            </p>
-          </footer>
+          {!isEmbeddedProject && (
+            <footer className="mx-auto mt-10 max-w-4xl border-t border-line pt-4 pb-2">
+              <p className="font-mono text-[11px] leading-5 text-dim">
+                DATA: LOCAL ONLY · 勾选记录保存在本机浏览器
+                <br />
+                SRC: 2026.11 职业策略对谈 · 内容可在 src/data/content.ts 中扩展
+              </p>
+            </footer>
+          )}
         </main>
       </div>
     </div>
