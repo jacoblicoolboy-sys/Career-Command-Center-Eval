@@ -4,22 +4,21 @@ import { SECTIONS } from "@/data/content";
 import { cn } from "@/lib/utils";
 import Actions from "@/sections/Actions";
 import Jobs from "@/sections/Jobs";
-import Discipline from "@/sections/Discipline";
 import Overview from "@/sections/Overview";
-import Playbook from "@/sections/Playbook";
-import Salary from "@/sections/Salary";
 import Situation from "@/sections/Situation";
-import Targets from "@/sections/Targets";
+import Strategy from "@/sections/Strategy";
 
 const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) => void }>> = {
   overview: Overview,
   jobs: Jobs,
   situation: Situation,
   actions: Actions,
-  targets: Targets,
-  salary: Salary,
-  discipline: Discipline,
-  playbook: Playbook,
+  strategy: Strategy,
+  // 兼容旧版导航链接，全部归入求职策略。
+  targets: Strategy,
+  salary: Strategy,
+  discipline: Strategy,
+  playbook: Strategy,
 };
 
 function useClock() {

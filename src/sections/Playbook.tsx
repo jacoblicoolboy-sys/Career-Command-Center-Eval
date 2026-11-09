@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Collapsible, SectionHeader, StatusDot, Tag } from "@/components/chrome";
 import { SCRIPTS } from "@/data/content";
 
-export default function Playbook() {
+export default function Playbook({ embedded = false }: { embedded?: boolean }) {
   const [copied, setCopied] = useState<number | null>(null);
 
   const copy = async (text: string, i: number) => {
@@ -17,11 +17,11 @@ export default function Playbook() {
 
   return (
     <div className="animate-fade-up">
-      <SectionHeader
+      {!embedded && <SectionHeader
         code="SCRIPT // 通讯话术"
         title="面试话术库"
         desc="每一条都对应一个真实会被问到的场景。点卡片展开，可一键复制。"
-      />
+      />}
 
       <div className="mb-4 flex items-start gap-3 rounded-md border border-live/25 bg-live/5 p-4">
         <StatusDot tone="live" className="mt-1.5" />

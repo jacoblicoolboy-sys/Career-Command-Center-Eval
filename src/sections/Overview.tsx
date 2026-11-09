@@ -123,7 +123,7 @@ export default function Overview({ go }: { go: (id: string) => void }) {
           <p className="text-sm leading-6 text-slate-300">{POSITIONING.detail}</p>
           <button
             type="button"
-            onClick={() => go("targets")}
+            onClick={() => go("strategy")}
             className="mt-4 cursor-pointer rounded-sm border border-line px-4 py-2 font-mono text-xs tracking-wider text-dim transition-colors duration-150 hover:border-safe/50 hover:text-safe"
           >
             查看投递方向 →

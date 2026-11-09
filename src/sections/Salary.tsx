@@ -4,14 +4,14 @@ import { cn } from "@/lib/utils";
 
 const MAX = 22;
 
-export default function Salary() {
+export default function Salary({ embedded = false }: { embedded?: boolean }) {
   return (
     <div className="animate-fade-up">
-      <SectionHeader
+      {!embedded && <SectionHeader
         code="PAY // 弹药基数"
         title="薪资锚点"
         desc="12K 是外包结构的折价，不是你的市场价。谈判用峰值 18K 流水 + 外部 offer 做杠杆。"
-      />
+      />}
 
       {/* 轨迹图 */}
       <div className="panel-card mb-5 p-5">

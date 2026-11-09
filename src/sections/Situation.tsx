@@ -7,6 +7,7 @@ import {
   RESUME_JOBS,
   RESUME_SKILLS,
   RISKS,
+  SITUATION_ANALYSIS,
   STRENGTHS,
 } from "@/data/content";
 
@@ -28,8 +29,30 @@ export default function Situation() {
       <SectionHeader
         code="SITREP // 态势报告"
         title="我的现状"
-        desc="概况 + 完整简历档案。这里同时是信息储存区：简历全文、个人信息都在，随时增补。"
+        desc="先判断当前职业状态，再看完整简历。重点不是复述经历，而是明确市场价值、可迁移能力和下一步选择。"
       />
+
+      {/* 现状分析与判断 */}
+      <section className="mb-6" aria-labelledby="situation-analysis-title">
+        <div className="mb-4 flex items-end justify-between gap-3">
+          <div>
+            <div className="label-tech mb-1.5 flex items-center gap-2"><StatusDot tone="warn" />DIAGNOSIS · 现状诊断</div>
+            <h2 id="situation-analysis-title" className="text-lg font-bold text-slate-100">你现在卡在哪里，又该怎么走</h2>
+          </div>
+          <span className="hidden font-mono text-[11px] text-dim sm:block">结论基于当前履历与薪资</span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {SITUATION_ANALYSIS.map((item, i) => (
+            <article key={item.label} className="panel-card p-5">
+              <div className="mb-3 flex items-center gap-2 font-mono text-[11px] tracking-wider text-live">
+                <span>{String(i + 1).padStart(2, "0")}</span><span>{item.label}</span>
+              </div>
+              <h3 className="text-[15px] font-bold leading-6 text-slate-100">{item.title}</h3>
+              <p className="mt-2 text-sm leading-6 text-slate-300">{item.text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
 
       {/* 个人档案 */}
       <div className="panel-card mb-5 p-5">

@@ -1,14 +1,14 @@
 import { SectionHeader, StatusDot, Tag } from "@/components/chrome";
 import { TARGETS } from "@/data/content";
 
-export default function Targets() {
+export default function Targets({ embedded = false }: { embedded?: boolean }) {
   return (
     <div className="animate-fade-up">
-      <SectionHeader
+      {!embedded && <SectionHeader
         code="TARGETS // 目标清单"
         title="投递方向"
         desc="纪律只有一条：游戏公司可以进，但岗位必须带 AI。纯内容/发行岗会把门票扔了。"
-      />
+      />}
 
       <div className="space-y-3">
         {TARGETS.map((t) => (
