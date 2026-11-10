@@ -30,7 +30,7 @@ export default function Overview({ go }: { go: (id: string) => void }) {
     <div className="animate-fade-up">
       <SectionHeader
         code="MISSION // 任务总览"
-        title="当前战役：用两年把身份洗成正编"
+        title="当前战役：两年内完成正编跃迁"
         desc="腾讯这段是门票也是弹药库。蹲满、挖数字、拿 offer、谈转正——四件事并行。"
       />
 
