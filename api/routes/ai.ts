@@ -10,11 +10,33 @@ const MINUTE_LIMIT = 4;
 const DAY_LIMIT = 40;
 const REQUEST_TIMEOUT = 90_000;
 
+type AiModelOption = {
+  id: string;
+  name: string;
+  provider: string;
+  cost: "free" | "credits";
+  costLabel: string;
+  description: string;
+  baseUrl?: string;
+  apiKeyEnv?: string;
+};
+
+const DEFAULT_MODEL_OPTION: AiModelOption = {
+  id: DEFAULT_MODEL,
+  name: "DeepSeek R1 8B",
+  provider: "SiliconFlow",
+  cost: "free",
+  costLabel: "免费",
+  description: "当前默认模型，适合简历分析与改写。",
+  apiKeyEnv: "SILICONFLOW_API_KEY",
+};
+
 const requestSchema = z.object({
   resumeText: z.string().trim().min(80, "请先提供至少 80 个字的简历内容。").max(20_000, "简历内容过长，请先精简到 2 万字以内。"),
   jobText: z.string().trim().min(40, "JD 内容太短，请至少粘贴 40 个字。").max(12_000, "JD 内容过长，请先精简到 1.2 万字以内。"),
   role: z.string().trim().max(120).optional(),
   company: z.string().trim().max(120).optional(),
+  model: z.string().trim().max(160).optional(),
 });
 
 type AiAdvice = { title: string; body: string; tag: string };
@@ -64,11 +86,45 @@ const cache = new Map<string, CacheEntry>();
 
 export const aiRoutes = new Hono();
 
-function aiConfig() {
-  const apiKey = process.env.SILICONFLOW_API_KEY || process.env.AI_API_KEY || "";
-  const baseUrl = (process.env.AI_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
-  const model = process.env.AI_MODEL || DEFAULT_MODEL;
-  return { apiKey, baseUrl, model };
+function modelOptions(): AiModelOption[] {
+  const fallback = [{ ...DEFAULT_MODEL_OPTION, id: process.env.AI_MODEL || DEFAULT_MODEL }];
+  const raw = process.env.AI_MODELS_JSON;
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return fallback;
+    const options = parsed.map((item): AiModelOption | null => {
+      if (!item || typeof item !== "object") return null;
+      const value = item as Record<string, unknown>;
+      const id = typeof value.id === "string" ? value.id.trim() : "";
+      if (!id) return null;
+      const cost = value.cost === "credits" ? "credits" : "free";
+      return {
+        id,
+        name: typeof value.name === "string" && value.name.trim() ? value.name.trim().slice(0, 80) : id,
+        provider: typeof value.provider === "string" ? value.provider.trim().slice(0, 60) : "模型服务",
+        cost,
+        costLabel: cost === "free" ? "免费" : "消耗额度",
+        description: typeof value.description === "string" ? value.description.trim().slice(0, 160) : "",
+        baseUrl: typeof value.baseUrl === "string" ? value.baseUrl : undefined,
+        apiKeyEnv: typeof value.apiKeyEnv === "string" ? value.apiKeyEnv : undefined,
+      };
+    }).filter((item): item is AiModelOption => Boolean(item));
+    return options.length ? options : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function aiConfig(requestedModel?: string) {
+  const options = modelOptions();
+  const option = options.find((item) => item.id === requestedModel) || options[0];
+  if (requestedModel && option.id !== requestedModel) {
+    throw Object.assign(new Error("这个模型尚未在网站服务端开放，请从列表中选择。"), { status: 400 });
+  }
+  const apiKey = process.env[option.apiKeyEnv || "SILICONFLOW_API_KEY"] || process.env.AI_API_KEY || "";
+  const baseUrl = (option.baseUrl || process.env.AI_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
+  return { apiKey, baseUrl, model: option.id, option };
 }
 
 function clientIp(c: { req: { header: (name: string) => string | undefined } }) {
@@ -209,7 +265,7 @@ function extractJson(text: string): unknown {
 
 function cacheKey(input: z.infer<typeof requestSchema>) {
   return createHash("sha256")
-    .update(JSON.stringify([input.resumeText, input.jobText, input.role || "", input.company || ""]))
+    .update(JSON.stringify([input.resumeText, input.jobText, input.role || "", input.company || "", input.model || modelOptions()[0]?.id || DEFAULT_MODEL]))
     .digest("hex");
 }
 
@@ -259,7 +315,7 @@ function buildPrompt(input: z.infer<typeof requestSchema>) {
 }
 
 async function callModel(input: z.infer<typeof requestSchema>) {
-  const { apiKey, baseUrl, model } = aiConfig();
+  const { apiKey, baseUrl, model } = aiConfig(input.model);
   if (!apiKey) {
     throw Object.assign(new Error("模型服务尚未配置。"), { status: 503 });
   }
@@ -334,6 +390,26 @@ aiRoutes.post("/resume", bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json
     const status = typeof err.status === "number" && err.status >= 400 && err.status < 600 ? err.status : 502;
     return c.json({ error: err.message || "模型分析暂时失败，请稍后重试。" }, status as 502);
   }
+});
+
+aiRoutes.get("/models", (c) => {
+  const options = modelOptions();
+  const defaultModel = options[0]?.id || DEFAULT_MODEL;
+  return c.json({
+    defaultModel,
+    models: options.map((option) => {
+      const { apiKey } = aiConfig(option.id);
+      return {
+        id: option.id,
+        name: option.name,
+        provider: option.provider,
+        cost: option.cost,
+        costLabel: option.costLabel,
+        description: option.description,
+        configured: Boolean(apiKey),
+      };
+    }),
+  });
 });
 
 aiRoutes.get("/status", (c) => {
