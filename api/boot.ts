@@ -14,6 +14,7 @@ import { jobsRoutes } from "./routes/jobs";
 import { githubRoutes } from "./routes/github";
 import { resumeRoutes } from "./routes/resumes";
 import { aiRoutes } from "./routes/ai";
+import { voiceRoutes } from "./routes/voice";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -86,6 +87,7 @@ app.route("/api/jobs", jobsRoutes);
 app.route("/api/github", githubRoutes);
 app.route("/api/resumes", resumeRoutes);
 app.route("/api/ai", aiRoutes);
+app.route("/api/voice", voiceRoutes);
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 
 // Unhandled request errors must reach /tmp/kimi-logs/app.log, not just stdout:

@@ -11,6 +11,7 @@ import Overview from "@/sections/Overview";
 import ResumeLibrary from "@/sections/ResumeLibrary";
 import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
+import VoiceDialogue from "@/sections/VoiceDialogue";
 
 const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) => void }>> = {
   overview: Overview,
@@ -20,6 +21,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) 
   resumes: ResumeLibrary,
   careerCopilot: CareerCopilot,
   autoLab: AutoLab,
+  voiceDialogue: VoiceDialogue,
   github: GitHubPanel,
   strategy: Strategy,
   // 兼容旧版导航链接，全部归入求职策略。
@@ -65,7 +67,7 @@ export default function Home() {
   }, []);
 
   const ActiveSection = SECTION_COMPONENTS[active];
-  const isEmbeddedProject = active === "careerCopilot" || active === "autoLab";
+  const isEmbeddedProject = active === "careerCopilot" || active === "autoLab" || active === "voiceDialogue";
 
   return (
     <div className="min-h-dvh">
