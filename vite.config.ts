@@ -58,6 +58,9 @@ export default defineConfig({
   envDir: path.resolve(__dirname),
   build: {
     outDir: path.resolve(__dirname, "dist/public"),
-    emptyOutDir: true,
+    // 公开目录由 scripts/prepare-public.mjs 在 Vite 前复制；FUSE 工作区里
+    // Vite 的递归 publicDir 拷贝偶发 ENOENT，不适合生产构建。
+    emptyOutDir: false,
+    copyPublicDir: false,
   },
 });

@@ -1,4 +1,5 @@
-export type CompanyId = "tencent" | "netease" | "mihoyo" | "lilith" | "37" | "bytedance";
+export type CompanyId =
+  "tencent" | "netease" | "mihoyo" | "lilith" | "37" | "bytedance";
 
 export type JobCompany = {
   id: CompanyId | "custom";
@@ -60,13 +61,105 @@ export type OfficialJob = {
   url: string;
 };
 
+export type JobKeywordGroup = {
+  label: string;
+  terms: string[];
+  total: number;
+  jobs: OfficialJob[];
+};
+
+export type JobCandidate = {
+  title: string;
+  url: string;
+  snippet: string;
+  score: number;
+  kind: "recommended" | "alternative";
+};
+
+export type JobSearchStatus =
+  | "ok"
+  | "not-confirmed"
+  | "no-jobs"
+  | "no-exact-matches"
+  | "dynamic-unreadable";
+
 export type JobSearchResult = {
   company: JobCompany;
   keyword: string;
   total: number;
   jobs: OfficialJob[];
+  keywordGroups: JobKeywordGroup[];
+  status: JobSearchStatus;
+  parser?: string;
+  candidates?: JobCandidate[];
+  requiresSelection?: boolean;
+  selectedOfficialUrl?: string;
   fetchedAt: string;
   cacheExpiresAt: string;
   fromCache?: boolean;
   notice?: string;
+  warnings?: string[];
 };
+
+// 固定词表，不使用模型；相似岗位只从官网真实返回结果中筛选。
+export const JOB_KEYWORD_EXPANSIONS: Record<string, string[]> = {
+  产品经理: [
+    "产品负责人",
+    "产品",
+    "Product Manager",
+    "需求分析师",
+    "业务分析师",
+  ],
+  项目经理: [
+    "项目专员",
+    "项目管理",
+    "Program Manager",
+    "Project Manager",
+    "Delivery Manager",
+  ],
+  数据分析师: [
+    "数据分析",
+    "商业分析",
+    "经营分析",
+    "Data Analyst",
+    "Business Analyst",
+  ],
+  设计师: [
+    "UI设计师",
+    "UX设计师",
+    "交互设计师",
+    "视觉设计师",
+    "Product Designer",
+  ],
+  运营: ["运营专员", "运营经理", "用户运营", "内容运营", "增长运营"],
+  工程师: [
+    "开发工程师",
+    "软件工程师",
+    "算法工程师",
+    "测试工程师",
+    "Software Engineer",
+  ],
+  AI: ["算法", "机器学习", "深度学习", "AIGC", "大模型"],
+  游戏: ["游戏策划", "游戏运营", "游戏开发", "Game Designer", "Game Producer"],
+};
+
+export function jobKeywordGroups(keyword: string): JobKeywordGroup[] {
+  const base = keyword.trim();
+  const primary = base || "全部岗位";
+  const groups: JobKeywordGroup[] = [
+    { label: primary, terms: base ? [base] : [], total: 0, jobs: [] },
+  ];
+  if (!base) return groups;
+
+  const normalized = base.toLowerCase().replace(/\s/g, "");
+  const expansionKey = normalized === "productmanager" ? "产品经理" : base;
+  const direct =
+    JOB_KEYWORD_EXPANSIONS[expansionKey] || JOB_KEYWORD_EXPANSIONS[normalized];
+  const similar = (direct || []).filter(
+    term => term.trim().toLowerCase().replace(/\s/g, "") !== normalized
+  );
+  if (similar.length) {
+    groups.push({ label: "相近岗位", terms: similar, total: 0, jobs: [] });
+  }
+  return groups;
+}

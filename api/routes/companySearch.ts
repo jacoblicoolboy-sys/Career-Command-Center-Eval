@@ -1,6 +1,13 @@
 import { createDecipheriv } from "node:crypto";
 import * as cheerio from "cheerio";
-import type { OfficialJob } from "@contracts/jobs";
+import {
+  jobKeywordGroups,
+  type JobCandidate,
+  type JobKeywordGroup,
+  type JobSearchStatus,
+  type OfficialJob,
+} from "@contracts/jobs";
+import { renderPageHtml } from "./browser";
 
 const UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -23,10 +30,65 @@ const THIRD_PARTY = [
   "glassdoor.com",
 ];
 
-type SearchLink = { title: string; url: string; snippet: string; score: number };
-type GenericResult = { officialUrl: string; jobs: OfficialJob[]; notice?: string };
+type JsonRecord = Record<string, unknown>;
 
-async function fetchText(url: string): Promise<{ text: string; finalUrl: string }> {
+type SearchLink = {
+  title: string;
+  url: string;
+  snippet: string;
+  score: number;
+};
+
+export type OfficialDiscovery = {
+  selected: SearchLink;
+  candidates: JobCandidate[];
+};
+
+export type GenericSearchResult = {
+  officialUrl: string;
+  keywordGroups: JobKeywordGroup[];
+  total: number;
+  jobs: OfficialJob[];
+  status: JobSearchStatus;
+  parser: string;
+  notice?: string;
+  warnings: string[];
+};
+
+type QueryPlanItem = {
+  groupIndex: number;
+  term: string;
+  detailLimit: number;
+};
+
+type ParsedPage = {
+  groups: JobKeywordGroup[];
+  parser: string;
+};
+
+function obj(value: unknown): JsonRecord {
+  return value && typeof value === "object" ? (value as JsonRecord) : {};
+}
+
+function list(value: unknown): JsonRecord[] {
+  return Array.isArray(value) ? (value as JsonRecord[]) : [];
+}
+
+function str(value: unknown): string {
+  return typeof value === "string"
+    ? value.trim()
+    : value == null
+      ? ""
+      : String(value);
+}
+
+function normalizeText(value: string): string {
+  return value.trim().toLowerCase().replace(/\s/g, "");
+}
+
+async function fetchText(
+  url: string
+): Promise<{ text: string; finalUrl: string }> {
   let currentUrl = url;
   const cookies = new Map<string, string>();
 
@@ -36,16 +98,26 @@ async function fetchText(url: string): Promise<{ text: string; finalUrl: string 
       headers: {
         "User-Agent": UA,
         Accept: "text/html,application/xhtml+xml",
-        ...(cookies.size ? { Cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join("; ") } : {}),
+        ...(cookies.size
+          ? {
+              Cookie: [...cookies]
+                .map(([key, value]) => `${key}=${value}`)
+                .join("; "),
+            }
+          : {}),
       },
       redirect: "manual",
-      signal: AbortSignal.timeout(16000),
+      signal: AbortSignal.timeout(16_000),
     });
 
     for (const cookie of response.headers.getSetCookie()) {
       const pair = cookie.split(";", 1)[0];
       const separator = pair.indexOf("=");
-      if (separator > 0) cookies.set(pair.slice(0, separator).trim(), pair.slice(separator + 1).trim());
+      if (separator > 0)
+        cookies.set(
+          pair.slice(0, separator).trim(),
+          pair.slice(separator + 1).trim()
+        );
     }
 
     if (![301, 302, 303, 307, 308].includes(response.status)) {
@@ -58,13 +130,27 @@ async function fetchText(url: string): Promise<{ text: string; finalUrl: string 
     const location = response.headers.get("location");
     if (!location) throw new Error("官网返回了无效重定向");
     const nextUrl = new URL(location, currentUrl);
-    if (!["http:", "https:"].includes(nextUrl.protocol)) throw new Error("官网重定向协议不受支持");
-    // 跨站跳转不携带原站 Cookie。
+    if (!["http:", "https:"].includes(nextUrl.protocol))
+      throw new Error("官网重定向协议不受支持");
     if (nextUrl.origin !== new URL(currentUrl).origin) cookies.clear();
     currentUrl = nextUrl.toString();
   }
 
   throw new Error("官网重定向次数过多");
+}
+
+async function fetchJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    signal: AbortSignal.timeout(18_000),
+    headers: {
+      "User-Agent": UA,
+      Accept: "application/json, text/plain, */*",
+      ...(init.headers || {}),
+    },
+  });
+  if (!response.ok) throw new Error(`接口返回 ${response.status}`);
+  return (await response.json()) as T;
 }
 
 function normalizeCompany(name: string): string {
@@ -78,14 +164,19 @@ function normalizeCompany(name: string): string {
 function eligibleLink(url: string): boolean {
   try {
     const parsed = new URL(url);
-    return ["http:", "https:"].includes(parsed.protocol) &&
-      !THIRD_PARTY.some((domain) => parsed.hostname.includes(domain));
+    return (
+      ["http:", "https:"].includes(parsed.protocol) &&
+      !THIRD_PARTY.some(domain => parsed.hostname.includes(domain))
+    );
   } catch {
     return false;
   }
 }
 
-async function bingSearch(query: string, company: string): Promise<SearchLink[]> {
+async function bingSearch(
+  query: string,
+  company: string
+): Promise<SearchLink[]> {
   const params = new URLSearchParams({ q: query, count: "10" });
   const { text } = await fetchText(`https://cn.bing.com/search?${params}`);
   const $ = cheerio.load(text);
@@ -100,209 +191,860 @@ async function bingSearch(query: string, company: string): Promise<SearchLink[]>
     const haystack = `${title} ${snippet}`.toLowerCase().replace(/\s/g, "");
     let score = 0;
     if (key && haystack.includes(key)) score += 6;
-    if (/招聘|诚聘|人才|加入我们|career|jobs|join us/i.test(haystack)) score += 5;
-    if (/career|jobs|join|recruit|apply|zhaopin|talent|^hr\./i.test(new URL(url).hostname)) score += 7;
-    if (/social|job|career|recruit|join|position/i.test(new URL(url).pathname)) score += 4;
+    if (/招聘|诚聘|人才|加入我们|career|jobs|join us/i.test(haystack))
+      score += 5;
+    if (
+      /career|jobs|join|recruit|apply|zhaopin|talent|^hr\./i.test(
+        new URL(url).hostname
+      )
+    )
+      score += 7;
+    if (/social|job|career|recruit|join|position/i.test(new URL(url).pathname))
+      score += 4;
     if (/social|社会招聘/i.test(haystack)) score += 4;
-    if (/campus|校园/i.test(haystack) && !/social|社会/i.test(haystack)) score -= 10;
+    if (/campus|校园/i.test(haystack) && !/social|社会/i.test(haystack))
+      score -= 10;
     if (/新闻|投资者|产品介绍|售后服务/.test(haystack)) score -= 3;
     results.push({ title, url, snippet, score });
   });
   return results;
 }
 
-async function discoverOfficial(company: string): Promise<SearchLink> {
+export async function discoverOfficial(
+  company: string
+): Promise<OfficialDiscovery> {
   // 中文公司名不加引号时，搜索引擎可能只按首字分词，返回大量无关结果。
   const queries = [`"${company}" 招聘`, `"${company}" 官方 社会招聘`];
-  const groups = await Promise.all(queries.map((query) => bingSearch(query, company)));
+  const groups = await Promise.all(
+    queries.map(query => bingSearch(query, company))
+  );
   const unique = new Map<string, SearchLink>();
   for (const item of groups.flat()) {
     const previous = unique.get(item.url);
     if (!previous || item.score > previous.score) unique.set(item.url, item);
   }
-  const candidates = [...unique.values()]
-    .filter((item) => item.score >= 8)
-    .sort((a, b) => b.score - a.score);
-  if (!candidates.length) {
-    throw new Error("暂时无法确认这家公司的官方招聘网站。可尝试输入完整公司名，例如“大疆创新”。");
+  const ranked = [...unique.values()].sort((a, b) => b.score - a.score);
+  const confirmed = ranked.filter(item => item.score >= 8);
+  if (!confirmed.length) {
+    throw new Error(
+      "暂时无法确认这家公司的官方招聘网站。可尝试输入完整公司名，例如“大疆创新”。"
+    );
   }
+
   // 求职检索优先社会招聘入口，避免被搜索排名更高的校招页面截走。
-  const nonCampus = candidates.filter((item) =>
-    !/campus|校园/i.test(`${item.url} ${item.title}`),
-  );
-  return nonCampus[0] || candidates[0];
+  const selected =
+    confirmed.find(item => !/campus|校园/i.test(`${item.url} ${item.title}`)) ||
+    confirmed[0];
+  const candidates = ranked
+    .filter(item => item.score >= 5)
+    .slice(0, 6)
+    .map(item => ({
+      title: item.title,
+      url: item.url,
+      snippet: item.snippet,
+      score: item.score,
+      kind:
+        item.url === selected.url
+          ? ("recommended" as const)
+          : ("alternative" as const),
+    }));
+
+  return { selected, candidates };
 }
 
-function decryptMoka(payload: JsonRecord, ivText: string): JsonRecord {
-  const encrypted = str(payload.data);
-  const key = str(payload.necromancer);
-  if (!encrypted || !key || !ivText) return payload;
-  const decipher = createDecipheriv("aes-128-cbc", Buffer.from(key), Buffer.from(ivText));
-  const decrypted = Buffer.concat([decipher.update(Buffer.from(encrypted, "base64")), decipher.final()]);
-  return JSON.parse(decrypted.toString("utf8")) as JsonRecord;
+function buildQueryPlan(keyword: string): {
+  groups: JobKeywordGroup[];
+  plan: QueryPlanItem[];
+} {
+  const groups = jobKeywordGroups(keyword).map(group => ({
+    ...group,
+    jobs: [],
+    total: 0,
+  }));
+  if (!keyword.trim())
+    return { groups, plan: [{ groupIndex: 0, term: "", detailLimit: 12 }] };
+
+  return {
+    groups,
+    plan: groups.flatMap((group, groupIndex) =>
+      (group.terms.length ? group.terms : [""])
+        .slice(0, groupIndex === 0 ? 1 : 5)
+        .map(term => ({
+          groupIndex,
+          term,
+          detailLimit: groupIndex === 0 ? 12 : 4,
+        }))
+    ),
+  };
 }
 
-type JsonRecord = Record<string, unknown>;
-function obj(value: unknown): JsonRecord {
-  return value && typeof value === "object" ? (value as JsonRecord) : {};
+function classifyJobs(
+  jobs: OfficialJob[],
+  groups: JobKeywordGroup[]
+): JobKeywordGroup[] {
+  const output = groups.map(group => ({
+    ...group,
+    jobs: [] as OfficialJob[],
+    total: 0,
+  }));
+  const seen = new Set<string>();
+  for (const job of jobs) {
+    const key = job.url || `${job.companyId}:${job.id}:${job.title}`;
+    if (!key || seen.has(key)) continue;
+    const title = normalizeText(job.title);
+    let groupIndex = groups.findIndex(group => {
+      if (!group.terms.length) return true;
+      return group.terms.some(term => title.includes(normalizeText(term)));
+    });
+    if (groupIndex < 0) continue;
+    seen.add(key);
+    output[groupIndex].jobs.push(job);
+  }
+  return output.map(group => ({ ...group, total: group.jobs.length }));
 }
-function list(value: unknown): JsonRecord[] {
-  return Array.isArray(value) ? (value as JsonRecord[]) : [];
+
+function mergeGroups(
+  current: JobKeywordGroup[],
+  incoming: JobKeywordGroup[]
+): JobKeywordGroup[] {
+  const output = current.map(group => ({ ...group, jobs: [...group.jobs] }));
+  const seen = new Set(output.flatMap(group => group.jobs.map(job => job.url)));
+  incoming.forEach((group, index) => {
+    for (const job of group.jobs) {
+      if (seen.has(job.url)) continue;
+      seen.add(job.url);
+      output[index]?.jobs.push(job);
+    }
+  });
+  return output.map(group => ({ ...group, total: group.jobs.length }));
 }
-function str(value: unknown): string {
-  return typeof value === "string" ? value.trim() : value == null ? "" : String(value);
-}
+
 function plainText(html: string): string {
   const $ = cheerio.load(html || "");
   $("p,div,li,br").each((_, el) => {
     if (el.tagName === "br") $(el).replaceWith("\n");
     else $(el).append("\n");
   });
-  return $.root().text().replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+  return $.root()
+    .text()
+    .replace(/ /g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n")
+    .trim();
 }
-function splitJobText(text: string): { description: string; requirement: string } {
-  const match = /(?:任职要求|职位要求|岗位要求|任职资格|任职条件|工作要求)[：:\s]*/.exec(text);
-  if (!match || match.index == null) return { description: text, requirement: "" };
+
+function splitJobText(text: string): {
+  description: string;
+  requirement: string;
+} {
+  const match =
+    /(?:任职要求|职位要求|岗位要求|任职资格|任职条件|工作要求)[：:\s]*/.exec(
+      text
+    );
+  if (!match || match.index == null)
+    return { description: text, requirement: "" };
   return {
-    description: text.slice(0, match.index).replace(/^(?:工作职责|职位职责|岗位职责|岗位描述)[：:\s]*/, "").trim(),
+    description: text
+      .slice(0, match.index)
+      .replace(/^(?:工作职责|职位职责|岗位职责|岗位描述)[：:\s]*/, "")
+      .trim(),
     requirement: text.slice(match.index + match[0].length).trim(),
   };
 }
 
-async function searchMoka(
+function dateOnly(value: unknown): string | undefined {
+  const text = str(value);
+  if (!text) return undefined;
+  const parsed = new Date(text);
+  if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+  return text.slice(0, 10);
+}
+
+function decryptMoka(payload: JsonRecord, ivText: string): JsonRecord {
+  const encrypted = str(payload.data);
+  const key = str(payload.necromancer);
+  if (!encrypted || !key || !ivText) return payload;
+  const decipher = createDecipheriv(
+    "aes-128-cbc",
+    Buffer.from(key),
+    Buffer.from(ivText)
+  );
+  const decrypted = Buffer.concat([
+    decipher.update(Buffer.from(encrypted, "base64")),
+    decipher.final(),
+  ]);
+  return JSON.parse(decrypted.toString("utf8")) as JsonRecord;
+}
+
+async function searchMokaQueries(
   company: string,
-  keyword: string,
   html: string,
   pageUrl: string,
-): Promise<OfficialJob[] | null> {
+  plan: QueryPlanItem[]
+): Promise<OfficialJob[]> {
   const $ = cheerio.load(html);
   const initValue = $("#init-data").attr("value");
-  if (!initValue || !html.includes("TurboApply")) return null;
+  if (!initValue || !html.includes("TurboApply")) return [];
   const init = JSON.parse(initValue) as JsonRecord;
   const org = obj(init.org);
   const orgId = str(org.id);
   const siteId = Number(org.siteId || init.siteId);
   const iv = str(init.aesIv);
-  if (!orgId || !siteId || !iv) return null;
+  if (!orgId || !siteId || !iv) return [];
   const origin = new URL(pageUrl).origin;
-  const response = await fetch(`${origin}/api/outer/ats-apply/website/jobs/v2`, {
-    method: "POST",
-    headers: {
-      "User-Agent": UA,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      Referer: pageUrl,
-    },
-    body: JSON.stringify({
-      orgId,
-      siteId,
-      limit: 12,
-      offset: 0,
-      needStat: true,
-      keyword,
-      site: "social",
-      locale: "zh-CN",
-    }),
-    signal: AbortSignal.timeout(18000),
-  });
-  if (!response.ok) throw new Error("官网岗位接口暂时不可用");
-  const encrypted = obj(await response.json());
-  const decrypted = decryptMoka(encrypted, iv);
-  const data = obj(obj(decrypted.data).jobs ? decrypted.data : obj(decrypted.data).data);
-  const jobs = list(data.jobs);
   const base = pageUrl.split("#")[0].replace(/\/$/, "");
-  return jobs.map((raw) => {
-    const id = str(raw.id);
-    const descriptionText = plainText(str(raw.jobDescription) || str(raw.description));
-    const parts = splitJobText(descriptionText);
-    const locations = list(raw.locations)
-      .map((location) => str(location.cityName) || str(location.provinceName))
-      .filter(Boolean);
+
+  const sets = await Promise.all(
+    plan.map(async query => {
+      const response = await fetch(
+        `${origin}/api/outer/ats-apply/website/jobs/v2`,
+        {
+          method: "POST",
+          headers: {
+            "User-Agent": UA,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Referer: pageUrl,
+          },
+          body: JSON.stringify({
+            orgId,
+            siteId,
+            limit: query.detailLimit,
+            offset: 0,
+            needStat: true,
+            keyword: query.term,
+            site: "social",
+            locale: "zh-CN",
+          }),
+          signal: AbortSignal.timeout(18_000),
+        }
+      );
+      if (!response.ok) throw new Error("Moka 岗位接口暂时不可用");
+      const encrypted = obj(await response.json());
+      const decrypted = decryptMoka(encrypted, iv);
+      const data = obj(
+        obj(decrypted.data).jobs ? decrypted.data : obj(decrypted.data).data
+      );
+      return list(data.jobs).map((raw): OfficialJob => {
+        const descriptionText = plainText(
+          str(raw.jobDescription) || str(raw.description)
+        );
+        const parts = splitJobText(descriptionText);
+        const locations = list(raw.locations)
+          .map(
+            location =>
+              str(obj(location).cityName) || str(obj(location).provinceName)
+          )
+          .filter(Boolean);
+        return {
+          id: str(raw.id),
+          companyId: "custom",
+          company,
+          title: str(raw.title),
+          location: [...new Set(locations)].join(" / ") || "地点见官网",
+          category: str(obj(raw.zhineng).name) || "社会招聘",
+          updatedAt:
+            str(raw.updatedAt || raw.publishedAt).slice(0, 10) || undefined,
+          description: parts.description,
+          requirement: parts.requirement,
+          url: `${base}/#/job/${str(raw.id)}`,
+        };
+      });
+    })
+  );
+
+  return sets.flat();
+}
+
+function workdaySitePath(url: string): { tenant: string; site: string } | null {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !/(^|\.)myworkdayjobs\.com$/.test(host) &&
+      !/(^|\.)myworkdaysite\.com$/.test(host)
+    )
+      return null;
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    const localeIndex = segments.findIndex(segment =>
+      /^[a-z]{2}-[A-Z]{2}$/.test(segment)
+    );
+    const site = segments[localeIndex >= 0 ? localeIndex + 1 : 0];
+    if (!site) return null;
+    return { tenant: parsed.hostname, site };
+  } catch {
+    return null;
+  }
+}
+
+async function searchWorkday(
+  company: string,
+  pageUrl: string,
+  plan: QueryPlanItem[]
+): Promise<OfficialJob[]> {
+  const target = workdaySitePath(pageUrl);
+  if (!target) return [];
+  const origin = new URL(pageUrl).origin;
+  const listUrl = `${origin}/wday/cxs/${encodeURIComponent(target.tenant)}/${encodeURIComponent(target.site)}/jobs`;
+  const sets = await Promise.all(
+    plan.map(async query => {
+      const data = await fetchJson<JsonRecord>(listUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Referer: pageUrl,
+        },
+        body: JSON.stringify({
+          appliedFacets: {},
+          limit: query.detailLimit,
+          offset: 0,
+          searchText: query.term,
+        }),
+      });
+      const postings = list(obj(data).jobPostings);
+      return Promise.all(
+        postings
+          .slice(0, query.detailLimit)
+          .map(async (raw): Promise<OfficialJob> => {
+            const posting = obj(raw);
+            const externalPath = str(posting.externalPath);
+            let description = "";
+            let requirement = "";
+            try {
+              const detail = await fetchJson<JsonRecord>(
+                `${origin}/wday/cxs/${encodeURIComponent(target.tenant)}/${encodeURIComponent(target.site)}/job${externalPath}`,
+                {
+                  headers: { Referer: pageUrl },
+                }
+              );
+              const info = obj(obj(detail).jobPostingInfo);
+              const text = plainText(str(info.description));
+              const parts = splitJobText(text);
+              description = parts.description;
+              requirement = parts.requirement;
+            } catch {
+              description = "完整岗位详情请打开官网查看。";
+            }
+            return {
+              id: externalPath || str(obj(posting.bulletFields).jobReqId),
+              companyId: "custom",
+              company,
+              title: str(posting.title),
+              location: str(posting.locationsText) || str(posting.location),
+              category: str(obj(posting.timeType).name) || "社会招聘",
+              updatedAt: dateOnly(posting.postedOn),
+              description,
+              requirement,
+              url: `${origin}${externalPath}`,
+            };
+          })
+      );
+    })
+  );
+  return sets.flat();
+}
+
+function findAvatureEntry(html: string, pageUrl: string): string | null {
+  try {
+    const originHost = new URL(pageUrl).hostname;
+    if (/\.avature\.(cn|com|net)$/i.test(originHost)) return pageUrl;
+    const $ = cheerio.load(html);
+    const links: string[] = [];
+    $("a[href]").each((_, element) => {
+      try {
+        const url = new URL($(element).attr("href") || "", pageUrl).toString();
+        if (/\.avature\.(cn|com|net)$/i.test(new URL(url).hostname))
+          links.push(url);
+      } catch {
+        // 忽略无效链接。
+      }
+    });
+    return (
+      links.find(url => /\/SearchJobs\/?$/i.test(url)) ||
+      links.find(url => /\/careers\/?$/i.test(url)) ||
+      links[0] ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function searchAvature(
+  company: string,
+  entryUrl: string,
+  plan: QueryPlanItem[]
+): Promise<OfficialJob[]> {
+  const entry = new URL(entryUrl);
+  const basePath = entry.pathname.replace(/\/+$/, "");
+  const searchPath = /\/SearchJobs$/i.test(basePath)
+    ? basePath
+    : `${basePath}/SearchJobs`;
+  const searchUrl = `${entry.origin}${searchPath}`;
+
+  const pages = await Promise.all(
+    plan.map(async query => {
+      if (!query.term) {
+        const response = await fetch(searchUrl, {
+          headers: { "User-Agent": UA, Referer: entryUrl },
+          signal: AbortSignal.timeout(18_000),
+        });
+        if (!response.ok) throw new Error("Avature 岗位接口暂时不可用");
+        return response.text();
+      }
+      const response = await fetch(searchUrl, {
+        method: "POST",
+        headers: {
+          "User-Agent": UA,
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "text/html,application/xhtml+xml",
+          Referer: entryUrl,
+        },
+        body: new URLSearchParams({ search: query.term }),
+        signal: AbortSignal.timeout(18_000),
+      });
+      if (!response.ok) throw new Error("Avature 岗位接口暂时不可用");
+      return response.text();
+    })
+  );
+
+  const cards = new Map<
+    string,
+    {
+      title: string;
+      url: string;
+      location: string;
+      category: string;
+      updatedAt?: string;
+      detailLimit: number;
+    }
+  >();
+  for (const [index, html] of pages.entries()) {
+    const query = plan[index];
+    const $ = cheerio.load(html);
+    $("article.article--result").each((_, element) => {
+      const titleAnchor = $(element).find("h3 a[href*='JobDetail/']").first();
+      const title = titleAnchor.text().replace(/\s+/g, " ").trim();
+      const url = titleAnchor.attr("href") || "";
+      if (!title || !url || cards.has(url)) return;
+      const info = $(element).find(".article__header__text__info span");
+      cards.set(url, {
+        title,
+        url: new URL(url, searchUrl).toString(),
+        location: info.first().text().trim() || "地点见官网",
+        category:
+          $(element)
+            .find(".article__header__text__subtitle")
+            .first()
+            .text()
+            .replace(/\s+/g, " ")
+            .trim() || "社会招聘",
+        updatedAt: info.eq(1).text().trim() || undefined,
+        detailLimit: query.detailLimit,
+      });
+    });
+  }
+
+  const selected = [...cards.values()].slice(0, 30);
+  return Promise.all(
+    selected.map(async (card): Promise<OfficialJob> => {
+      let text = "";
+      try {
+        const detail = await fetchText(card.url);
+        const detail$ = cheerio.load(detail.text);
+        detail$("script,style,nav,header,footer,svg").remove();
+        text = (
+          detail$(".article--details").text() ||
+          detail$("main").text() ||
+          detail$("body").text()
+        )
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, card.detailLimit <= 4 ? 10_000 : 16_000);
+      } catch {
+        // 列表卡片仍可打开官网详情。
+      }
+      const parts = splitJobText(text);
+      return {
+        id: card.url,
+        companyId: "custom",
+        company,
+        title: card.title,
+        location: card.location,
+        category: card.category,
+        updatedAt: card.updatedAt,
+        description: parts.description.slice(0, 6000),
+        requirement: parts.requirement.slice(0, 6000),
+        url: card.url,
+      };
+    })
+  );
+}
+
+function adapterBoard(url: string): { name: string; value: string } | null {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const first = parsed.pathname.split("/").filter(Boolean)[0] || "";
+    if (host === "boards.greenhouse.io" && first)
+      return { name: "greenhouse", value: first };
+    if (host === "jobs.lever.co" && first)
+      return { name: "lever", value: first };
+    if (host === "jobs.smartrecruiters.com" && first)
+      return { name: "smartrecruiters", value: first };
+    if (host.endsWith(".recruitee.com") && first !== "jobs")
+      return { name: "recruitee", value: parsed.hostname };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function searchGreenhouse(
+  company: string,
+  board: string
+): Promise<OfficialJob[]> {
+  const data = await fetchJson<unknown[]>(
+    `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs?content=true`
+  );
+  return (Array.isArray(data) ? data : []).map((raw): OfficialJob => {
+    const job = obj(raw);
+    const id = str(job.id);
+    const content = plainText(str(job.content));
+    const parts = splitJobText(content);
     return {
       id,
       companyId: "custom",
       company,
-      title: str(raw.title),
-      location: [...new Set(locations)].join(" / ") || "地点见官网",
-      category: str(obj(raw.zhineng).name) || "社会招聘",
-      updatedAt: str(raw.updatedAt || raw.publishedAt).slice(0, 10) || undefined,
+      title: str(job.title),
+      location: str(obj(job.location).name) || "地点见官网",
+      category: "社会招聘",
+      updatedAt: dateOnly(job.updated_at),
       description: parts.description,
       requirement: parts.requirement,
-      url: `${base}/#/job/${id}`,
-    } satisfies OfficialJob;
+      url:
+        str(job.absolute_url) ||
+        `https://boards.greenhouse.io/${board}/jobs/${id}`,
+    };
   });
 }
 
-async function searchStatic(
+async function searchLever(
+  company: string,
+  board: string
+): Promise<OfficialJob[]> {
+  const data = await fetchJson<unknown[]>(
+    `https://api.lever.co/v0/postings/${encodeURIComponent(board)}?mode=json`
+  );
+  return (Array.isArray(data) ? data : []).map((raw): OfficialJob => {
+    const job = obj(raw);
+    const id = str(job.id);
+    return {
+      id,
+      companyId: "custom",
+      company,
+      title: str(job.text),
+      location: str(obj(job.categories).location) || "地点见官网",
+      category:
+        str(obj(job.categories).team) ||
+        str(obj(job.categories).commitment) ||
+        "社会招聘",
+      department: str(obj(job.categories).team) || undefined,
+      updatedAt: dateOnly(job.createdAt),
+      description:
+        plainText(str(job.descriptionPlain) || str(job.description)) ||
+        "完整岗位详情请打开官网查看。",
+      requirement: "",
+      url: str(job.hostedUrl) || `https://jobs.lever.co/${board}/${id}`,
+    };
+  });
+}
+
+async function searchSmartRecruiters(
+  company: string,
+  board: string
+): Promise<OfficialJob[]> {
+  const data = await fetchJson<JsonRecord>(
+    `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(board)}/postings?limit=100`
+  );
+  return list(obj(data).content || obj(data).postings).map(
+    (raw): OfficialJob => {
+      const job = obj(raw);
+      const id = str(job.id || job.ref);
+      const sections = obj(job.jobAd).sections;
+      const section = obj(sections);
+      const descriptionText = plainText(
+        str(section.jobDescription) || str(job.description)
+      );
+      const parts = splitJobText(descriptionText);
+      return {
+        id,
+        companyId: "custom",
+        company,
+        title: str(job.name),
+        location:
+          [str(obj(job.location).city), str(obj(job.location).country)]
+            .filter(Boolean)
+            .join(" / ") || "地点见官网",
+        category: str(job.type) || "社会招聘",
+        updatedAt: dateOnly(job.releasedDate),
+        description: parts.description,
+        requirement:
+          plainText(str(section.qualifications) || str(job.requirements)) ||
+          parts.requirement,
+        url:
+          str(job.applyUrl) ||
+          str(obj(job).url) ||
+          `https://jobs.smartrecruiters.com/${board}/${id}`,
+      };
+    }
+  );
+}
+
+async function searchRecruitee(
+  company: string,
+  host: string
+): Promise<OfficialJob[]> {
+  const data = await fetchJson<unknown[]>(`https://${host}/api/offers/`);
+  return (Array.isArray(data) ? data : []).map((raw): OfficialJob => {
+    const job = obj(raw);
+    const id = str(job.id);
+    return {
+      id,
+      companyId: "custom",
+      company,
+      title: str(job.title),
+      location:
+        str(obj(job.location).city || obj(job.location).name) ||
+        str(job.location) ||
+        "地点见官网",
+      category: str(obj(job.department).name) || "社会招聘",
+      department: str(obj(job.department).name) || undefined,
+      updatedAt: dateOnly(job.created_at || job.published_at),
+      description:
+        plainText(str(job.description)) || "完整岗位详情请打开官网查看。",
+      requirement: plainText(str(job.requirements)),
+      url:
+        str(job.career_url) || str(obj(job).url) || `https://${host}/o/${id}`,
+    };
+  });
+}
+
+async function searchStaticQueries(
+  company: string,
+  plan: QueryPlanItem[],
+  html: string,
+  pageUrl: string
+): Promise<OfficialJob[]> {
+  const $ = cheerio.load(html);
+  const originHost = new URL(pageUrl).hostname.replace(/^www\./, "");
+  const candidates = new Map<
+    string,
+    { title: string; url: string; detailLimit: number }
+  >();
+
+  for (const query of plan) {
+    if (!query.term) continue;
+    const term = normalizeText(query.term);
+    $("a[href]").each((_, element) => {
+      const anchor = $(element);
+      const title = anchor.text().replace(/\s+/g, " ").trim();
+      if (!title || title.length > 120 || !normalizeText(title).includes(term))
+        return;
+      try {
+        const url = new URL(anchor.attr("href") || "", pageUrl).toString();
+        const host = new URL(url).hostname.replace(/^www\./, "");
+        if (
+          !eligibleLink(url) ||
+          (host !== originHost && !host.endsWith(`.${originHost}`))
+        )
+          return;
+        const previous = candidates.get(url);
+        if (!previous || query.detailLimit > previous.detailLimit) {
+          candidates.set(url, { title, url, detailLimit: query.detailLimit });
+        }
+      } catch {
+        // 忽略无效链接。
+      }
+    });
+  }
+
+  const selected = [...candidates.values()].slice(0, 30);
+  const jobs = await Promise.all(
+    selected.map(async ({ title, url, detailLimit }): Promise<OfficialJob> => {
+      let text = "";
+      try {
+        const detail = await fetchText(url);
+        const detail$ = cheerio.load(detail.text);
+        detail$("script,style,nav,header,footer,svg").remove();
+        text = (detail$("main").text() || detail$("body").text())
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, detailLimit <= 4 ? 10_000 : 16_000);
+      } catch {
+        // 列表链接仍可访问。
+      }
+      const parts = splitJobText(text);
+      return {
+        id: url,
+        companyId: "custom",
+        company,
+        title,
+        location: "地点见官网",
+        category: "社会招聘",
+        description: parts.description.slice(0, 6000),
+        requirement: parts.requirement.slice(0, 6000),
+        url,
+      };
+    })
+  );
+  return jobs;
+}
+
+async function parseGenericPage(
   company: string,
   keyword: string,
   html: string,
-  pageUrl: string,
-): Promise<OfficialJob[]> {
-  if (!keyword) return [];
-  const $ = cheerio.load(html);
-  const originHost = new URL(pageUrl).hostname.replace(/^www\./, "");
-  const candidates = new Map<string, { title: string; url: string }>();
-  $("a[href]").each((_, element) => {
-    const anchor = $(element);
-    const title = anchor.text().replace(/\s+/g, " ").trim();
-    const context = anchor.parent().text().replace(/\s+/g, " ").trim();
-    if (!title.includes(keyword) || title.length > 100) return;
-    try {
-      const url = new URL(anchor.attr("href") || "", pageUrl).toString();
-      const host = new URL(url).hostname.replace(/^www\./, "");
-      if (!eligibleLink(url) || (host !== originHost && !host.endsWith(`.${originHost}`))) return;
-      candidates.set(url, { title, url });
-    } catch {
-      // 忽略无效链接。
-    }
-  });
-  const selected = [...candidates.values()].slice(0, 10);
-  return Promise.all(selected.map(async ({ title, url }) => {
-    let text = "";
-    try {
-      const detail = await fetchText(url);
-      const detail$ = cheerio.load(detail.text);
-      detail$("script,style,nav,header,footer,svg").remove();
-      text = (detail$("main").text() || detail$("body").text())
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 16000);
-    } catch {
-      // 列表链接仍可访问。
-    }
-    const parts = splitJobText(text);
-    return {
-      id: url,
-      companyId: "custom",
-      company,
-      title,
-      location: "地点见官网",
-      category: "社会招聘",
-      description: parts.description.slice(0, 6000),
-      requirement: parts.requirement.slice(0, 6000),
-      url,
-    } satisfies OfficialJob;
-  }));
+  pageUrl: string
+): Promise<ParsedPage> {
+  const { groups, plan } = buildQueryPlan(keyword);
+
+  const mokaJobs = await searchMokaQueries(company, html, pageUrl, plan);
+  if (html.includes("TurboApply")) {
+    return { groups: classifyJobs(mokaJobs, groups), parser: "Moka" };
+  }
+
+  const avatureEntry = findAvatureEntry(html, pageUrl);
+  if (avatureEntry) {
+    const jobs = await searchAvature(company, avatureEntry, plan);
+    return { groups: classifyJobs(jobs, groups), parser: "Avature" };
+  }
+
+  if (workdaySitePath(pageUrl)) {
+    const jobs = await searchWorkday(company, pageUrl, plan);
+    return { groups: classifyJobs(jobs, groups), parser: "Workday" };
+  }
+
+  const board = adapterBoard(pageUrl);
+  if (board?.name === "greenhouse") {
+    const jobs = await searchGreenhouse(company, board.value);
+    return { groups: classifyJobs(jobs, groups), parser: "Greenhouse" };
+  }
+  if (board?.name === "lever") {
+    const jobs = await searchLever(company, board.value);
+    return { groups: classifyJobs(jobs, groups), parser: "Lever" };
+  }
+  if (board?.name === "smartrecruiters") {
+    const jobs = await searchSmartRecruiters(company, board.value);
+    return { groups: classifyJobs(jobs, groups), parser: "SmartRecruiters" };
+  }
+  if (board?.name === "recruitee") {
+    const jobs = await searchRecruitee(company, board.value);
+    return { groups: classifyJobs(jobs, groups), parser: "Recruitee" };
+  }
+
+  const staticJobs = await searchStaticQueries(company, plan, html, pageUrl);
+  return { groups: classifyJobs(staticJobs, groups), parser: "静态网页" };
 }
 
-export async function searchGenericCompany(company: string, keyword: string): Promise<GenericResult> {
-  const official = await discoverOfficial(company);
-  const page = await fetchText(official.url);
-  const mokaJobs = await searchMoka(company, keyword, page.text, page.finalUrl);
-  if (mokaJobs) {
-    return {
-      officialUrl: page.finalUrl,
-      jobs: mokaJobs,
-      notice: mokaJobs.length ? undefined : "已确认官方招聘网站，但没有找到匹配该关键词的岗位。",
-    };
+function primaryCount(groups: JobKeywordGroup[]): number {
+  return groups[0]?.total || 0;
+}
+
+function totalCount(groups: JobKeywordGroup[]): number {
+  return groups.reduce((sum, group) => sum + group.total, 0);
+}
+
+export async function searchGenericCompany(
+  company: string,
+  keyword: string,
+  officialUrl: string
+): Promise<GenericSearchResult> {
+  const page = await fetchText(officialUrl);
+  const parsed = await parseGenericPage(
+    company,
+    keyword,
+    page.text,
+    page.finalUrl
+  );
+  const warnings: string[] = [];
+  let groups = parsed.groups;
+  let parser = parsed.parser;
+  let rendered = false;
+
+  // 静态解析拿不到“完全匹配”时，再用真实浏览器渲染一次。动态适配器本身已经读到结构化接口，无需重复。
+  if (parser === "静态网页" && totalCount(groups) === 0) {
+    try {
+      const dynamicPage = await renderPageHtml(page.finalUrl);
+      const dynamicParsed = await parseGenericPage(
+        company,
+        keyword,
+        dynamicPage.html,
+        dynamicPage.finalUrl
+      );
+      if (totalCount(dynamicParsed.groups) > 0) {
+        groups = mergeGroups(groups, dynamicParsed.groups);
+        parser =
+          dynamicParsed.parser === "静态网页"
+            ? "动态网页"
+            : `${dynamicParsed.parser} · 动态渲染`;
+        rendered = true;
+      }
+    } catch (error) {
+      warnings.push(
+        error instanceof Error
+          ? `动态渲染失败：${error.message}`
+          : "动态渲染失败，当前环境可能不可用。"
+      );
+    }
   }
-  const jobs = await searchStatic(company, keyword, page.text, page.finalUrl);
+
+  const jobs = groups.flatMap(group => group.jobs);
+  const total = totalCount(groups);
+  const exact = primaryCount(groups);
+  let status: JobSearchStatus = "ok";
+  let notice: string | undefined;
+
+  if (!total) {
+    if (
+      parser === "Moka" ||
+      parser === "Avature" ||
+      parser === "Workday" ||
+      parser === "Greenhouse" ||
+      parser === "Lever" ||
+      parser === "SmartRecruiters" ||
+      parser === "Recruitee"
+    ) {
+      status = "no-jobs";
+      notice =
+        "官网岗位接口返回了 0 个匹配结果。这不等同于公司没有招聘，可能只是该入口未覆盖全部地区或岗位。";
+    } else if (warnings.length) {
+      status = "dynamic-unreadable";
+      notice =
+        "已找到官方招聘入口，但岗位可能由动态页面加载，当前无法自动读取。可打开官网继续查询。";
+    } else if (rendered) {
+      status = "no-exact-matches";
+      notice = "动态页面已读取，但没有找到主关键词或相近词匹配的岗位链接。";
+    } else {
+      status = "no-exact-matches";
+      notice =
+        "页面已读取，但没有找到主关键词或相近词匹配的岗位链接；这可能受静态解析能力限制。";
+    }
+  } else if (!exact) {
+    notice = `没有找到完全包含「${keyword}」的岗位，当前展示的是相近岗位结果。`;
+  } else if (parser === "静态网页") {
+    notice = "该企业使用通用官网解析，详情完整度以官网页面为准。";
+  }
+
   return {
     officialUrl: page.finalUrl,
-    jobs,
-    notice: jobs.length
-      ? "该企业使用通用官网解析，详情完整度以官网页面为准。"
-      : "已找到官方招聘入口，但该页面的岗位由动态程序加载，暂时无法自动读取。可打开官网继续查询。",
+    keywordGroups: groups,
+    total,
+    jobs: groups[0]?.jobs || [],
+    status,
+    parser,
+    notice,
+    warnings,
   };
 }

@@ -1,11 +1,13 @@
 import { Hono } from "hono";
 import {
   JOB_COMPANIES,
+  jobKeywordGroups,
   type CompanyId,
+  type JobKeywordGroup,
   type JobSearchResult,
   type OfficialJob,
 } from "@contracts/jobs";
-import { searchGenericCompany } from "./companySearch";
+import { discoverOfficial, searchGenericCompany } from "./companySearch";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -13,6 +15,21 @@ const UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const RESULT_LIMIT = 12;
 const cache = new Map<string, { at: number; value: JobSearchResult }>();
+const discoveryCache = new Map<
+  string,
+  { at: number; value: Awaited<ReturnType<typeof discoverOfficial>> }
+>();
+
+async function cachedDiscovery(companyName: string) {
+  const key = companyName.trim().toLowerCase();
+  const cached = discoveryCache.get(key);
+  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.value;
+  const value = await discoverOfficial(companyName);
+  discoveryCache.set(key, { at: Date.now(), value });
+  if (discoveryCache.size > 100)
+    discoveryCache.delete(discoveryCache.keys().next().value!);
+  return value;
+}
 
 function str(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -47,14 +64,14 @@ async function fetchJson<T>(url: string, init: RequestInit = {}): Promise<T> {
 }
 
 function companyName(id: CompanyId): string {
-  return JOB_COMPANIES.find((c) => c.id === id)?.name || id;
+  return JOB_COMPANIES.find(c => c.id === id)?.name || id;
 }
 
 function baseJob(
   companyId: CompanyId,
   id: string,
   title: string,
-  url: string,
+  url: string
 ): OfficialJob {
   return {
     id,
@@ -69,7 +86,10 @@ function baseJob(
   };
 }
 
-async function searchTencent(keyword: string): Promise<OfficialJob[]> {
+async function searchTencent(
+  keyword: string,
+  detailLimit = RESULT_LIMIT
+): Promise<OfficialJob[]> {
   const params = new URLSearchParams({
     timestamp: String(Date.now()),
     keyword,
@@ -79,37 +99,44 @@ async function searchTencent(keyword: string): Promise<OfficialJob[]> {
     area: "cn",
   });
   const data = await fetchJson<JsonRecord>(
-    `https://careers.tencent.com/tencentcareer/api/post/Query?${params}`,
+    `https://careers.tencent.com/tencentcareer/api/post/Query?${params}`
   );
   const posts = list(obj(obj(data.Data).Posts));
   return Promise.all(
-    posts.slice(0, RESULT_LIMIT).map(async (raw) => {
-      const p = obj(raw);
-      const postId = str(p.PostId) || String(p.RecruitPostId || "");
-      const url = `https://careers.tencent.com/jobdesc.html?postId=${postId}`;
-      let requirement = "";
-      try {
-        const detail = await fetchJson<JsonRecord>(
-          `https://careers.tencent.com/tencentcareer/api/post/ByPostId?postId=${encodeURIComponent(postId)}&language=zh-cn`,
-        );
-        requirement = str(obj(detail.Data).Requirement);
-      } catch {
-        // 列表已有职责，详情失败时仍保留官网跳转。
-      }
-      return {
-        ...baseJob("tencent", postId, str(p.RecruitPostName), url),
-        location: str(p.LocationName),
-        category: str(p.CategoryName),
-        department: [str(p.BGName), str(p.ProductName)].filter(Boolean).join(" · "),
-        updatedAt: str(p.LastUpdateTime),
-        description: str(p.Responsibility),
-        requirement,
-      };
-    }),
+    posts
+      .slice(0, Math.max(1, Math.min(RESULT_LIMIT, detailLimit)))
+      .map(async raw => {
+        const p = obj(raw);
+        const postId = str(p.PostId) || String(p.RecruitPostId || "");
+        const url = `https://careers.tencent.com/jobdesc.html?postId=${postId}`;
+        let requirement = "";
+        try {
+          const detail = await fetchJson<JsonRecord>(
+            `https://careers.tencent.com/tencentcareer/api/post/ByPostId?postId=${encodeURIComponent(postId)}&language=zh-cn`
+          );
+          requirement = str(obj(detail.Data).Requirement);
+        } catch {
+          // 列表已有职责，详情失败时仍保留官网跳转。
+        }
+        return {
+          ...baseJob("tencent", postId, str(p.RecruitPostName), url),
+          location: str(p.LocationName),
+          category: str(p.CategoryName),
+          department: [str(p.BGName), str(p.ProductName)]
+            .filter(Boolean)
+            .join(" · "),
+          updatedAt: str(p.LastUpdateTime),
+          description: str(p.Responsibility),
+          requirement,
+        };
+      })
   );
 }
 
-async function searchNetease(keyword: string): Promise<OfficialJob[]> {
+async function searchNetease(
+  keyword: string,
+  detailLimit = RESULT_LIMIT
+): Promise<OfficialJob[]> {
   const data = await fetchJson<JsonRecord>(
     "https://hr.163.com/api/hr163/position/queryPage",
     {
@@ -118,10 +145,14 @@ async function searchNetease(keyword: string): Promise<OfficialJob[]> {
         "Content-Type": "application/json;charset=UTF-8",
         Referer: "https://hr.163.com/job-list.html",
       },
-      body: JSON.stringify({ currentPage: 1, pageSize: RESULT_LIMIT, keyword }),
-    },
+      body: JSON.stringify({
+        currentPage: 1,
+        pageSize: Math.max(1, Math.min(RESULT_LIMIT, detailLimit)),
+        keyword,
+      }),
+    }
   );
-  return list(obj(obj(data.data).list)).map((raw) => {
+  return list(obj(obj(data.data).list)).map(raw => {
     const p = obj(raw);
     const id = String(p.id || "");
     return {
@@ -129,11 +160,13 @@ async function searchNetease(keyword: string): Promise<OfficialJob[]> {
         "netease",
         id,
         str(p.name),
-        `https://hr.163.com/job-detail.html?id=${id}`,
+        `https://hr.163.com/job-detail.html?id=${id}`
       ),
       location: list<string>(p.workPlaceNameList).join(" / "),
       category: str(p.firstPostTypeName),
-      department: [str(p.productName), str(p.firstDepName)].filter(Boolean).join(" · "),
+      department: [str(p.productName), str(p.firstDepName)]
+        .filter(Boolean)
+        .join(" · "),
       updatedAt: dateFromMs(p.updateTime),
       description: str(p.description),
       requirement: str(p.requirement),
@@ -150,7 +183,11 @@ type AtsOptions = {
   detailPath: (id: string) => string;
 };
 
-async function searchAts(keyword: string, options: AtsOptions): Promise<OfficialJob[]> {
+async function searchAts(
+  keyword: string,
+  options: AtsOptions,
+  detailLimit = RESULT_LIMIT
+): Promise<OfficialJob[]> {
   const commonHeaders = {
     "User-Agent": UA,
     Accept: "application/json, text/plain, */*",
@@ -170,9 +207,10 @@ async function searchAts(keyword: string, options: AtsOptions): Promise<Official
   const csrf = obj(await csrfResponse.json());
   const token = str(obj(csrf.data).token);
   const cookie = csrfResponse.headers.get("set-cookie")?.split(";")[0] || "";
+  const limit = Math.max(1, Math.min(RESULT_LIMIT, detailLimit));
   const body = {
     keyword,
-    limit: RESULT_LIMIT,
+    limit,
     offset: 0,
     job_category_id_list: [],
     tag_id_list: [],
@@ -186,7 +224,7 @@ async function searchAts(keyword: string, options: AtsOptions): Promise<Official
   };
   const params = new URLSearchParams({
     keyword,
-    limit: String(RESULT_LIMIT),
+    limit: String(limit),
     offset: "0",
     portal_type: String(options.portalType),
     portal_entrance: "1",
@@ -202,26 +240,30 @@ async function searchAts(keyword: string, options: AtsOptions): Promise<Official
         Cookie: cookie,
       },
       body: JSON.stringify(body),
-    },
+    }
   );
-  if (Number(data.code) !== 0) throw new Error(str(data.message) || "官网检索失败");
-  return list(obj(obj(data.data).job_post_list)).map((raw) => {
+  if (Number(data.code) !== 0)
+    throw new Error(str(data.message) || "官网检索失败");
+  return list(obj(obj(data.data).job_post_list)).map(raw => {
     const p = obj(raw);
     const id = str(p.id);
     const category = obj(p.job_category);
     const jobFunction = obj(p.job_function);
     const recruitType = obj(p.recruit_type);
-    const cities = list(p.city_list).map((c) => str(obj(c).name)).filter(Boolean);
+    const cities = list(p.city_list)
+      .map(c => str(obj(c).name))
+      .filter(Boolean);
     const city = str(obj(p.city_info).name);
     return {
       ...baseJob(
         options.companyId,
         id,
         str(p.title),
-        `${options.base}${options.detailPath(id)}`,
+        `${options.base}${options.detailPath(id)}`
       ),
       location: cities.join(" / ") || city,
-      category: str(category.name) || str(jobFunction.name) || str(recruitType.name),
+      category:
+        str(category.name) || str(jobFunction.name) || str(recruitType.name),
       updatedAt: dateFromMs(p.publish_time),
       description: str(p.description),
       requirement: str(p.requirement),
@@ -229,7 +271,10 @@ async function searchAts(keyword: string, options: AtsOptions): Promise<Official
   });
 }
 
-async function searchMihoyo(keyword: string): Promise<OfficialJob[]> {
+async function searchMihoyo(
+  keyword: string,
+  detailLimit = RESULT_LIMIT
+): Promise<OfficialJob[]> {
   const headers = {
     "Content-Type": "application/json",
     Referer: "https://jobs.mihoyo.com/",
@@ -249,11 +294,14 @@ async function searchMihoyo(keyword: string): Promise<OfficialJob[]> {
         hireType: 0,
         jobName: keyword,
       }),
-    },
+    }
   );
-  const jobs = list(obj(obj(data.data).list)).slice(0, RESULT_LIMIT);
+  const jobs = list(obj(obj(data.data).list)).slice(
+    0,
+    Math.max(1, Math.min(RESULT_LIMIT, detailLimit))
+  );
   return Promise.all(
-    jobs.map(async (raw) => {
+    jobs.map(async raw => {
       const p = obj(raw);
       const id = str(p.id);
       let description = str(p.jobSummary);
@@ -265,7 +313,7 @@ async function searchMihoyo(keyword: string): Promise<OfficialJob[]> {
             method: "POST",
             headers,
             body: JSON.stringify({ id, channelDetailIds: [1], hireType: 0 }),
-          },
+          }
         );
         const d = obj(detail.data);
         description = str(d.description) || description;
@@ -278,10 +326,10 @@ async function searchMihoyo(keyword: string): Promise<OfficialJob[]> {
           "mihoyo",
           id,
           str(p.title),
-          `https://jobs.mihoyo.com/#/position/${id}`,
+          `https://jobs.mihoyo.com/#/position/${id}`
         ),
         location: list(p.addressDetailList)
-          .map((a) => str(obj(a).addressDetail))
+          .map(a => str(obj(a).addressDetail))
           .filter(Boolean)
           .join(" / "),
         category: str(p.competencyType) || str(p.jobNature),
@@ -289,11 +337,14 @@ async function searchMihoyo(keyword: string): Promise<OfficialJob[]> {
         description,
         requirement,
       };
-    }),
+    })
   );
 }
 
-async function search37(keyword: string): Promise<OfficialJob[]> {
+async function search37(
+  keyword: string,
+  detailLimit = RESULT_LIMIT
+): Promise<OfficialJob[]> {
   const params = new URLSearchParams({
     m: "Home",
     c: "society",
@@ -306,66 +357,174 @@ async function search37(keyword: string): Promise<OfficialJob[]> {
   });
   const data = await fetchJson<JsonRecord>(
     `https://zhaopin.37.com/index.php?${params}`,
-    { headers: { Referer: "https://zhaopin.37.com/" } },
+    { headers: { Referer: "https://zhaopin.37.com/" } }
   );
-  return list(obj(obj(data.data).list)).map((raw) => {
-    const p = obj(raw);
-    const path = str(p.url);
-    const id = new URLSearchParams(path.split("?")[1] || "").get("id") || path;
-    return {
-      ...baseJob("37", id, str(p.name), `https://zhaopin.37.com${path}`),
-      location: str(p.work_place),
-      category: str(p.pname) || str(p.cate_name),
-      description: str(p.duty),
-      requirement: "完整任职要求请打开官网岗位详情查看。",
-    };
-  });
+  return list(obj(obj(data.data).list))
+    .slice(0, Math.max(1, Math.min(RESULT_LIMIT, detailLimit)))
+    .map(raw => {
+      const p = obj(raw);
+      const path = str(p.url);
+      const id =
+        new URLSearchParams(path.split("?")[1] || "").get("id") || path;
+      return {
+        ...baseJob("37", id, str(p.name), `https://zhaopin.37.com${path}`),
+        location: str(p.work_place),
+        category: str(p.pname) || str(p.cate_name),
+        description: str(p.duty),
+        requirement: "完整任职要求请打开官网岗位详情查看。",
+      };
+    });
 }
 
-async function search(companyId: CompanyId, keyword: string): Promise<OfficialJob[]> {
+async function search(
+  companyId: CompanyId,
+  keyword: string,
+  detailLimit = RESULT_LIMIT
+): Promise<OfficialJob[]> {
   switch (companyId) {
     case "tencent":
-      return searchTencent(keyword);
+      return searchTencent(keyword, detailLimit);
     case "netease":
-      return searchNetease(keyword);
+      return searchNetease(keyword, detailLimit);
     case "mihoyo":
-      return searchMihoyo(keyword);
+      return searchMihoyo(keyword, detailLimit);
     case "lilith":
-      return searchAts(keyword, {
-        base: "https://lilithgames.jobs.feishu.cn",
-        companyId: "lilith",
-        portalType: 6,
-        websitePath: "career",
-        portalChannel: "saas-career",
-        detailPath: (id) => `/career/position/${id}/detail`,
-      });
+      return searchAts(
+        keyword,
+        {
+          base: "https://lilithgames.jobs.feishu.cn",
+          companyId: "lilith",
+          portalType: 6,
+          websitePath: "career",
+          portalChannel: "saas-career",
+          detailPath: id => `/career/position/${id}/detail`,
+        },
+        detailLimit
+      );
     case "37":
-      return search37(keyword);
+      return search37(keyword, detailLimit);
     case "bytedance":
-      return searchAts(keyword, {
-        base: "https://jobs.bytedance.com",
-        companyId: "bytedance",
-        portalType: 2,
-        websitePath: "society",
-        portalChannel: "office",
-        detailPath: (id) => `/experienced/position/${id}/detail`,
-      });
+      return searchAts(
+        keyword,
+        {
+          base: "https://jobs.bytedance.com",
+          companyId: "bytedance",
+          portalType: 2,
+          websitePath: "society",
+          portalChannel: "office",
+          detailPath: id => `/experienced/position/${id}/detail`,
+        },
+        detailLimit
+      );
   }
+}
+
+function normalizeTerm(value: string): string {
+  return value.trim().toLowerCase().replace(/\s/g, "");
+}
+
+function assignJobsToGroups(
+  jobs: OfficialJob[],
+  groups: JobKeywordGroup[]
+): JobKeywordGroup[] {
+  const output = groups.map(group => ({ ...group, jobs: [] as OfficialJob[] }));
+  const seen = new Set<string>();
+  for (const job of jobs) {
+    if (!job.url || seen.has(job.url)) continue;
+    const title = normalizeTerm(job.title);
+    const groupIndex = groups.findIndex(group =>
+      group.terms.length
+        ? group.terms.some(term => title.includes(normalizeTerm(term)))
+        : true
+    );
+    if (groupIndex < 0) continue;
+    seen.add(job.url);
+    output[groupIndex].jobs.push(job);
+  }
+  return output.map(group => ({ ...group, total: group.jobs.length }));
+}
+
+async function searchKnownCompany(
+  companyId: CompanyId,
+  keyword: string
+): Promise<JobKeywordGroup[]> {
+  const groups = jobKeywordGroups(keyword).map(group => ({
+    ...group,
+    jobs: [],
+  }));
+  const primary = search(companyId, keyword.trim(), RESULT_LIMIT);
+  const expanded = (groups[1]?.terms || [])
+    .slice(0, 5)
+    .map(term => search(companyId, term, 4));
+  const settled = await Promise.allSettled([primary, ...expanded]);
+  const primaryResult = settled[0];
+  const jobs: OfficialJob[] = [];
+
+  if (primaryResult.status === "fulfilled") jobs.push(...primaryResult.value);
+  for (const result of settled.slice(1)) {
+    if (result.status === "fulfilled") jobs.push(...result.value);
+  }
+  if (primaryResult.status === "rejected" && !jobs.length)
+    throw primaryResult.reason;
+
+  return assignJobsToGroups(jobs, groups);
 }
 
 export const jobsRoutes = new Hono();
 
-jobsRoutes.get("/search", async (c) => {
+jobsRoutes.get("/search", async c => {
   const companyId = str(c.req.query("company")) as CompanyId | "custom";
   const companyName = str(c.req.query("companyName")).slice(0, 60);
   const keyword = str(c.req.query("keyword")).slice(0, 50);
-  const knownCompany = JOB_COMPANIES.find((item) => item.id === companyId);
+  const requestedOfficialUrl = str(c.req.query("officialUrl")).slice(0, 500);
+  const knownCompany = JOB_COMPANIES.find(item => item.id === companyId);
   const isCustom = companyId === "custom" && companyName.length >= 2;
   if (!knownCompany && !isCustom) {
-    return c.json({ error: "请输入至少两个字的企业名称，或选择常用公司。" }, 400);
+    return c.json(
+      { error: "请输入至少两个字的企业名称，或选择常用公司。" },
+      400
+    );
   }
 
-  const cacheKey = `${companyId}::${companyName}::${keyword}`;
+  let selectedOfficialUrl = "";
+  if (isCustom) {
+    const discovery = await cachedDiscovery(companyName);
+    if (!requestedOfficialUrl) {
+      const now = new Date();
+      return c.json({
+        company: {
+          id: "custom" as const,
+          name: companyName,
+          aliases: [companyName],
+          home: discovery.selected.url,
+        },
+        keyword,
+        total: 0,
+        jobs: [],
+        keywordGroups: jobKeywordGroups(keyword),
+        status: "not-confirmed" as const,
+        candidates: discovery.candidates,
+        requiresSelection: true,
+        fetchedAt: now.toISOString(),
+        cacheExpiresAt: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
+        fromCache: false,
+        notice: "先确认哪一个才是你要找的公司招聘入口，确认后再读取岗位。",
+      } satisfies JobSearchResult);
+    }
+
+    const selected = discovery.candidates.find(
+      item => item.url === requestedOfficialUrl
+    );
+    if (!selected) {
+      return c.json(
+        { error: "这个官方入口候选已过期，请重新检索并再次选择。" },
+        400
+      );
+    }
+    selectedOfficialUrl = selected.url;
+  }
+
+  const cacheKey = `${companyId}::${companyName}::${keyword}::${selectedOfficialUrl}`;
   const cached = cache.get(cacheKey);
   const forceRefresh = c.req.query("refresh") === "1";
   if (!forceRefresh && cached && Date.now() - cached.at < 10 * 60 * 1000) {
@@ -374,9 +533,15 @@ jobsRoutes.get("/search", async (c) => {
 
   let value: JobSearchResult;
   const fetchedAt = new Date();
-  const cacheExpiresAt = new Date(fetchedAt.getTime() + 10 * 60 * 1000).toISOString();
+  const cacheExpiresAt = new Date(
+    fetchedAt.getTime() + 10 * 60 * 1000
+  ).toISOString();
   if (isCustom) {
-    const result = await searchGenericCompany(companyName, keyword);
+    const result = await searchGenericCompany(
+      companyName,
+      keyword,
+      selectedOfficialUrl
+    );
     value = {
       company: {
         id: "custom",
@@ -385,23 +550,39 @@ jobsRoutes.get("/search", async (c) => {
         home: result.officialUrl,
       },
       keyword,
-      total: result.jobs.length,
+      total: result.total,
       jobs: result.jobs,
+      keywordGroups: result.keywordGroups,
+      status: result.status,
+      parser: result.parser,
+      selectedOfficialUrl: result.officialUrl,
       fetchedAt: fetchedAt.toISOString(),
       cacheExpiresAt,
       fromCache: false,
       notice: result.notice,
+      warnings: result.warnings,
     };
   } else {
-    const jobs = await search(companyId as CompanyId, keyword);
+    const keywordGroups = await searchKnownCompany(
+      companyId as CompanyId,
+      keyword
+    );
+    const jobs = keywordGroups.flatMap(group => group.jobs);
     value = {
       company: knownCompany!,
       keyword,
       total: jobs.length,
-      jobs,
+      jobs: keywordGroups[0]?.jobs || [],
+      keywordGroups,
+      status: jobs.length ? "ok" : "no-jobs",
+      parser: "官网接口",
+      selectedOfficialUrl: knownCompany!.home,
       fetchedAt: fetchedAt.toISOString(),
       cacheExpiresAt,
       fromCache: false,
+      notice: jobs.length
+        ? undefined
+        : "官网接口返回了 0 个匹配结果。这不等同于公司没有招聘，可能只是关键词未覆盖相近岗位名称。",
     };
   }
   cache.set(cacheKey, { at: Date.now(), value });
