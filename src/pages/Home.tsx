@@ -1,6 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  AudioLines,
+  Compass,
+  FlaskConical,
+  FolderArchive,
+  Github,
+  ListChecks,
+  Map,
+  NotebookPen,
+  Radar,
+  SearchCheck,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 import { RadarLogo, StatusDot } from "@/components/chrome";
-import { SECTIONS } from "@/data/content";
+import { SECTIONS, type SectionIcon, type SectionTone } from "@/data/content";
 import { cn } from "@/lib/utils";
 import Actions from "@/sections/Actions";
 import AutoLab from "@/sections/AutoLab";
@@ -31,6 +45,34 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) 
   salary: Strategy,
   discipline: Strategy,
   playbook: Strategy,
+};
+
+const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
+  radar: Radar,
+  profile: UserRound,
+  search: SearchCheck,
+  tasks: ListChecks,
+  archive: FolderArchive,
+  compass: Compass,
+  lab: FlaskConical,
+  voice: AudioLines,
+  notepad: NotebookPen,
+  github: Github,
+  strategy: Map,
+};
+
+const SECTION_COLORS: Record<SectionTone, { base: string; faint: string; tint: string }> = {
+  cyan: { base: "#0e7490", faint: "#0e7490b3", tint: "#cffafe" },
+  violet: { base: "#6d28d9", faint: "#6d28d9b3", tint: "#f3e8ff" },
+  sky: { base: "#0369a1", faint: "#0369a1b3", tint: "#e0f2fe" },
+  orange: { base: "#c2410c", faint: "#c2410cb3", tint: "#ffedd5" },
+  rose: { base: "#be123c", faint: "#be123cb3", tint: "#ffe4e6" },
+  teal: { base: "#0f766e", faint: "#0f766eb3", tint: "#ccfbf1" },
+  lime: { base: "#4d7c0f", faint: "#4d7c0fb3", tint: "#ecfccb" },
+  indigo: { base: "#4338ca", faint: "#4338cab3", tint: "#e0e7ff" },
+  amber: { base: "#92400e", faint: "#92400eb3", tint: "#fef3c7" },
+  slate: { base: "#334155", faint: "#334155b3", tint: "#e2e8f0" },
+  emerald: { base: "#047857", faint: "#047857b3", tint: "#d1fae5" },
 };
 
 function useClock() {
@@ -96,20 +138,27 @@ export default function Home() {
           aria-label="板块导航"
           className="flex gap-1 overflow-x-auto border-t border-line px-3 py-2 md:hidden"
         >
-          {SECTIONS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => go(s.id)}
-              aria-current={active === s.id ? "page" : undefined}
-              className={cn(
-                "shrink-0 cursor-pointer rounded-sm px-3 py-2 font-mono text-xs transition-colors duration-150",
-                active === s.id ? "bg-live/15 text-live" : "text-dim hover:text-slate-200"
-              )}
-            >
-              {s.name}
-            </button>
-          ))}
+          {SECTIONS.map((s) => {
+            const Icon = SECTION_ICONS[s.icon];
+            const color = SECTION_COLORS[s.tone];
+            const isActive = active === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => go(s.id)}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border px-3 py-2 font-mono text-xs transition-colors duration-150",
+                  isActive ? "" : "border-transparent text-dim hover:text-slate-200",
+                )}
+                style={isActive ? { color: color.base, backgroundColor: color.tint, borderColor: color.base } : undefined}
+              >
+                <Icon className="size-3.5 shrink-0" aria-hidden />
+                {s.name}
+              </button>
+            );
+          })}
         </nav>
       </header>
 
@@ -119,6 +168,8 @@ export default function Home() {
           <nav aria-label="板块导航" className="flex flex-col gap-0.5 p-3">
             {SECTIONS.map((s) => {
               const isActive = active === s.id;
+              const Icon = SECTION_ICONS[s.icon];
+              const color = SECTION_COLORS[s.tone];
               return (
                 <button
                   key={s.id}
@@ -127,22 +178,29 @@ export default function Home() {
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
                     "group flex cursor-pointer items-center gap-3 rounded-sm border-l-2 px-3 py-2.5 text-left transition-all duration-150",
-                    isActive
-                      ? "border-live bg-live/10"
-                      : "border-transparent hover:bg-panel2"
+                    isActive ? "" : "border-transparent hover:bg-panel2",
                   )}
+                  style={isActive ? { borderColor: color.base, backgroundColor: color.tint } : undefined}
                 >
-                  <StatusDot tone={isActive ? "live" : "off"} />
+                  <Icon
+                    className="size-4 shrink-0 transition-colors duration-150"
+                    style={{ color: isActive ? color.base : color.faint }}
+                    aria-hidden
+                  />
                   <span className="min-w-0">
                     <span
                       className={cn(
                         "block truncate text-sm transition-colors",
-                        isActive ? "font-semibold text-live" : "text-slate-300 group-hover:text-slate-100"
+                        isActive ? "font-semibold" : "text-slate-300 group-hover:text-slate-100"
                       )}
+                      style={isActive ? { color: color.base } : undefined}
                     >
                       {s.name}
                     </span>
-                    <span className="block font-mono text-[10px] tracking-widest text-dim">
+                    <span
+                      className="block font-mono text-[10px] tracking-widest text-dim"
+                      style={isActive ? { color: color.faint } : undefined}
+                    >
                       {s.code}
                     </span>
                   </span>
