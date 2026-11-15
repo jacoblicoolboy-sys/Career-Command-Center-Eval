@@ -7,6 +7,7 @@ import AutoLab from "@/sections/AutoLab";
 import CareerCopilot from "@/sections/CareerCopilot";
 import GitHubPanel from "@/sections/GitHubPanel";
 import Jobs from "@/sections/Jobs";
+import Notepad from "@/sections/Notepad";
 import Overview from "@/sections/Overview";
 import ResumeLibrary from "@/sections/ResumeLibrary";
 import Situation from "@/sections/Situation";
@@ -22,6 +23,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) 
   careerCopilot: CareerCopilot,
   autoLab: AutoLab,
   voiceDialogue: VoiceDialogue,
+  notepad: Notepad,
   github: GitHubPanel,
   strategy: Strategy,
   // 兼容旧版导航链接，全部归入求职策略。

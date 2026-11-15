@@ -86,7 +86,7 @@ const cache = new Map<string, CacheEntry>();
 
 export const aiRoutes = new Hono();
 
-function modelOptions(): AiModelOption[] {
+export function modelOptions(): AiModelOption[] {
   const fallback = [{ ...DEFAULT_MODEL_OPTION, id: process.env.AI_MODEL || DEFAULT_MODEL }];
   const raw = process.env.AI_MODELS_JSON;
   if (!raw) return fallback;
@@ -116,7 +116,7 @@ function modelOptions(): AiModelOption[] {
   }
 }
 
-function aiConfig(requestedModel?: string) {
+export function aiConfig(requestedModel?: string) {
   const options = modelOptions();
   const option = options.find((item) => item.id === requestedModel) || options[0];
   if (requestedModel && option.id !== requestedModel) {
