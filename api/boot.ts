@@ -15,7 +15,7 @@ import { githubRoutes } from "./routes/github";
 import { resumeRoutes } from "./routes/resumes";
 import { aiRoutes } from "./routes/ai";
 import { voiceRoutes } from "./routes/voice";
-import { notesRoutes } from "./routes/notes";
+import { notepadLegacyRoutes } from "./routes/notepadLegacy";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -83,13 +83,16 @@ app.post(
   bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.body(null, 413) }),
   handleClientLog,
 );
+// 原版记事本兼容 API（/api/state、/api/items、/api/ai、/api/config、/api/stt）。
+// 必须先于 aiRoutes 注册：它占用了 POST /api/ai 这个精确路径，而简历路由挂在
+// /api/ai/* 之下，先注册精确路径后两者才能共存。
+app.route("/api", notepadLegacyRoutes);
 // 企业官网岗位检索与 GitHub 只读连接，必须早于 /api/* 404。
 app.route("/api/jobs", jobsRoutes);
 app.route("/api/github", githubRoutes);
 app.route("/api/resumes", resumeRoutes);
 app.route("/api/ai", aiRoutes);
 app.route("/api/voice", voiceRoutes);
-app.route("/api/notes", notesRoutes);
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 
 // Unhandled request errors must reach /tmp/kimi-logs/app.log, not just stdout:
