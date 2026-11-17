@@ -7,7 +7,6 @@ import {
   timestamp,
   int,
   json,
-  // bigint,
 } from "drizzle-orm/mysql-core";
 
 export const users = mysqlTable("users", {
@@ -36,6 +35,13 @@ export const notepadState = mysqlTable("notepad_state", {
   id: int("id").primaryKey(),
   items: json("items").notNull(),
   config: json("config").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
+});
+
+// 项目进度看板：与记事本一致采用单行云端状态（id = 1），同一发布链接跨设备共享。
+export const progressBoardState = mysqlTable("progress_board_state", {
+  id: int("id").primaryKey(),
+  projects: json("projects").notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
 });
 

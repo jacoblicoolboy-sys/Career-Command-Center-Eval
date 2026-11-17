@@ -1,5 +1,16 @@
-import { useState, useEffect } from "react";
-import { Plus, Edit2, Trash2, Target, Flag, ChevronRight, BookOpen } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import {
+  Plus,
+  Edit2,
+  Trash2,
+  Target,
+  Flag,
+  ChevronRight,
+  BookOpen,
+  Cloud,
+  LoaderCircle,
+  AlertCircle,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -11,27 +22,13 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
-
-// ========== 类型定义 ==========
-type ModuleStatus = "todo" | "developing" | "testing" | "done" | "paused";
-
-interface ProjectModule {
-  id: string;
-  name: string;
-  status: ModuleStatus;
-  progress: number;
-  currentGoal: string;
-  nextGoal: string;
-  longTermGoal: string;
-  remark: string;
-}
-
-interface ProjectItem {
-  id: string;
-  projectName: string;
-  description: string;
-  modules: ProjectModule[];
-}
+import { trpc } from "@/providers/trpc";
+import {
+  projectListSchema,
+  type ModuleStatus,
+  type ProjectItem,
+  type ProjectModule,
+} from "@contracts/progressBoard";
 
 // ========== 常量配置 ==========
 const STATUS_CONFIG: Record<ModuleStatus, { label: string; className: string }> = {
@@ -43,6 +40,7 @@ const STATUS_CONFIG: Record<ModuleStatus, { label: string; className: string }> 
 };
 
 const STORAGE_KEY = "project_progress_board_v1";
+const CLOUD_MIGRATED_KEY = "project_progress_board_cloud_migrated_v1";
 
 // ========== 默认预置数据 ==========
 const defaultProjects: ProjectItem[] = [
@@ -95,10 +93,59 @@ const defaultProjects: ProjectItem[] = [
   },
 ];
 
+function readLocalProjects(): ProjectItem[] | null {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    const result = projectListSchema.safeParse(JSON.parse(raw));
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
+// 首次迁移时合并手机和电脑各自已有的本地记录；同 ID 冲突以当前设备为准。
+function mergeProjects(cloud: ProjectItem[], local: ProjectItem[]): ProjectItem[] {
+  const merged = cloud.map((project) => ({ ...project, modules: [...project.modules] }));
+  const byId = new Map(merged.map((project, index) => [project.id, index]));
+
+  for (const localProject of local) {
+    const index = byId.get(localProject.id);
+    if (index === undefined) {
+      byId.set(localProject.id, merged.length);
+      merged.push(localProject);
+      continue;
+    }
+
+    const cloudProject = merged[index];
+    const modules = cloudProject.modules.map((module) => ({ ...module }));
+    const moduleIds = new Map(modules.map((module, moduleIndex) => [module.id, moduleIndex]));
+    for (const localModule of localProject.modules) {
+      const moduleIndex = moduleIds.get(localModule.id);
+      if (moduleIndex === undefined) {
+        moduleIds.set(localModule.id, modules.length);
+        modules.push(localModule);
+      } else {
+        modules[moduleIndex] = localModule;
+      }
+    }
+    merged[index] = { ...localProject, modules };
+  }
+  return merged;
+}
+
 // ========== 主组件 ==========
 export default function ProjectProgressBoard() {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string>("");
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [syncError, setSyncError] = useState("");
+  const initialized = useRef(false);
+
+  const boardQuery = trpc.progressBoard.get.useQuery(undefined, { retry: false });
+  const saveMutation = trpc.progressBoard.save.useMutation();
+  const utils = trpc.useUtils();
 
   const [projectDialogOpen, setProjectDialogOpen] = useState(false);
   const [moduleDialogOpen, setModuleDialogOpen] = useState(false);
@@ -116,30 +163,59 @@ export default function ProjectProgressBoard() {
     remark: "",
   });
 
-  // 初始化加载
+  // 云端初始化 + 各设备旧本地数据迁移。只有写入成功后才标记迁移完成。
   useEffect(() => {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      try {
-        const data = JSON.parse(raw) as ProjectItem[];
-        setProjects(data);
-        if (data.length > 0) setActiveProjectId(data[0].id);
-      } catch {
-        setProjects(defaultProjects);
-        setActiveProjectId(defaultProjects[0].id);
-      }
-    } else {
-      setProjects(defaultProjects);
-      setActiveProjectId(defaultProjects[0].id);
-    }
-  }, []);
+    if (!boardQuery.isSuccess || initialized.current) return;
+    initialized.current = true;
 
-  // 数据持久化
-  useEffect(() => {
-    if (projects.length > 0) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+    const initialize = async () => {
+      const localProjects = readLocalProjects();
+      const alreadyMigrated = localStorage.getItem(CLOUD_MIGRATED_KEY) === "1";
+      const cloudProjects = boardQuery.data;
+      let next = cloudProjects ?? localProjects ?? defaultProjects;
+      let shouldUpload = cloudProjects === null;
+
+      if (cloudProjects !== null && localProjects !== null && !alreadyMigrated) {
+        next = mergeProjects(cloudProjects, localProjects);
+        shouldUpload = true;
+      }
+
+      try {
+        if (shouldUpload) {
+          await saveMutation.mutateAsync({ projects: next });
+          utils.progressBoard.get.setData(undefined, next);
+        }
+        setProjects(next);
+        setActiveProjectId(next[0]?.id ?? "");
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        localStorage.setItem(CLOUD_MIGRATED_KEY, "1");
+        setSyncError("");
+        setReady(true);
+      } catch {
+        setSyncError("云端初始化失败，本地记录仍保留。请检查网络后重试。");
+      }
+    };
+
+    void initialize();
+  }, [boardQuery.isSuccess, boardQuery.data, saveMutation, utils]);
+
+  const commitProjects = async (next: ProjectItem[]): Promise<boolean> => {
+    if (saving) return false;
+    setSaving(true);
+    setSyncError("");
+    try {
+      await saveMutation.mutateAsync({ projects: next });
+      setProjects(next);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      utils.progressBoard.get.setData(undefined, next);
+      return true;
+    } catch {
+      setSyncError("保存失败，本次修改尚未写入云端。请检查网络后重试。");
+      return false;
+    } finally {
+      setSaving(false);
     }
-  }, [projects]);
+  };
 
   const activeProject = projects.find((p) => p.id === activeProjectId);
   const totalProgress = activeProject?.modules.length
@@ -162,16 +238,16 @@ export default function ProjectProgressBoard() {
     setProjectDialogOpen(true);
   };
 
-  const saveProject = () => {
-    if (!projectForm.projectName.trim()) return;
+  const saveProject = async () => {
+    if (!projectForm.projectName.trim() || saving) return;
 
+    let newProjectId = "";
+    let next: ProjectItem[];
     if (editingProject) {
-      setProjects((prev) =>
-        prev.map((p) =>
-          p.id === editingProject.id
-            ? { ...p, projectName: projectForm.projectName, description: projectForm.description }
-            : p
-        )
+      next = projects.map((p) =>
+        p.id === editingProject.id
+          ? { ...p, projectName: projectForm.projectName, description: projectForm.description }
+          : p
       );
     } else {
       const newProject: ProjectItem = {
@@ -180,18 +256,21 @@ export default function ProjectProgressBoard() {
         description: projectForm.description,
         modules: [],
       };
-      setProjects((prev) => [...prev, newProject]);
-      setActiveProjectId(newProject.id);
+      newProjectId = newProject.id;
+      next = [...projects, newProject];
     }
-    setProjectDialogOpen(false);
+
+    if (await commitProjects(next)) {
+      if (newProjectId) setActiveProjectId(newProjectId);
+      setProjectDialogOpen(false);
+    }
   };
 
-  const deleteProject = (id: string) => {
+  const deleteProject = async (id: string) => {
     if (!confirm("确定删除该项目及其所有模块？")) return;
-    setProjects((prev) => prev.filter((p) => p.id !== id));
-    if (activeProjectId === id && projects.length > 1) {
-      const next = projects.find((p) => p.id !== id);
-      if (next) setActiveProjectId(next.id);
+    const next = projects.filter((p) => p.id !== id);
+    if (await commitProjects(next) && activeProjectId === id) {
+      setActiveProjectId(next[0]?.id ?? "");
     }
   };
 
@@ -224,42 +303,67 @@ export default function ProjectProgressBoard() {
     setModuleDialogOpen(true);
   };
 
-  const saveModule = () => {
-    if (!moduleForm.name.trim() || !activeProjectId) return;
+  const saveModule = async () => {
+    if (!moduleForm.name.trim() || !activeProjectId || saving) return;
 
-    setProjects((prev) =>
-      prev.map((p) => {
-        if (p.id !== activeProjectId) return p;
-        if (editingModule) {
-          return {
-            ...p,
-            modules: p.modules.map((m) =>
-              m.id === editingModule.id ? { ...m, ...moduleForm } : m
-            ),
-          };
-        } else {
-          return {
-            ...p,
-            modules: [...p.modules, { id: `mod-${Date.now()}`, ...moduleForm }],
-          };
-        }
-      })
-    );
-    setModuleDialogOpen(false);
+    const next = projects.map((p) => {
+      if (p.id !== activeProjectId) return p;
+      if (editingModule) {
+        return {
+          ...p,
+          modules: p.modules.map((m) =>
+            m.id === editingModule.id ? { ...m, ...moduleForm } : m
+          ),
+        };
+      }
+      return {
+        ...p,
+        modules: [...p.modules, { id: `mod-${Date.now()}`, ...moduleForm }],
+      };
+    });
+
+    if (await commitProjects(next)) setModuleDialogOpen(false);
   };
 
-  const deleteModule = (modId: string) => {
+  const deleteModule = async (modId: string) => {
     if (!confirm("确定删除该模块？")) return;
-    setProjects((prev) =>
-      prev.map((p) =>
-        p.id === activeProjectId
-          ? { ...p, modules: p.modules.filter((m) => m.id !== modId) }
-          : p
-      )
+    const next = projects.map((p) =>
+      p.id === activeProjectId
+        ? { ...p, modules: p.modules.filter((m) => m.id !== modId) }
+        : p
     );
+    await commitProjects(next);
   };
 
   // ========== 渲染 ==========
+  if (boardQuery.isLoading || (!ready && !syncError && !boardQuery.error)) {
+    return (
+      <div className="flex min-h-[60vh] w-full items-center justify-center bg-slate-50 p-6 text-slate-600">
+        <LoaderCircle className="mr-2 size-5 animate-spin" />
+        正在读取云端看板…
+      </div>
+    );
+  }
+
+  if (boardQuery.error || (!ready && syncError)) {
+    return (
+      <div className="flex min-h-[60vh] w-full items-center justify-center bg-slate-50 p-6">
+        <Card className="w-full max-w-md">
+          <CardContent className="space-y-4 py-8 text-center">
+            <AlertCircle className="mx-auto size-8 text-amber-600" />
+            <div className="font-medium text-slate-800">暂时无法读取云端看板</div>
+            <p className="text-sm leading-6 text-slate-500">
+              {syncError || "请检查网络后重试，本地记录没有被删除。"}
+            </p>
+            <Button variant="outline" onClick={() => window.location.reload()}>
+              重新加载
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full min-h-screen bg-slate-50 p-6">
       <div className="max-w-6xl mx-auto space-y-6">
@@ -270,12 +374,23 @@ export default function ProjectProgressBoard() {
             <p className="text-sm text-slate-500 mt-1">
               管理所有项目与子模块的迭代进度、阶段目标
             </p>
+            <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-700">
+              <Cloud className="size-3.5" />
+              {saving ? "正在保存到云端…" : "云端同步 · 同一链接跨设备共享"}
+            </p>
           </div>
-          <Button onClick={openNewProject}>
+          <Button onClick={openNewProject} disabled={saving}>
             <Plus className="w-4 h-4 mr-2" />
             新增项目
           </Button>
         </div>
+
+        {syncError && (
+          <div role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            {syncError}
+          </div>
+        )}
 
         {/* 项目 Tab 切换 */}
         {projects.length > 0 && (
@@ -500,7 +615,10 @@ export default function ProjectProgressBoard() {
             <Button variant="ghost" onClick={() => setProjectDialogOpen(false)}>
               取消
             </Button>
-            <Button onClick={saveProject}>保存</Button>
+            <Button onClick={saveProject} disabled={saving}>
+              {saving && <LoaderCircle className="mr-2 size-4 animate-spin" />}
+              {saving ? "保存中…" : "保存"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -618,7 +736,10 @@ export default function ProjectProgressBoard() {
             <Button variant="ghost" onClick={() => setModuleDialogOpen(false)}>
               取消
             </Button>
-            <Button onClick={saveModule}>保存</Button>
+            <Button onClick={saveModule} disabled={saving}>
+              {saving && <LoaderCircle className="mr-2 size-4 animate-spin" />}
+              {saving ? "保存中…" : "保存"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
