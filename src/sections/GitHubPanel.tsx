@@ -304,7 +304,7 @@ export default function GitHubPanel() {
           <p className="mt-1 text-xs leading-5 text-dim">57 个分类 · 1382 条服务 · 独立原版页面，无需连接 GitHub</p>
         </div>
         <Button asChild className="min-h-11 shrink-0">
-          <a href="/projects/free-for-dev/index.html" target="_blank" rel="noreferrer">
+          <a href="/projects/free-for-dev/index.html">
             <Globe2 />打开免费服务目录<ExternalLink />
           </a>
         </Button>
