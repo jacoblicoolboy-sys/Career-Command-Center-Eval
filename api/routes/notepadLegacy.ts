@@ -363,6 +363,52 @@ notepadLegacyRoutes.post("/items/clear-done", async (c) => {
   return c.json({ removed });
 });
 
+/**
+ * 旧版（React 重写版）数据找回：旧版把事项存在浏览器 localStorage，换原版嵌入后
+ * 那些记录不会自动出现。工作台外壳在挂载记事本前调用这里，把旧数据按原字段导入；
+ * 按 id 去重，重复执行安全。此端点是新增能力，不影响原版页面协议。
+ */
+notepadLegacyRoutes.post("/items/import", async (c) => {
+  const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
+  if ("__error" in body) return c.json({ error: body.__error }, 400);
+  if (!Array.isArray(body.items)) return c.json({ error: "items 不是数组" }, 400);
+  const result = await withNotepadLock(async () => {
+    const state = await loadState();
+    const existing = new Set(state.items.map((it) => it.id));
+    let imported = 0;
+    let skipped = 0;
+    for (const entry of (body.items as unknown[]).slice(0, 500)) {
+      if (!entry || typeof entry !== "object") continue;
+      const raw = entry as Record<string, unknown>;
+      const title = String(raw.title || "").replace(/\s+/g, " ").trim();
+      if (!title) continue;
+      const id = String(raw.id || "").trim() || makeId();
+      if (existing.has(id)) {
+        skipped += 1;
+        continue;
+      }
+      const created = String(raw.created || "").trim();
+      state.items.push({
+        id,
+        title: title.slice(0, 60),
+        brief: String(raw.brief || "").trim().slice(0, 120),
+        detail: String(raw.detail || "").trim().slice(0, 3000),
+        due: normalizeDue(raw.due),
+        done: Boolean(raw.done),
+        done_at: String(raw.done_at || ""),
+        created: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(created) ? created : nowMinute(),
+        source: ["manual", "ai", "local"].includes(String(raw.source)) ? String(raw.source) : "manual",
+        kind: raw.kind === "note" ? "note" : "todo",
+      });
+      existing.add(id);
+      imported += 1;
+    }
+    if (imported > 0) await saveState(state);
+    return { imported, skipped };
+  });
+  return c.json(result);
+});
+
 notepadLegacyRoutes.patch("/items/:id", async (c) => {
   const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
   if ("__error" in body) return c.json({ error: body.__error }, 400);
