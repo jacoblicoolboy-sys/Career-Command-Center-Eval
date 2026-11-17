@@ -30,9 +30,8 @@ import type {
   GitHubRepository,
 } from "@contracts/github";
 import { cn } from "@/lib/utils";
-import FreeForDevDirectory from "@/sections/FreeForDevDirectory";
 
-type Tab = "repositories" | "projects" | "billing" | "freeServices";
+type Tab = "repositories" | "projects" | "billing";
 
 async function readJson(response: Response) {
   return response.json().catch(() => ({})) as Promise<Record<string, unknown>>;
@@ -289,29 +288,7 @@ export default function GitHubPanel() {
     { id: "repositories" as const, name: "仓库", count: overview?.repositories.length || 0, icon: FolderGit2 },
     { id: "projects" as const, name: "Projects", count: overview?.projects.length || 0, icon: Kanban },
     { id: "billing" as const, name: "用量与账单", count: overview?.billing.items.length || 0, icon: WalletCards },
-    { id: "freeServices" as const, name: "免费服务", count: 1382, icon: Globe2 },
   ];
-  const tabButtons = (
-    <div role="tablist" aria-label="GitHub 数据类型" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
-      {tabs.map(item => {
-        const Icon = item.icon;
-        return (
-          <button
-            key={item.id}
-            role="tab"
-            aria-selected={tab === item.id}
-            onClick={() => setTab(item.id)}
-            className={cn(
-              "flex min-h-11 shrink-0 cursor-pointer items-center gap-2 border-b-2 px-3 text-sm transition-colors",
-              tab === item.id ? "border-live font-semibold text-live" : "border-transparent text-dim hover:text-slate-100",
-            )}
-          >
-            <Icon className="size-4" />{item.name}<span className="font-mono text-xs">{item.count}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
 
   return (
     <div>
@@ -321,20 +298,25 @@ export default function GitHubPanel() {
         desc="通过官方 API 只读查看账号、仓库、Projects 与可用用量。不嵌入 GitHub 登录页，不保存账号密码。"
       />
 
-      {tab === "freeServices" ? (
-        <div className="panel-card p-4 sm:p-5">
-          {tabButtons}
-          <FreeForDevDirectory />
+      <div className="panel-card mb-5 flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div>
+          <h3 className="font-bold text-slate-100">开发者免费服务目录</h3>
+          <p className="mt-1 text-xs leading-5 text-dim">57 个分类 · 1382 条服务 · 独立原版页面，无需连接 GitHub</p>
         </div>
-      ) : checking ? (
+        <Button asChild className="min-h-11 shrink-0">
+          <a href="/projects/free-for-dev/index.html" target="_blank" rel="noreferrer">
+            <Globe2 />打开免费服务目录<ExternalLink />
+          </a>
+        </Button>
+      </div>
+
+      {checking ? (
         <div className="panel-card flex min-h-56 items-center justify-center text-sm text-dim">
           <LoaderCircle className="mr-2 size-5 animate-spin text-live" />正在检查连接状态
         </div>
       ) : !overview ? (
-        <>
-          <div className="panel-card mb-5 p-4 sm:p-5">{tabButtons}</div>
-          <div className="panel-card overflow-hidden">
-            <div className="grid lg:grid-cols-[0.9fr_1.1fr]">
+        <div className="panel-card overflow-hidden">
+          <div className="grid lg:grid-cols-[0.9fr_1.1fr]">
             <div className="border-b border-line bg-panel2/45 p-6 lg:border-b-0 lg:border-r lg:p-8">
               <Github className="mb-5 size-9 text-slate-100" />
               <h3 className="text-lg font-bold text-slate-100">连接你的 GitHub 账号</h3>
@@ -381,9 +363,8 @@ export default function GitHubPanel() {
                 {connecting ? "正在验证 GitHub 令牌" : "只读连接 GitHub"}
               </Button>
             </form>
-            </div>
           </div>
-        </>
+        </div>
       ) : (
         <div>
           <div className="panel-card mb-5 p-4 sm:p-5">
@@ -427,7 +408,25 @@ export default function GitHubPanel() {
           )}
 
           <div className="panel-card p-4 sm:p-5">
-            {tabButtons}
+            <div role="tablist" aria-label="GitHub 数据类型" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
+              {tabs.map(item => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    role="tab"
+                    aria-selected={tab === item.id}
+                    onClick={() => setTab(item.id)}
+                    className={cn(
+                      "flex min-h-11 shrink-0 cursor-pointer items-center gap-2 border-b-2 px-3 text-sm transition-colors",
+                      tab === item.id ? "border-live font-semibold text-live" : "border-transparent text-dim hover:text-slate-100",
+                    )}
+                  >
+                    <Icon className="size-4" />{item.name}<span className="font-mono text-xs">{item.count}</span>
+                  </button>
+                );
+              })}
+            </div>
             <div className={cn("transition-opacity", loading && "pointer-events-none opacity-55")} aria-busy={loading}>
               {tab === "repositories" && <RepositoryTable repositories={overview.repositories} />}
               {tab === "projects" && <ProjectsList projects={overview.projects} notice={overview.projectNotice} profileUrl={overview.user.profileUrl} />}
