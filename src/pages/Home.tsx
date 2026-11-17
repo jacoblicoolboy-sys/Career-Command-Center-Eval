@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AudioLines,
+  ChartGantt,
   Compass,
   FlaskConical,
   FolderArchive,
@@ -23,6 +24,7 @@ import GitHubPanel from "@/sections/GitHubPanel";
 import Jobs from "@/sections/Jobs";
 import Notepad from "@/sections/Notepad";
 import Overview from "@/sections/Overview";
+import ProjectProgressBoard from "@/sections/ProjectProgressBoard";
 import ResumeLibrary from "@/sections/ResumeLibrary";
 import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
@@ -39,6 +41,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) 
   voiceDialogue: VoiceDialogue,
   notepad: Notepad,
   github: GitHubPanel,
+  "progress-board": ProjectProgressBoard,
   strategy: Strategy,
   // 兼容旧版导航链接，全部归入求职策略。
   targets: Strategy,
@@ -58,6 +61,7 @@ const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
   voice: AudioLines,
   notepad: NotebookPen,
   github: Github,
+  progress: ChartGantt,
   strategy: Map,
 };
 
@@ -72,6 +76,7 @@ const SECTION_COLORS: Record<SectionTone, { base: string; faint: string; tint: s
   indigo: { base: "#4338ca", faint: "#4338cab3", tint: "#e0e7ff" },
   amber: { base: "#92400e", faint: "#92400eb3", tint: "#fef3c7" },
   slate: { base: "#334155", faint: "#334155b3", tint: "#e2e8f0" },
+  fuchsia: { base: "#a21caf", faint: "#a21cafb3", tint: "#fae8ff" },
   emerald: { base: "#047857", faint: "#047857b3", tint: "#d1fae5" },
 };
 
@@ -86,6 +91,9 @@ function useClock() {
 }
 
 function initialSection(): string {
+  // 保留工作台既有的 hash 路由，同时兼容合入包要求的 /progress-board 直达路径。
+  const pathname = window.location.pathname.replace(/\/+$/, "");
+  if (pathname === "/progress-board") return "progress-board";
   const hash = window.location.hash.replace("#", "");
   return SECTION_COMPONENTS[hash] ? hash : "overview";
 }
