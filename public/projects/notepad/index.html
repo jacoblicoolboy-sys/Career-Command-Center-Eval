@@ -127,6 +127,21 @@ h1{font-family:Georgia,"Songti SC","SimSun",serif;font-size:21px;line-height:1.2
 .btn.mic.rec svg{display:none}
 .btn.mic.rec .dot{width:8px;height:8px;border-radius:50%;background:#d14424;animation:pulse 1.1s ease-in-out infinite}
 .btn.mic[disabled]{opacity:.6}
+.chip.health{color:#a43d5b;border-color:#efccd8;background:#fceef3;font-weight:600}
+.health-check{display:inline-flex;align-items:center;gap:7px;width:max-content;color:#a43d5b;font-size:13px;cursor:pointer;user-select:none;margin:0 0 12px}
+.health-check input{width:16px;height:16px;margin:0;accent-color:#a43d5b}
+.hold-mic{
+  width:100%;min-height:58px;margin-top:12px;padding:10px 18px;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  border:1px solid #cfe4da;border-radius:11px;background:var(--accent-soft);color:var(--accent);
+  font-weight:600;transition:.15s;touch-action:none;user-select:none;-webkit-user-select:none;
+}
+.hold-mic:hover{border-color:#a9d4c3;background:#dfeee7}
+.hold-mic svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;flex:0 0 auto}
+.hold-mic .hold-sub{font-size:12px;font-weight:400;color:var(--muted);margin-left:4px}
+.hold-mic.rec{color:#a93d28;border-color:#e8b8aa;background:var(--danger-soft)}
+.hold-mic.rec .hold-sub{color:#a93d28}
+.hold-mic:disabled{opacity:.6;cursor:default}
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.82)}}
 .send{margin-left:auto;display:flex;align-items:center;gap:6px;padding:9px 18px;font-weight:600}
 .ai-msg{margin-top:12px;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.6;background:var(--accent-soft);color:#0c5a4a;border:1px solid #d5e7df}
@@ -311,6 +326,10 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
         记一下
       </button>
     </div>
+    <button class="hold-mic" id="btnHoldMic" type="button" aria-label="按住录音，松手转写">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18V21"/></svg>
+      <span>按住说话</span><span class="hold-sub">松手转写</span>
+    </button>
     <input type="file" id="micFile" accept="audio/*" capture="microphone" hidden>
     <div class="ai-msg hidden" id="aiMsg"></div>
   </section>
@@ -333,6 +352,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       <label class="field" id="newBriefRow"><span>一句话简介</span><input name="brief" maxlength="120" placeholder="例如：确认下周三的上门时间"></label>
       <label class="field"><span>详情</span><textarea name="detail" rows="2" placeholder="要带的东西、注意事项、相关人……"></textarea></label>
       <label class="field" id="newDueRow"><span>时间（可留空）</span><input type="datetime-local" name="due"></label>
+      <label class="health-check"><input type="checkbox" name="healthTag" value="健康"><span>添加“健康”标签</span></label>
       <div class="form-actions">
         <button type="button" class="btn tiny" id="btnCancelNew">取消</button>
         <button type="submit" class="btn primary tiny">保存</button>
@@ -559,6 +579,11 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     }
   }
 
+  function healthChip(it) {
+    var tags = Array.isArray(it.tags) ? it.tags : [];
+    return tags.indexOf('健康') >= 0 ? '<span class="chip health">健康</span>' : '';
+  }
+
   function noteHtml(it) {
     var isOpen = state.open.has(it.id);
     var editing = state.editing === it.id;
@@ -567,7 +592,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     return '<li class="' + cls + '" data-id="' + it.id + '">'
       + '<div class="row" data-act="toggle" role="button" tabindex="0" aria-expanded="' + (isOpen ? 'true' : 'false') + '">'
       + '  <div class="main">'
-      + '    <div class="l1"><span class="title">' + esc(it.title) + '</span></div>'
+      + '    <div class="l1"><span class="title">' + esc(it.title) + '</span>' + healthChip(it) + '</div>'
       + (preview && preview !== it.title ? '    <div class="brief">' + esc(preview.slice(0, 60)) + '</div>' : '')
       + '  </div>'
       + '  <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>'
@@ -592,6 +617,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     return '<form class="edit">'
       + '<label class="field"><span>标题</span><input name="title" maxlength="60" value="' + esc(it.title) + '"></label>'
       + '<label class="field"><span>内容</span><textarea name="detail" rows="4">' + esc(it.detail) + '</textarea></label>'
+      + '<label class="health-check"><input type="checkbox" name="healthTag" value="健康" ' + (healthChip(it) ? 'checked' : '') + '><span>健康标签</span></label>'
       + '<div class="actions"><button class="btn primary tiny" type="submit">保存</button>'
       + '<button class="btn tiny" type="button" data-act="cancel">取消</button></div>'
       + '</form>';
@@ -609,6 +635,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       + '  </button>'
       + '  <div class="main">'
       + '    <div class="l1"><span class="title">' + esc(it.title) + '</span>'
+      +      healthChip(it)
       + '      <span class="chip ' + d.cls + '">' + esc(d.text) + '</span></div>'
       + (it.brief ? '    <div class="brief">' + esc(it.brief) + '</div>' : '')
       + '  </div>'
@@ -641,6 +668,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       + '<label class="field"><span>简介</span><input name="brief" maxlength="120" value="' + esc(it.brief) + '"></label>'
       + '<label class="field"><span>详情</span><textarea name="detail" rows="3">' + esc(it.detail) + '</textarea></label>'
       + '<label class="field"><span>时间</span><input type="datetime-local" name="due" value="' + esc(it.due || '') + '"></label>'
+      + '<label class="health-check"><input type="checkbox" name="healthTag" value="健康" ' + (healthChip(it) ? 'checked' : '') + '><span>健康标签</span></label>'
       + '<div class="actions"><button class="btn primary tiny" type="submit">保存</button>'
       + '<button class="btn tiny" type="button" data-act="cancel">取消</button></div>'
       + '</form>';
@@ -737,7 +765,11 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     timer: null,
     seconds: 0,
     busy: false,
-    vadTimer: null,   // 停顿检测定时器
+    starting: false,
+    mode: null,       // click=原点击录音；hold=长按录音
+    holdActive: false,
+    cancelHold: false,
+    vadTimer: null,   // 停顿检测定时器（仅点击模式）
     silentMs: 0,      // 连续静音时长
     analyser: null,   // 音量分析节点
     srcNode: null
@@ -788,23 +820,45 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     return '';
   }
 
+  function holdMicHtml(text, sub) {
+    return MIC_SVG + '<span>' + esc(text) + '</span><span class="hold-sub">' + esc(sub) + '</span>';
+  }
+
   function micIdle() {
     clearInterval(mic.timer);
     mic.timer = null;
     mic.seconds = 0;
+    mic.starting = false;
+    mic.mode = null;
+    mic.holdActive = false;
+    mic.cancelHold = false;
     var b = $('#btnMic');
     b.classList.remove('rec');
     b.disabled = false;
     b.innerHTML = MIC_SVG + '<span>语音</span>';
+    var h = $('#btnHoldMic');
+    h.classList.remove('rec');
+    h.disabled = false;
+    h.innerHTML = holdMicHtml('按住说话', '松手转写');
   }
 
   function micRunning() {
-    var b = $('#btnMic');
-    b.classList.add('rec');
     var mm = Math.floor(mic.seconds / 60);
     var ss = mic.seconds % 60;
-    b.innerHTML = '<span class="dot"></span><span>'
-      + (mm > 0 ? mm + ':' : '') + (ss < 10 ? '0' + ss : ss) + ' 停止</span>';
+    var clock = (mm > 0 ? mm + ':' : '') + (ss < 10 ? '0' + ss : ss);
+    if (mic.mode === 'hold') {
+      $('#btnMic').disabled = true;
+      var h = $('#btnHoldMic');
+      h.disabled = false;
+      h.classList.add('rec');
+      h.innerHTML = '<span class="dot"></span><span>正在录音 ' + clock + '</span><span class="hold-sub">松手转写</span>';
+      return;
+    }
+    $('#btnHoldMic').disabled = true;
+    var b = $('#btnMic');
+    b.disabled = false;
+    b.classList.add('rec');
+    b.innerHTML = '<span class="dot"></span><span>' + clock + ' 停止</span>';
   }
 
   function appendText(text) {
@@ -832,10 +886,10 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
   async function transcribe(blob) {
     if (mic.busy) return;
     mic.busy = true;
-    var b = $('#btnMic');
-    var label = b.innerHTML;
-    b.disabled = true;
-    b.innerHTML = '<span>转写中…</span>';
+    $('#btnMic').disabled = true;
+    $('#btnHoldMic').disabled = true;
+    $('#btnMic').innerHTML = '<span>转写中…</span>';
+    $('#btnHoldMic').innerHTML = holdMicHtml('转写中…', '请稍候');
     showReply('正在把语音转成文字…', '', false);
     try {
       var b64 = await blobToBase64(blob);
@@ -858,31 +912,30 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       showReply('转写失败：' + err.message, '', true);
     } finally {
       mic.busy = false;
-      b.disabled = false;
-      b.innerHTML = label;
+      micIdle();
     }
   }
 
-  async function toggleMic() {
-    if (mic.busy) return;
-
-    // 再点一下 → 结束录音
-    if (mic.rec) {
-      try { mic.rec.stop(); } catch (e) {}
-      return;
-    }
+  async function startMic(mode) {
+    if (mic.busy || mic.starting || mic.rec) return;
+    mic.mode = mode;
+    mic.starting = true;
+    mic.cancelHold = false;
 
     // 手机用 HTTP 打开时浏览器不给麦克风（只有 https 或本机才有），走系统录音
     var noMedia = !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder;
     if (noMedia) {
+      micIdle();
       toast('这台设备不支持直接录音，改用系统录音');
       $('#micFile').click();
       return;
     }
 
+    var stream;
     try {
-      mic.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
+      micIdle();
       var m = (err && err.message) || '';
       if (/denied|NotAllowed/i.test(m)) {
         showReply('麦克风被拒绝了', '点地址栏左边的小锁，把麦克风改成「允许」再试', true);
@@ -893,19 +946,29 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       return;
     }
 
-    // 停顿检测：通过音量分析，停顿约 1.5 秒自动停止录音
+    // 权限弹窗期间已经松手：不再开始录音，立即释放麦克风。
+    if (mode === 'hold' && !mic.holdActive) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      micIdle();
+      return;
+    }
+    mic.stream = stream;
+
+    // 原点击模式保留停顿检测；长按模式只由松手结束，说话停顿不会误停。
     mic.silentMs = 0;
     mic.analyser = null;
     mic.srcNode = null;
-    try {
-      var vctx = getCtx();
-      if (vctx) {
-        mic.srcNode = vctx.createMediaStreamSource(mic.stream);
-        mic.analyser = vctx.createAnalyser();
-        mic.analyser.fftSize = 512;
-        mic.srcNode.connect(mic.analyser);
-      }
-    } catch (e) { mic.analyser = null; }
+    if (mode === 'click') {
+      try {
+        var vctx = getCtx();
+        if (vctx) {
+          mic.srcNode = vctx.createMediaStreamSource(mic.stream);
+          mic.analyser = vctx.createAnalyser();
+          mic.analyser.fftSize = 512;
+          mic.srcNode.connect(mic.analyser);
+        }
+      } catch (e) { mic.analyser = null; }
+    }
 
     var mime = mimePick();
     try {
@@ -914,20 +977,25 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
         : new MediaRecorder(mic.stream, { audioBitsPerSecond: 16000 });
     } catch (e) {
       showReply('这台设备的录音格式不支持：' + e.message, '', true);
+      if (mic.srcNode) { try { mic.srcNode.disconnect(); } catch (err) {} mic.srcNode = null; }
+      mic.analyser = null;
       mic.stream.getTracks().forEach(function (t) { t.stop(); });
       mic.stream = null;
+      micIdle();
       return;
     }
 
+    var recorder = mic.rec;
     mic.chunks = [];
     mic.seconds = 0;
-    mic.rec.ondataavailable = function (e) {
+    recorder.ondataavailable = function (e) {
       if (e.data && e.data.size) mic.chunks.push(e.data);
     };
-    mic.rec.onstop = function () {
+    recorder.onstop = function () {
       sndRecStop();
-      var type = mic.rec && mic.rec.mimeType ? mic.rec.mimeType : 'audio/webm';
+      var type = recorder.mimeType || 'audio/webm';
       var secs = mic.seconds;
+      var cancelled = mic.cancelHold;
       clearInterval(mic.timer);
       mic.timer = null;
       if (mic.vadTimer) { clearInterval(mic.vadTimer); mic.vadTimer = null; }
@@ -940,6 +1008,10 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       var blob = new Blob(mic.chunks, { type: type });
       mic.rec = null;
       micIdle();
+      if (cancelled) {
+        showReply('已取消这次录音', '', false);
+        return;
+      }
       if (secs < 1 || blob.size < 800) {
         showReply('这段太短了，按住多说两句', '', true);
         return;
@@ -950,16 +1022,26 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       transcribe(blob);
     };
 
-    mic.rec.start();
+    try {
+      recorder.start();
+    } catch (e) {
+      showReply('录音启动失败：' + e.message, '', true);
+      mic.stream.getTracks().forEach(function (t) { t.stop(); });
+      mic.stream = null;
+      mic.rec = null;
+      micIdle();
+      return;
+    }
+    mic.starting = false;
     sndRecStart();
     micRunning();
     mic.timer = setInterval(function () {
       mic.seconds += 1;
       micRunning();
-      if (mic.seconds >= 120) { try { mic.rec.stop(); } catch (e) {} }
+      if (mic.seconds >= 120) { try { recorder.stop(); } catch (e) {} }
     }, 1000);
     mic.vadTimer = setInterval(function () {
-      if (!mic.analyser || !mic.rec) return;
+      if (mic.mode !== 'click' || !mic.analyser || !mic.rec) return;
       var arr = new Uint8Array(mic.analyser.fftSize);
       mic.analyser.getByteTimeDomainData(arr);
       var sum = 0;
@@ -967,8 +1049,25 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       var rms = Math.sqrt(sum / arr.length);
       if (mic.seconds < 2) { mic.silentMs = 0; return; }
       if (rms < 7) { mic.silentMs += 200; } else { mic.silentMs = 0; }
-      if (mic.silentMs >= 1500) { try { mic.rec.stop(); } catch (e) {} }
+      if (mic.silentMs >= 1500) { try { recorder.stop(); } catch (e) {} }
     }, 200);
+  }
+
+  function stopHold(cancel) {
+    mic.holdActive = false;
+    if (cancel) mic.cancelHold = true;
+    if (mic.mode === 'hold' && mic.rec) {
+      try { mic.rec.stop(); } catch (e) {}
+    }
+  }
+
+  async function toggleMic() {
+    if (mic.busy || mic.starting) return;
+    if (mic.rec) {
+      if (mic.mode === 'click') { try { mic.rec.stop(); } catch (e) {} }
+      return;
+    }
+    await startMic('click');
   }
 
   /* ============ AI 提交 ============ */
@@ -1132,10 +1231,51 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     return (r.model || '模型') + ' @ ' + (r.base_url || '');
   }
 
+  function bindHoldMic() {
+    var btn = $('#btnHoldMic');
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    btn.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      if (mic.busy || mic.starting || mic.rec) { toast('请先结束当前录音或转写'); return; }
+      mic.holdActive = true;
+      try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+      startMic('hold');
+    });
+    btn.addEventListener('pointerup', function (e) {
+      if (mic.mode !== 'hold') return;
+      e.preventDefault();
+      stopHold(false);
+      try { if (btn.hasPointerCapture(e.pointerId)) btn.releasePointerCapture(e.pointerId); } catch (err) {}
+    });
+    btn.addEventListener('pointercancel', function () {
+      if (mic.mode === 'hold') stopHold(true);
+    });
+    btn.addEventListener('lostpointercapture', function () {
+      if (mic.mode === 'hold' && mic.holdActive) stopHold(true);
+    });
+    btn.addEventListener('keydown', function (e) {
+      if ((e.key !== ' ' && e.key !== 'Enter') || e.repeat) return;
+      e.preventDefault();
+      if (mic.busy || mic.starting || mic.rec) return;
+      mic.holdActive = true;
+      startMic('hold');
+    });
+    btn.addEventListener('keyup', function (e) {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      e.preventDefault();
+      if (mic.mode === 'hold') stopHold(false);
+    });
+    btn.addEventListener('blur', function () {
+      if (mic.mode === 'hold' && mic.holdActive) stopHold(true);
+    });
+  }
+
   function bind() {
     $('#btnSend').addEventListener('click', sendAI);
 
     $('#btnMic').addEventListener('click', toggleMic);
+    bindHoldMic();
     $('#btnClear').addEventListener('click', function () {
       var input = $('#aiInput');
       input.value = '';
@@ -1198,7 +1338,8 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
           brief: isNote ? '' : (fd.get('brief') || ''),
           detail: fd.get('detail') || '',
           due: isNote ? '' : (fd.get('due') || ''),
-          kind: isNote ? 'note' : 'todo'
+          kind: isNote ? 'note' : 'todo',
+          tags: fd.get('healthTag') ? ['健康'] : []
         });
         e.target.reset();
         $('#manualForm').classList.add('hidden');
@@ -1315,7 +1456,8 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
         title: title,
         brief: fd.get('brief') || '',
         detail: fd.get('detail') || '',
-        due: fd.get('due') || ''
+        due: fd.get('due') || '',
+        tags: fd.get('healthTag') ? ['健康'] : []
       });
       if (ok) {
         state.editing = null;

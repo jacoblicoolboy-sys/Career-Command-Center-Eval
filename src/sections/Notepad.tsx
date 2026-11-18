@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import ProjectFrame from "./ProjectFrame";
 
 /**
- * 记事本：原版页面原样嵌入（public/projects/notepad/index.html 一字未改），
- * 与自动化实验室、求职助手同一嫁接方式。数据与配置由服务端
+ * 记事本：原版页面 iframe 嵌入（public/projects/notepad/index.html）。
+ * 页面已按所有者要求局部增加健康标签和长按语音，保留原有点击语音入口。
  * /api/state、/api/items、/api/ai、/api/config、/api/stt 兼容接口持久化。
  * allow 里的 microphone 是原版按住说话功能所需。
  *
@@ -44,6 +44,7 @@ async function migrateLegacyItems(): Promise<void> {
             created: toMinute(it.created),
             source: String(it.source || "manual"),
             kind: it.kind === "note" ? "note" : "todo",
+            tags: Array.isArray(it.tags) ? it.tags.filter((tag) => tag === "健康") : [],
           }))
           .filter((it) => it.title.trim())
       : [];

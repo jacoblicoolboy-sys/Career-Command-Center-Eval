@@ -11,6 +11,26 @@ import { renderPageHtml } from "./browser";
 
 const UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const VERIFIED_OFFICIALS: Array<{
+  aliases: string[];
+  title: string;
+  url: string;
+  snippet: string;
+}> = [
+  {
+    aliases: ["恺英", "恺英网络", "恺英网络股份有限公司", "kingnet"],
+    title: "恺英网络股份有限公司 - 社会招聘",
+    url: "https://app.mokahr.com/apply/kingnet",
+    snippet: "恺英网络官方 Moka 社会招聘入口",
+  },
+  {
+    aliases: ["百度", "百度公司", "百度集团", "百度在线网络技术", "百度在线网络技术北京", "baidu"],
+    title: "百度招聘 - 社会招聘",
+    url: "https://talent.baidu.com/jobs/social-list",
+    snippet: "百度官方社会招聘入口",
+  },
+];
+
 const THIRD_PARTY = [
   "zhipin.com",
   "bosszhipin",
@@ -161,6 +181,23 @@ function normalizeCompany(name: string): string {
     .toLowerCase();
 }
 
+function verifiedOfficial(company: string): SearchLink | null {
+  const key = normalizeCompany(company).replace(/[（）()]/g, "");
+  const entry = VERIFIED_OFFICIALS.find(item =>
+    item.aliases.some(alias => {
+      const normalized = normalizeCompany(alias).replace(/[（）()]/g, "");
+      return key === normalized || (normalized.length >= 4 && key.includes(normalized));
+    })
+  );
+  if (!entry) return null;
+  return {
+    title: entry.title,
+    url: entry.url,
+    snippet: entry.snippet,
+    score: 100,
+  };
+}
+
 function eligibleLink(url: string): boolean {
   try {
     const parsed = new URL(url);
@@ -213,6 +250,13 @@ async function bingSearch(
 export async function discoverOfficial(
   company: string
 ): Promise<OfficialDiscovery> {
+  const verified = verifiedOfficial(company);
+  if (verified) {
+    return {
+      selected: verified,
+      candidates: [{ ...verified, kind: "recommended" }],
+    };
+  }
   // 中文公司名不加引号时，搜索引擎可能只按首字分词，返回大量无关结果。
   const queries = [`"${company}" 招聘`, `"${company}" 官方 社会招聘`];
   const groups = await Promise.all(
@@ -902,6 +946,55 @@ async function searchStaticQueries(
   return jobs;
 }
 
+async function searchBaiduQueries(
+  company: string,
+  plan: QueryPlanItem[]
+): Promise<OfficialJob[]> {
+  const sets = await Promise.all(
+    plan.map(async query => {
+      const data = await fetchJson<JsonRecord>(
+        "https://talent.baidu.com/httservice/getPostListNew",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
+            Referer: "https://talent.baidu.com/jobs/social-list",
+          },
+          body: new URLSearchParams({
+            recruitType: "SOCIAL",
+            workPlace: "",
+            pageSize: String(query.detailLimit),
+            keyWord: query.term,
+            postType: "",
+            curPage: "1",
+            projectType: "",
+          }),
+        }
+      );
+      if (str(data.status) !== "ok") {
+        throw new Error(str(data.message) || "百度官网岗位接口暂时不可用");
+      }
+      return list(obj(data.data).list).map((raw): OfficialJob => {
+        const postId = str(raw.postId);
+        return {
+          id: postId,
+          companyId: "custom",
+          company,
+          title: str(raw.name),
+          location: str(raw.workPlace).replace(/,/g, " / ") || "地点见官网",
+          category: str(raw.postType) || "社会招聘",
+          department: str(raw.bgShortName) || str(raw.orgName) || undefined,
+          updatedAt: str(raw.updateDate || raw.publishDate) || undefined,
+          description: str(raw.workContent),
+          requirement: str(raw.serviceCondition),
+          url: `https://talent.baidu.com/jobs/detail/SOCIAL/${postId}`,
+        };
+      });
+    })
+  );
+  return sets.flat();
+}
+
 async function parseGenericPage(
   company: string,
   keyword: string,
@@ -913,6 +1006,11 @@ async function parseGenericPage(
   const mokaJobs = await searchMokaQueries(company, html, pageUrl, plan);
   if (html.includes("TurboApply")) {
     return { groups: classifyJobs(mokaJobs, groups), parser: "Moka" };
+  }
+
+  if (new URL(pageUrl).hostname === "talent.baidu.com") {
+    const baiduJobs = await searchBaiduQueries(company, plan);
+    return { groups: classifyJobs(baiduJobs, groups), parser: "百度官网接口" };
   }
 
   const avatureEntry = findAvatureEntry(html, pageUrl);
@@ -1014,7 +1112,8 @@ export async function searchGenericCompany(
       parser === "Greenhouse" ||
       parser === "Lever" ||
       parser === "SmartRecruiters" ||
-      parser === "Recruitee"
+      parser === "Recruitee" ||
+      parser === "百度官网接口"
     ) {
       status = "no-jobs";
       notice =

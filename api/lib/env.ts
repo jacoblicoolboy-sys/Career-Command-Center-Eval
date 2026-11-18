@@ -16,4 +16,7 @@ export const env = {
   kimiAuthUrl: required("KIMI_AUTH_URL"),
   kimiOpenUrl: required("KIMI_OPEN_URL"),
   ownerUnionId: process.env.OWNER_UNION_ID ?? "",
+  // 未设置时保持现有公开访问行为，配置后由服务端启用整站密码门。
+  platformPassword: process.env.PLATFORM_PASSWORD ?? "",
+  platformSessionSecret: process.env.PLATFORM_SESSION_SECRET ?? "",
 };

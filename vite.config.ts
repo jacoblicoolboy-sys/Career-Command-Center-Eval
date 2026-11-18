@@ -17,7 +17,8 @@ export default defineConfig({
         return { server: { allowedHosts: ["3000.proxy.internal"] } };
       },
     },
-    devServer({ entry: "api/boot.ts", exclude: [/^\/(?!api\/).*$/] }),
+    // 密码页与退出接口即使在 Vite 开发环境也交给 Hono；其余页面仍走 Vite。
+    devServer({ entry: "api/boot.ts", exclude: [/^\/(?!api\/|login$|logout$).*$/] }),
     inspectAttr(),
     react(),
     VitePWA({

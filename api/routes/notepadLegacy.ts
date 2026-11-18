@@ -1,7 +1,7 @@
 /**
  * 原版记事本 API 兼容层。
  *
- * public/projects/notepad/index.html 是用户上传的原版页面，一字未改。它请求的是
+ * public/projects/notepad/index.html 请求
  * /api/state、/api/items、/api/ai、/api/config、/api/stt 这组原始路径，因此这里按
  * 原版 app.py 的协议逐个复刻，包括字段名、响应结构和提示文案。
  *
@@ -18,6 +18,7 @@ import {
   type LegacyItem,
 } from "../lib/notepadStore";
 import { localParse, nowMinute, shanghaiNow, pad } from "../lib/notepadLocal";
+import { healthTagsForText, normalizeTags } from "../lib/health";
 
 export const notepadLegacyRoutes = new Hono();
 
@@ -50,19 +51,28 @@ function buildItem(input: {
   due?: unknown;
   source?: string;
   kind?: unknown;
+  tags?: unknown;
+  autoHealth?: boolean;
 }): LegacyItem {
   const title = String(input.title ?? "").replace(/\s+/g, " ").trim();
+  const brief = String(input.brief ?? "").trim().slice(0, 120);
+  const detail = String(input.detail ?? "").trim().slice(0, 3000);
+  const tags = normalizeTags(input.tags);
+  if (input.autoHealth !== false && tags.length === 0) {
+    tags.push(...healthTagsForText(title, brief, detail));
+  }
   return {
     id: makeId(),
     title: title.slice(0, 60) || "未命名事项",
-    brief: String(input.brief ?? "").trim().slice(0, 120),
-    detail: String(input.detail ?? "").trim().slice(0, 3000),
+    brief,
+    detail,
     due: normalizeDue(input.due),
     done: false,
     done_at: "",
     created: nowMinute(),
     source: input.source || "manual",
     kind: input.kind === "note" ? "note" : "todo",
+    tags,
   };
 }
 
@@ -198,7 +208,7 @@ const AI_SYSTEM = `你是一个中文待办解析助手，负责把用户随口�
 当前时间：{now}（星期{wd}，时区 Asia/Shanghai）
 
 只输出一个 JSON 对象，不要任何解释、不要 Markdown 代码块：
-{"reply": "给用户看的一句话，20 字以内，语气自然", "items": [{"title": "标题", "brief": "一句话简介", "detail": "详情", "due": "YYYY-MM-DDTHH:MM"}]}
+{"reply": "给用户看的一句话，20 字以内，语气自然", "items": [{"title": "标题", "brief": "一句话简介", "detail": "详情", "due": "YYYY-MM-DDTHH:MM", "tags": []}]}
 
 规则：
 1. title：6~14 个字，动宾短语，例如「提交下周周报」。
@@ -210,6 +220,7 @@ const AI_SYSTEM = `你是一个中文待办解析助手，负责把用户随口�
    - 完全没提时间，due 留空字符串。
 5. 一句话里有好几件事就拆成多个 items，最多 6 个。
 6. 不要编造用户没说过的信息，不要替用户加提醒方式、地点。
+7. tags：逐项判断是否与健康相关。涉及就医、体检、用药、疾病、睡眠、心理健康、运动锻炼、饮食或体重管理时，填 ["健康"]；否则填 []。只根据该事项本身判断，不要把其他事项的健康标签带过来。
 `;
 
 async function aiParse(cfg: LegacyConfig, text: string): Promise<{ reply: string; items: LegacyItem[] }> {
@@ -237,6 +248,11 @@ async function aiParse(cfg: LegacyConfig, text: string): Promise<{ reply: string
       detail: it.detail || text,
       due: it.due || "",
       source: "ai",
+      tags: normalizeTags([
+        ...normalizeTags(it.tags),
+        ...healthTagsForText(title, it.brief || ""),
+      ]),
+      autoHealth: false,
     }));
   }
   if (items.length === 0) throw new Error("没有解析出事项");
@@ -342,6 +358,8 @@ notepadLegacyRoutes.post("/items", async (c) => {
     due: body.due || "",
     source: "manual",
     kind: body.kind || "todo",
+    tags: body.tags,
+    autoHealth: !("tags" in body),
   });
   const created = await withNotepadLock(async () => {
     const state = await loadState();
@@ -399,6 +417,7 @@ notepadLegacyRoutes.post("/items/import", async (c) => {
         created: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(created) ? created : nowMinute(),
         source: ["manual", "ai", "local"].includes(String(raw.source)) ? String(raw.source) : "manual",
         kind: raw.kind === "note" ? "note" : "todo",
+        tags: normalizeTags(raw.tags),
       });
       existing.add(id);
       imported += 1;
@@ -424,6 +443,7 @@ notepadLegacyRoutes.patch("/items/:id", async (c) => {
     if ("brief" in body) item.brief = String(body.brief ?? "").trim().slice(0, 120);
     if ("detail" in body) item.detail = String(body.detail ?? "").trim().slice(0, 3000);
     if ("due" in body) item.due = normalizeDue(body.due);
+    if ("tags" in body) item.tags = normalizeTags(body.tags);
     if ("done" in body) {
       item.done = Boolean(body.done);
       item.done_at = item.done ? nowMinute() : "";

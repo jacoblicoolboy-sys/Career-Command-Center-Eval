@@ -2,8 +2,8 @@
  * 记事本（原版）状态存储。
  *
  * 原版 Python 应用把事项存 data.json、配置存 config.json；搬入工作台后改为
- * MySQL 单行 JSON（notepad_state，id = 1），字段结构与原版完全一致，这样
- * public/projects/notepad/index.html 可以一字不改地继续工作。
+ * MySQL 单行 JSON（notepad_state，id = 1）。在原版字段基础上新增可选 tags 数组，
+ * 旧数据无需迁移；public/projects/notepad/index.html 继续沿用原接口协议。
  *
  * 实现注意（都是踩过的坑，勿回退）：
  * - 全部使用原生 SQL（db.execute）。此数据库实例与 drizzle 查询构建器
@@ -29,6 +29,8 @@ export type LegacyItem = {
   created: string;
   source: string;
   kind: "todo" | "note";
+  /** 旧数据可能没有此字段；新事项目前支持“健康”标签。 */
+  tags?: string[];
 };
 
 export type LegacyConfig = {

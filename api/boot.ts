@@ -16,6 +16,7 @@ import { resumeRoutes } from "./routes/resumes";
 import { aiRoutes } from "./routes/ai";
 import { voiceRoutes } from "./routes/voice";
 import { notepadLegacyRoutes } from "./routes/notepadLegacy";
+import { platformAuthRoutes, requirePlatformAuth } from "./routes/platformAuth";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -56,6 +57,10 @@ app.use("*", async (c, next) => {
     });
   });
 });
+
+// 平台密码门：密码页、退出和会话查询保持公开，其余页面、静态项目与 API 全部需要会话。
+app.route("/", platformAuthRoutes);
+app.use("*", requirePlatformAuth);
 
 // Scoped to the tRPC route, NOT global: on the dev server (@hono/vite-dev-server)
 // a global bodyLimit breaks bodyless requests. Hono's bodyLimit reads any truthy

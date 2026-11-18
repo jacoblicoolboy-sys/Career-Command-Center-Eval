@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AudioLines,
   ChartGantt,
+  ChevronDown,
   Compass,
   FlaskConical,
   FolderArchive,
   Github,
+  LayoutGrid,
   ListChecks,
+  LogOut,
   Map,
   NotebookPen,
   Radar,
@@ -100,11 +103,14 @@ function initialSection(): string {
 
 export default function Home() {
   const [active, setActive] = useState<string>(initialSection);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [platformAuthEnabled, setPlatformAuthEnabled] = useState(false);
   const clock = useClock();
 
   const go = useCallback((id: string) => {
     if (!SECTION_COMPONENTS[id]) return;
     setActive(id);
+    setMobileNavOpen(false);
     window.location.hash = id;
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
@@ -118,7 +124,31 @@ export default function Home() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/platform-auth/session", { credentials: "same-origin", cache: "no-store" })
+      .then(response => response.json() as Promise<{ enabled?: boolean }>)
+      .then(data => {
+        if (alive) setPlatformAuthEnabled(Boolean(data.enabled));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileNavOpen]);
+
   const ActiveSection = SECTION_COMPONENTS[active];
+  const currentSection = SECTIONS.find(section => section.id === active) || SECTIONS[0];
+  const CurrentIcon = SECTION_ICONS[currentSection.icon];
   const isEmbeddedProject = active === "careerCopilot" || active === "autoLab" || active === "voiceDialogue";
 
   return (
@@ -139,35 +169,69 @@ export default function Home() {
               <StatusDot tone="safe" />
               <span className="font-mono text-[11px] tracking-widest text-safe">ONLINE</span>
             </span>
+            {platformAuthEnabled && (
+              <form method="post" action="/logout">
+                <button
+                  type="submit"
+                  title="退出平台登录"
+                  className="flex cursor-pointer items-center gap-1.5 rounded-sm border border-line px-2.5 py-1.5 text-xs text-dim transition-colors hover:text-slate-100"
+                >
+                  <LogOut className="size-3.5" aria-hidden />
+                  <span className="hidden sm:inline">退出</span>
+                </button>
+              </form>
+            )}
           </div>
         </div>
-        {/* 移动端导航 */}
-        <nav
-          aria-label="板块导航"
-          className="flex gap-1 overflow-x-auto border-t border-line px-3 py-2 md:hidden"
-        >
-          {SECTIONS.map((s) => {
-            const Icon = SECTION_ICONS[s.icon];
-            const color = SECTION_COLORS[s.tone];
-            const isActive = active === s.id;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => go(s.id)}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border px-3 py-2 font-mono text-xs transition-colors duration-150",
-                  isActive ? "" : "border-transparent text-dim hover:text-slate-200",
-                )}
-                style={isActive ? { color: color.base, backgroundColor: color.tint, borderColor: color.base } : undefined}
-              >
-                <Icon className="size-3.5 shrink-0" aria-hidden />
-                {s.name}
-              </button>
-            );
-          })}
-        </nav>
+        {/* 移动端导航：保留原顶部高度，以网格一次展示全部板块，避免长距离横向滑动。 */}
+        <div className="relative border-t border-line md:hidden">
+          <button
+            type="button"
+            aria-expanded={mobileNavOpen}
+            aria-controls="mobile-section-menu"
+            onClick={() => setMobileNavOpen(open => !open)}
+            className="flex h-12 w-full cursor-pointer items-center gap-2 px-4 text-left text-xs text-slate-200"
+          >
+            <CurrentIcon className="size-4 shrink-0" style={{ color: SECTION_COLORS[currentSection.tone].base }} aria-hidden />
+            <span className="font-medium">{currentSection.name}</span>
+            <span className="ml-auto flex items-center gap-1.5 text-dim">
+              <LayoutGrid className="size-3.5" aria-hidden />
+              全部板块
+              <ChevronDown className={cn("size-3.5 transition-transform", mobileNavOpen && "rotate-180")} aria-hidden />
+            </span>
+          </button>
+          {mobileNavOpen && (
+            <nav
+              id="mobile-section-menu"
+              aria-label="全部板块"
+              className="absolute inset-x-0 top-full max-h-[calc(100dvh-104px)] overflow-y-auto border-b border-line bg-ink/95 p-3 shadow-xl backdrop-blur-md"
+            >
+              <div className="grid grid-cols-3 gap-2">
+                {SECTIONS.map((s) => {
+                  const Icon = SECTION_ICONS[s.icon];
+                  const color = SECTION_COLORS[s.tone];
+                  const isActive = active === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => go(s.id)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={cn(
+                        "flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-sm border px-2 py-2 text-center font-mono text-xs transition-colors duration-150",
+                        isActive ? "" : "border-line bg-panel/60 text-dim hover:text-slate-200",
+                      )}
+                      style={isActive ? { color: color.base, backgroundColor: color.tint, borderColor: color.base } : undefined}
+                    >
+                      <Icon className="size-3.5 shrink-0" aria-hidden />
+                      {s.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          )}
+        </div>
       </header>
 
       <div className="flex pt-[104px] md:pt-14">
