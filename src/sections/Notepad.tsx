@@ -85,7 +85,8 @@ export default function Notepad() {
   return (
     <ProjectFrame
       title="记事本"
-      src="/projects/notepad/index.html"
+      // 独立版本参数用于击穿旧发布版可能残留的 iframe HTML 缓存。
+      src="/projects/notepad/index.html?v=20261119-1"
       allow="clipboard-read; clipboard-write; microphone"
     />
   );
