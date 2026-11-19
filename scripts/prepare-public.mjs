@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,6 +21,8 @@ function copyDirectory(from, to) {
   }
 }
 
-rmSync(target, { recursive: true, force: true });
+// 不整目录删除后重建：FUSE 的延迟删除可能落到刚写入的新文件上，
+// 造成 index.html 或部分静态项目在构建完成后消失。逐文件覆盖即可；
+// Vite 配置同样使用 emptyOutDir: false。
 mkdirSync(target, { recursive: true });
 copyDirectory(source, target);
