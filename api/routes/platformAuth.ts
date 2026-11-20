@@ -3,6 +3,7 @@ import type { HttpBindings } from "@hono/node-server";
 import { Hono, type Context, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { env } from "../lib/env";
+import { getSessionCookieOptions } from "../lib/cookies";
 
 const COOKIE_NAME = "career_platform_sid";
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
@@ -137,13 +138,10 @@ platformAuthRoutes.post("/login", async (c) => {
     return loginResponse(c, next, "密码不正确，请重试。", 401);
   }
   loginBuckets.delete(ip);
-  const url = new URL(c.req.url);
-  const secure = url.protocol === "https:" || c.req.header("x-forwarded-proto") === "https";
+  // 与 Kimi 登录会话保持一致：非 localhost 环境必须 SameSite=None + Secure，
+  // 否则在 Kimi 预览 iframe 等跨站场景下 Cookie 会被浏览器拦截，导致登录后反复跳回密码页。
   setCookie(c, COOKIE_NAME, createPlatformSession(), {
-    httpOnly: true,
-    path: "/",
-    sameSite: "Lax",
-    secure,
+    ...getSessionCookieOptions(c.req.raw.headers),
     maxAge: SESSION_MAX_AGE_SECONDS,
   });
   c.header("Cache-Control", "no-store");
@@ -154,6 +152,32 @@ platformAuthRoutes.post("/logout", (c) => {
   deleteCookie(c, COOKIE_NAME, { path: "/" });
   c.header("Cache-Control", "no-store");
   return c.redirect(env.platformPassword ? "/login" : "/", 303);
+});
+
+// JSON 登录接口：供前端 Login 页使用。预览环境可能由静态服务器托管所有非 /api 路径，
+// 此时服务端渲染的 GET /login 不可达，必须提供 /api 通道，否则前端会陷入跳转死循环。
+platformAuthRoutes.post("/api/platform-auth/login", async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (!env.platformPassword) return c.json({ ok: true, enabled: false });
+  if (!sessionSecret()) return c.json({ ok: false, error: "服务端未配置会话密钥" }, 503);
+  const ip = clientIp(c);
+  if (!allowLogin(ip)) return c.json({ ok: false, error: "尝试次数过多，请 5 分钟后再试" }, 429);
+  let password = "";
+  try {
+    const body = await c.req.json() as { password?: unknown };
+    password = typeof body.password === "string" ? body.password : "";
+  } catch {
+    return c.json({ ok: false, error: "请求格式不正确" }, 400);
+  }
+  if (!equalSecret(password, env.platformPassword)) {
+    return c.json({ ok: false, error: "密码不正确，请重试" }, 401);
+  }
+  loginBuckets.delete(ip);
+  setCookie(c, COOKIE_NAME, createPlatformSession(), {
+    ...getSessionCookieOptions(c.req.raw.headers),
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+  return c.json({ ok: true });
 });
 
 platformAuthRoutes.get("/api/platform-auth/session", (c) => {
