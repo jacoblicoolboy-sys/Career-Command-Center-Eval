@@ -18,7 +18,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
@@ -31,12 +30,17 @@ import {
 } from "@contracts/progressBoard";
 
 // ========== 常量配置 ==========
-const STATUS_CONFIG: Record<ModuleStatus, { label: string; className: string }> = {
-  todo: { label: "待启动", className: "bg-slate-500 text-white" },
-  developing: { label: "开发中", className: "bg-blue-500 text-white" },
-  testing: { label: "测试中", className: "bg-amber-500 text-white" },
-  done: { label: "已完成", className: "bg-green-500 text-white" },
-  paused: { label: "暂停", className: "bg-red-400 text-white" },
+// 配色沿用站点设计令牌（ink / panel / line / live / safe / warn / crit / dim），
+// 状态标识改为描边式色签，进度条按状态取色。
+const STATUS_CONFIG: Record<
+  ModuleStatus,
+  { label: string; chip: string; bar: string }
+> = {
+  todo: { label: "待启动", chip: "border-dim/30 bg-dim/10 text-dim", bar: "bg-dim" },
+  developing: { label: "开发中", chip: "border-live/30 bg-live/10 text-live", bar: "bg-live" },
+  testing: { label: "测试中", chip: "border-warn/30 bg-warn/10 text-warn", bar: "bg-warn" },
+  done: { label: "已完成", chip: "border-safe/30 bg-safe/10 text-safe", bar: "bg-safe" },
+  paused: { label: "暂停", chip: "border-crit/30 bg-crit/10 text-crit", bar: "bg-crit" },
 };
 
 const STORAGE_KEY = "project_progress_board_v1";
@@ -92,6 +96,19 @@ const defaultProjects: ProjectItem[] = [
     ],
   },
 ];
+
+// 细线进度条：轨道用 panel2，填充色由调用方按模块状态决定。
+function StatusBar({ value, tone }: { value: number; tone: string }) {
+  const safeValue = Math.min(100, Math.max(0, Number.isFinite(value) ? value : 0));
+  return (
+    <div className="h-1.5 w-full overflow-hidden rounded-sm bg-panel2">
+      <div
+        className={`h-full rounded-sm transition-all duration-500 ${tone}`}
+        style={{ width: `${safeValue}%` }}
+      />
+    </div>
+  );
+}
 
 function readLocalProjects(): ProjectItem[] | null {
   const raw = localStorage.getItem(STORAGE_KEY);
@@ -338,8 +355,8 @@ export default function ProjectProgressBoard() {
   // ========== 渲染 ==========
   if (boardQuery.isLoading || (!ready && !syncError && !boardQuery.error)) {
     return (
-      <div className="flex min-h-[60vh] w-full items-center justify-center bg-slate-50 p-6 text-slate-600">
-        <LoaderCircle className="mr-2 size-5 animate-spin" />
+      <div className="flex min-h-[60vh] w-full items-center justify-center bg-ink p-6 font-mono text-[13px] text-dim">
+        <LoaderCircle className="mr-2 size-4 animate-spin text-live" />
         正在读取云端看板…
       </div>
     );
@@ -347,15 +364,15 @@ export default function ProjectProgressBoard() {
 
   if (boardQuery.error || (!ready && syncError)) {
     return (
-      <div className="flex min-h-[60vh] w-full items-center justify-center bg-slate-50 p-6">
-        <Card className="w-full max-w-md">
+      <div className="flex min-h-[60vh] w-full items-center justify-center bg-ink p-6">
+        <Card className="w-full max-w-md gap-0 rounded-md border-line bg-panel py-0 shadow-xs">
           <CardContent className="space-y-4 py-8 text-center">
-            <AlertCircle className="mx-auto size-8 text-amber-600" />
-            <div className="font-medium text-slate-800">暂时无法读取云端看板</div>
-            <p className="text-sm leading-6 text-slate-500">
+            <AlertCircle className="mx-auto size-8 text-warn" />
+            <div className="font-medium text-slate-100">暂时无法读取云端看板</div>
+            <p className="text-sm leading-6 text-dim">
               {syncError || "请检查网络后重试，本地记录没有被删除。"}
             </p>
-            <Button variant="outline" onClick={() => window.location.reload()}>
+            <Button variant="outline" className="border-line bg-panel" onClick={() => window.location.reload()}>
               重新加载
             </Button>
           </CardContent>
@@ -365,28 +382,35 @@ export default function ProjectProgressBoard() {
   }
 
   return (
-    <div className="w-full min-h-screen bg-slate-50 p-6">
-      <div className="max-w-6xl mx-auto space-y-6">
+    <div className="min-h-screen w-full bg-ink p-6">
+      <div className="mx-auto max-w-6xl space-y-6">
         {/* 顶部标题栏 */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
           <div>
-            <h1 className="text-2xl font-bold">项目进度看板</h1>
-            <p className="text-sm text-slate-500 mt-1">
+            <div className="label-tech">Project Ops · 项目进度</div>
+            <h1 className="mt-2 text-[26px] font-semibold leading-tight tracking-tight text-slate-100">
+              项目进度看板
+            </h1>
+            <p className="mt-1 text-sm text-dim">
               管理所有项目与子模块的迭代进度、阶段目标
             </p>
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-700">
-              <Cloud className="size-3.5" />
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-panel px-2.5 py-1 font-mono text-[11px] text-safe">
+              <span className="size-1.5 rounded-full bg-safe animate-pulse-dot" />
+              <Cloud className="size-3" />
               {saving ? "正在保存到云端…" : "云端同步 · 同一链接跨设备共享"}
             </p>
           </div>
-          <Button onClick={openNewProject} disabled={saving}>
-            <Plus className="w-4 h-4 mr-2" />
+          <Button onClick={openNewProject} disabled={saving} className="font-mono text-[13px]">
+            <Plus className="mr-1.5 size-4" />
             新增项目
           </Button>
         </div>
 
         {syncError && (
-          <div role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-sm border border-crit/30 bg-crit/5 p-3 text-sm text-crit"
+          >
             <AlertCircle className="mt-0.5 size-4 shrink-0" />
             {syncError}
           </div>
@@ -395,9 +419,13 @@ export default function ProjectProgressBoard() {
         {/* 项目 Tab 切换 */}
         {projects.length > 0 && (
           <Tabs value={activeProjectId} onValueChange={setActiveProjectId}>
-            <TabsList className="mb-4">
+            <TabsList className="mb-4 h-9 border border-line bg-panel p-[3px]">
               {projects.map((p) => (
-                <TabsTrigger key={p.id} value={p.id}>
+                <TabsTrigger
+                  key={p.id}
+                  value={p.id}
+                  className="font-mono text-[12px] tracking-wide data-[state=active]:border-live/30 data-[state=active]:bg-live/10 data-[state=active]:text-live"
+                >
                   {p.projectName}
                 </TabsTrigger>
               ))}
@@ -408,66 +436,81 @@ export default function ProjectProgressBoard() {
         {/* 当前项目概览 */}
         {activeProject && (
           <>
-            <Card>
-              <CardHeader>
-                <div className="flex items-start justify-between">
+            <Card className="gap-0 overflow-hidden rounded-md border-line bg-panel py-0 shadow-xs">
+              <CardHeader className="border-b border-line px-6 py-5">
+                <div className="flex items-start justify-between gap-4">
                   <div>
-                    <CardTitle className="text-lg">
+                    <CardTitle className="text-lg text-slate-100">
                       {activeProject.projectName}
                     </CardTitle>
-                    <CardDescription>{activeProject.description}</CardDescription>
+                    <CardDescription className="mt-1 text-[13px] text-dim">
+                      {activeProject.description}
+                    </CardDescription>
                   </div>
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="hover:bg-panel2"
                     onClick={() => openEditProject(activeProject)}
                   >
-                    <Edit2 className="w-4 h-4" />
+                    <Edit2 className="size-4" />
                   </Button>
                 </div>
               </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-4 gap-4 text-center">
-                  <div>
-                    <div className="text-2xl font-bold">
+              <CardContent className="px-0">
+                <div className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
+                  <div className="px-6 py-5">
+                    <div className="font-mono text-2xl font-semibold tracking-tight text-slate-100">
                       {activeProject.modules.length}
                     </div>
-                    <div className="text-xs text-slate-500">模块总数</div>
+                    <div className="label-tech mt-1">模块总数</div>
                   </div>
-                  <div>
-                    <div className="text-2xl font-bold text-blue-600">
+                  <div className="px-6 py-5">
+                    <div className="font-mono text-2xl font-semibold tracking-tight text-live">
                       {
                         activeProject.modules.filter(
                           (m) => m.status === "developing"
                         ).length
                       }
                     </div>
-                    <div className="text-xs text-slate-500">开发中</div>
+                    <div className="label-tech mt-1">开发中</div>
                   </div>
-                  <div>
-                    <div className="text-2xl font-bold text-green-600">
+                  <div className="px-6 py-5">
+                    <div className="font-mono text-2xl font-semibold tracking-tight text-safe">
                       {
                         activeProject.modules.filter((m) => m.status === "done")
                           .length
                       }
                     </div>
-                    <div className="text-xs text-slate-500">已完成</div>
+                    <div className="label-tech mt-1">已完成</div>
                   </div>
-                  <div>
-                    <div className="text-2xl font-bold text-slate-600">
-                      {totalProgress}%
+                  <div className="px-6 py-5">
+                    <div className="font-mono text-2xl font-semibold tracking-tight text-slate-100">
+                      {totalProgress}
+                      <span className="ml-0.5 text-sm font-normal text-dim">%</span>
                     </div>
-                    <div className="text-xs text-slate-500">整体进度</div>
+                    <div className="label-tech mt-1">整体进度</div>
                   </div>
+                </div>
+                <div className="px-6 pb-5">
+                  <StatusBar value={totalProgress} tone="bg-live" />
                 </div>
               </CardContent>
             </Card>
 
             {/* 模块列表标题 */}
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">模块列表</h2>
-              <Button size="sm" onClick={openNewModule}>
-                <Plus className="w-4 h-4 mr-2" />
+            <div className="flex items-end justify-between">
+              <div>
+                <div className="label-tech">Modules</div>
+                <h2 className="mt-1 text-lg font-semibold text-slate-100">模块列表</h2>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="border-line bg-panel font-mono text-[12px]"
+                onClick={openNewModule}
+              >
+                <Plus className="mr-1.5 size-3.5" />
                 新增模块
               </Button>
             </div>
@@ -475,104 +518,122 @@ export default function ProjectProgressBoard() {
             {/* 模块卡片列表 */}
             <div className="space-y-4">
               {activeProject.modules.length === 0 ? (
-                <Card>
-                  <CardContent className="py-10 text-center text-slate-400">
+                <Card className="gap-0 rounded-md border-dashed border-line bg-panel py-0 shadow-none">
+                  <CardContent className="py-10 text-center font-mono text-[12px] text-dim">
                     暂无模块，点击右上角新增
                   </CardContent>
                 </Card>
               ) : (
-                activeProject.modules.map((mod) => (
-                  <Card key={mod.id} className="overflow-hidden">
-                    <CardHeader className="pb-2">
-                      <div className="flex items-start justify-between">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <CardTitle className="text-base">
-                              {mod.name}
-                            </CardTitle>
-                            <Badge className={STATUS_CONFIG[mod.status].className}>
-                              {STATUS_CONFIG[mod.status].label}
-                            </Badge>
+                activeProject.modules.map((mod) => {
+                  const cfg = STATUS_CONFIG[mod.status];
+                  return (
+                    <Card
+                      key={mod.id}
+                      className="gap-0 overflow-hidden rounded-md border-line bg-panel py-0 shadow-xs"
+                    >
+                      <div className={`h-[2px] w-full ${cfg.bar}`} />
+                      <CardHeader className="px-6 pb-3 pt-4">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="min-w-0 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <CardTitle className="text-base text-slate-100">
+                                {mod.name}
+                              </CardTitle>
+                              <Badge
+                                variant="outline"
+                                className={`rounded-sm px-1.5 py-0 font-mono text-[11px] tracking-wide ${cfg.chip}`}
+                              >
+                                {cfg.label}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-2 font-mono text-[11px] text-dim">
+                              <span>PROGRESS</span>
+                              <span className="text-slate-200">
+                                {String(mod.progress).padStart(3, "0")}%
+                              </span>
+                            </div>
+                            <StatusBar value={mod.progress} tone={cfg.bar} />
                           </div>
-                          <div className="flex items-center gap-2 text-xs text-slate-500">
-                            <span>进度 {mod.progress}%</span>
-                          </div>
-                        </div>
-                        <div className="flex gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => openEditModule(mod)}
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => deleteModule(mod.id)}
-                          >
-                            <Trash2 className="w-4 h-4 text-red-500" />
-                          </Button>
-                        </div>
-                      </div>
-                      <Progress value={mod.progress} className="h-2 mt-2" />
-                    </CardHeader>
-                    <CardContent className="pt-2 space-y-3 text-sm">
-                      <div className="flex items-start gap-2">
-                        <Target className="w-4 h-4 mt-0.5 text-blue-500 shrink-0" />
-                        <div>
-                          <div className="font-medium text-slate-700">当前目标</div>
-                          <div className="text-slate-600">
-                            {mod.currentGoal || "—"}
-                          </div>
-                        </div>
-                      </div>
-                      <Separator />
-                      <div className="flex items-start gap-2">
-                        <ChevronRight className="w-4 h-4 mt-0.5 text-amber-500 shrink-0" />
-                        <div>
-                          <div className="font-medium text-slate-700">下一阶段</div>
-                          <div className="text-slate-600">
-                            {mod.nextGoal || "—"}
+                          <div className="flex shrink-0 gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 hover:bg-panel2"
+                              onClick={() => openEditModule(mod)}
+                            >
+                              <Edit2 className="size-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 hover:bg-crit/10"
+                              onClick={() => deleteModule(mod.id)}
+                            >
+                              <Trash2 className="size-3.5 text-crit" />
+                            </Button>
                           </div>
                         </div>
-                      </div>
-                      <Separator />
-                      <div className="flex items-start gap-2">
-                        <Flag className="w-4 h-4 mt-0.5 text-green-500 shrink-0" />
-                        <div>
-                          <div className="font-medium text-slate-700">长远目标</div>
-                          <div className="text-slate-600">
-                            {mod.longTermGoal || "—"}
-                          </div>
-                        </div>
-                      </div>
-                      {mod.remark && (
-                        <>
-                          <Separator />
-                          <div className="flex items-start gap-2">
-                            <BookOpen className="w-4 h-4 mt-0.5 text-slate-400 shrink-0" />
-                            <div>
-                              <div className="font-medium text-slate-700">备注</div>
-                              <div className="text-slate-600">{mod.remark}</div>
+                      </CardHeader>
+                      <CardContent className="space-y-3 px-6 pb-5 pt-1">
+                        <div className="flex items-start gap-2.5">
+                          <Target className="mt-1 size-3.5 shrink-0 text-live" />
+                          <div className="min-w-0 flex-1">
+                            <div className="label-tech">当前目标</div>
+                            <div className="mt-0.5 text-sm leading-6 text-slate-200">
+                              {mod.currentGoal || "—"}
                             </div>
                           </div>
-                        </>
-                      )}
-                    </CardContent>
-                  </Card>
-                ))
+                        </div>
+                        <Separator className="bg-line" />
+                        <div className="flex items-start gap-2.5">
+                          <ChevronRight className="mt-1 size-3.5 shrink-0 text-warn" />
+                          <div className="min-w-0 flex-1">
+                            <div className="label-tech">下一阶段</div>
+                            <div className="mt-0.5 text-sm leading-6 text-slate-200">
+                              {mod.nextGoal || "—"}
+                            </div>
+                          </div>
+                        </div>
+                        <Separator className="bg-line" />
+                        <div className="flex items-start gap-2.5">
+                          <Flag className="mt-1 size-3.5 shrink-0 text-safe" />
+                          <div className="min-w-0 flex-1">
+                            <div className="label-tech">长远目标</div>
+                            <div className="mt-0.5 text-sm leading-6 text-slate-200">
+                              {mod.longTermGoal || "—"}
+                            </div>
+                          </div>
+                        </div>
+                        {mod.remark && (
+                          <>
+                            <Separator className="bg-line" />
+                            <div className="flex items-start gap-2.5">
+                              <BookOpen className="mt-1 size-3.5 shrink-0 text-dim" />
+                              <div className="min-w-0 flex-1">
+                                <div className="label-tech">备注</div>
+                                <div className="mt-0.5 text-sm leading-6 text-slate-200">
+                                  {mod.remark}
+                                </div>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                })
               )}
             </div>
 
             {/* 删除项目 */}
-            <div className="pt-4 flex justify-end">
+            <div className="flex justify-end border-t border-line pt-4">
               <Button
                 variant="destructive"
                 size="sm"
+                className="font-mono text-[12px]"
                 onClick={() => deleteProject(activeProject.id)}
               >
-                <Trash2 className="w-4 h-4 mr-2" />
+                <Trash2 className="mr-1.5 size-3.5" />
                 删除当前项目
               </Button>
             </div>
@@ -590,7 +651,7 @@ export default function ProjectProgressBoard() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <label className="text-sm font-medium">项目名称</label>
+              <label className="label-tech">项目名称</label>
               <Input
                 value={projectForm.projectName}
                 onChange={(e) =>
@@ -600,7 +661,7 @@ export default function ProjectProgressBoard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">项目描述</label>
+              <label className="label-tech">项目描述</label>
               <Textarea
                 value={projectForm.description}
                 onChange={(e) =>
@@ -631,10 +692,10 @@ export default function ProjectProgressBoard() {
               {editingModule ? "编辑模块" : "新增模块"}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 py-2 max-h-[70vh] overflow-y-auto pr-2">
+          <div className="max-h-[70vh] space-y-4 overflow-y-auto py-2 pr-2">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium">模块名称</label>
+                <label className="label-tech">模块名称</label>
                 <Input
                   value={moduleForm.name}
                   onChange={(e) =>
@@ -644,7 +705,7 @@ export default function ProjectProgressBoard() {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">状态</label>
+                <label className="label-tech">状态</label>
                 <Select
                   value={moduleForm.status}
                   onValueChange={(v) =>
@@ -669,8 +730,8 @@ export default function ProjectProgressBoard() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">
-                进度：{moduleForm.progress}%
+              <label className="label-tech">
+                进度：{String(moduleForm.progress).padStart(3, "0")}%
               </label>
               <input
                 type="range"
@@ -683,12 +744,14 @@ export default function ProjectProgressBoard() {
                     progress: Number(e.target.value),
                   }))
                 }
-                className="w-full"
+                className="w-full accent-[#0891b2]"
               />
+              {/* 预览条随所选状态换色，与卡片上的进度条同一套取色规则 */}
+              <StatusBar value={moduleForm.progress} tone={STATUS_CONFIG[moduleForm.status].bar} />
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">当前目标</label>
+              <label className="label-tech">当前目标</label>
               <Textarea
                 value={moduleForm.currentGoal}
                 onChange={(e) =>
@@ -699,7 +762,7 @@ export default function ProjectProgressBoard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">下一阶段目标</label>
+              <label className="label-tech">下一阶段目标</label>
               <Textarea
                 value={moduleForm.nextGoal}
                 onChange={(e) =>
@@ -710,7 +773,7 @@ export default function ProjectProgressBoard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">长远目标</label>
+              <label className="label-tech">长远目标</label>
               <Textarea
                 value={moduleForm.longTermGoal}
                 onChange={(e) =>
@@ -721,7 +784,7 @@ export default function ProjectProgressBoard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">备注</label>
+              <label className="label-tech">备注</label>
               <Textarea
                 value={moduleForm.remark}
                 onChange={(e) =>
