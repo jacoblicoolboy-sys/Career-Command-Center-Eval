@@ -7,6 +7,7 @@ import {
   FlaskConical,
   FolderArchive,
   Github,
+  Landmark,
   LayoutGrid,
   ListChecks,
   LogOut,
@@ -25,6 +26,7 @@ import AutoLab from "@/sections/AutoLab";
 import CareerCopilot from "@/sections/CareerCopilot";
 import GitHubPanel from "@/sections/GitHubPanel";
 import Jobs from "@/sections/Jobs";
+import LoanStatistics from "@/sections/LoanStatistics";
 import Notepad from "@/sections/Notepad";
 import Overview from "@/sections/Overview";
 import ProjectProgressBoard from "@/sections/ProjectProgressBoard";
@@ -45,6 +47,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) 
   notepad: Notepad,
   github: GitHubPanel,
   "progress-board": ProjectProgressBoard,
+  loanStatistics: LoanStatistics,
   strategy: Strategy,
   // 兼容旧版导航链接，全部归入求职策略。
   targets: Strategy,
@@ -65,6 +68,7 @@ const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
   notepad: NotebookPen,
   github: Github,
   progress: ChartGantt,
+  loan: Landmark,
   strategy: Map,
 };
 
@@ -93,12 +97,85 @@ function useClock() {
   return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 }
 
+const DEFAULT_SECTION = "notepad";
+
+// 第三轮导航分组：12 个既有板块全部保留，不新增/改名；顺序按用户指定类别组织。
+const NAV_GROUPS: Array<{ title: string; ids: string[] }> = [
+  { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions"] },
+  // loanStatistics 是第二轮新增并要求保留的既有板块；放在“项目与实验”组末尾，不改变第三轮指定的 12 个板块归属。
+  { title: "项目与实验", ids: ["progress-board", "autoLab", "github", "loanStatistics"] },
+  { title: "求职作战", ids: ["situation", "jobs", "resumes", "careerCopilot", "strategy"] },
+];
+
+const SECTION_MAP = new globalThis.Map(
+  SECTIONS.map(section => [section.id, section] as const),
+);
+
 function initialSection(): string {
   // 保留工作台既有的 hash 路由，同时兼容合入包要求的 /progress-board 直达路径。
   const pathname = window.location.pathname.replace(/\/+$/, "");
   if (pathname === "/progress-board") return "progress-board";
   const hash = window.location.hash.replace("#", "");
-  return SECTION_COMPONENTS[hash] ? hash : "overview";
+  // 无 hash、未知 hash 都默认/回退到记事本；有效模块链接仍由 SECTION_COMPONENTS 放行。
+  return SECTION_COMPONENTS[hash] ? hash : DEFAULT_SECTION;
+}
+
+function NavGroup({
+  title,
+  ids,
+  active,
+  onSelect,
+}: {
+  title: string;
+  ids: string[];
+  active: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <section className="nav-group min-w-0" data-nav-group={title}>
+      <h3 className="nav-group-title mb-1.5 px-1 font-mono text-[10px] tracking-[0.18em] text-dim/80">
+        {title}
+      </h3>
+      <div className="nav-group-row flex min-w-0 max-w-full flex-nowrap items-stretch gap-2 overflow-x-auto overflow-y-hidden pb-1 [scrollbar-width:thin]">
+        {ids.map(id => {
+          const section = SECTION_MAP.get(id);
+          if (!section) return null;
+          const Icon = SECTION_ICONS[section.icon];
+          const color = SECTION_COLORS[section.tone];
+          const isActive = active === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onSelect(id)}
+              aria-current={isActive ? "page" : undefined}
+              data-nav-id={id}
+              className={cn(
+                "group flex min-h-10 w-[104px] shrink-0 cursor-pointer items-center gap-2 rounded-sm border px-2.5 py-2 text-left transition-all duration-150 md:w-[112px]",
+                isActive ? "" : "border-line bg-panel/40 hover:bg-panel2",
+              )}
+              style={isActive ? { borderColor: color.base, backgroundColor: color.tint } : undefined}
+            >
+              <Icon
+                className="size-4 shrink-0 transition-colors duration-150"
+                style={{ color: isActive ? color.base : color.faint }}
+                aria-hidden
+              />
+              <span
+                className={cn(
+                  "whitespace-nowrap text-xs transition-colors",
+                  isActive ? "font-semibold" : "text-slate-300 group-hover:text-slate-100",
+                )}
+                style={isActive ? { color: color.base } : undefined}
+              >
+                {section.name}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 export default function Home() {
@@ -119,6 +196,7 @@ export default function Home() {
     const onHash = () => {
       const id = window.location.hash.replace("#", "");
       if (SECTION_COMPONENTS[id]) setActive(id);
+      else if (id) setActive(DEFAULT_SECTION);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -149,7 +227,7 @@ export default function Home() {
   const ActiveSection = SECTION_COMPONENTS[active];
   const currentSection = SECTIONS.find(section => section.id === active) || SECTIONS[0];
   const CurrentIcon = SECTION_ICONS[currentSection.icon];
-  const isEmbeddedProject = active === "careerCopilot" || active === "autoLab" || active === "voiceDialogue";
+  const isEmbeddedProject = active === "careerCopilot" || active === "autoLab" || active === "voiceDialogue" || active === "loanStatistics";
 
   return (
     <div className="min-h-dvh">
@@ -203,31 +281,19 @@ export default function Home() {
           {mobileNavOpen && (
             <nav
               id="mobile-section-menu"
-              aria-label="全部板块"
-              className="absolute inset-x-0 top-full max-h-[calc(100dvh-104px)] overflow-y-auto border-b border-line bg-ink/95 p-3 shadow-xl backdrop-blur-md"
+              aria-label="全部板块分组导航"
+              className="absolute inset-x-0 top-full max-h-[calc(100dvh-104px)] overflow-x-hidden overflow-y-auto border-b border-line bg-ink/95 p-3 shadow-xl backdrop-blur-md"
             >
-              <div className="grid grid-cols-3 gap-2">
-                {SECTIONS.map((s) => {
-                  const Icon = SECTION_ICONS[s.icon];
-                  const color = SECTION_COLORS[s.tone];
-                  const isActive = active === s.id;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => go(s.id)}
-                      aria-current={isActive ? "page" : undefined}
-                      className={cn(
-                        "flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-sm border px-2 py-2 text-center font-mono text-xs transition-colors duration-150",
-                        isActive ? "" : "border-line bg-panel/60 text-dim hover:text-slate-200",
-                      )}
-                      style={isActive ? { color: color.base, backgroundColor: color.tint, borderColor: color.base } : undefined}
-                    >
-                      <Icon className="size-3.5 shrink-0" aria-hidden />
-                      {s.name}
-                    </button>
-                  );
-                })}
+              <div className="space-y-4">
+                {NAV_GROUPS.map(group => (
+                  <NavGroup
+                    key={group.title}
+                    title={group.title}
+                    ids={group.ids}
+                    active={active}
+                    onSelect={go}
+                  />
+                ))}
               </div>
             </nav>
           )}
@@ -236,49 +302,20 @@ export default function Home() {
 
       <div className="flex pt-[104px] md:pt-14">
         {/* 桌面端侧边栏 */}
-        <aside className="fixed bottom-0 left-0 top-14 z-20 hidden w-60 border-r border-line bg-panel/60 md:block">
-          <nav aria-label="板块导航" className="flex flex-col gap-0.5 p-3">
-            {SECTIONS.map((s) => {
-              const isActive = active === s.id;
-              const Icon = SECTION_ICONS[s.icon];
-              const color = SECTION_COLORS[s.tone];
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => go(s.id)}
-                  aria-current={isActive ? "page" : undefined}
-                  className={cn(
-                    "group flex cursor-pointer items-center gap-3 rounded-sm border-l-2 px-3 py-2.5 text-left transition-all duration-150",
-                    isActive ? "" : "border-transparent hover:bg-panel2",
-                  )}
-                  style={isActive ? { borderColor: color.base, backgroundColor: color.tint } : undefined}
-                >
-                  <Icon
-                    className="size-4 shrink-0 transition-colors duration-150"
-                    style={{ color: isActive ? color.base : color.faint }}
-                    aria-hidden
-                  />
-                  <span className="min-w-0">
-                    <span
-                      className={cn(
-                        "block truncate text-sm transition-colors",
-                        isActive ? "font-semibold" : "text-slate-300 group-hover:text-slate-100"
-                      )}
-                      style={isActive ? { color: color.base } : undefined}
-                    >
-                      {s.name}
-                    </span>
-                    <span
-                      className="block font-mono text-[10px] tracking-widest text-dim"
-                      style={isActive ? { color: color.faint } : undefined}
-                    >
-                      {s.code}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
+        <aside className="fixed bottom-0 left-0 top-14 z-20 hidden w-60 flex-col border-r border-line bg-panel/60 md:flex">
+          <nav
+            aria-label="板块分组导航"
+            className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden p-3 pb-24 [scrollbar-width:thin]"
+          >
+            {NAV_GROUPS.map(group => (
+              <NavGroup
+                key={group.title}
+                title={group.title}
+                ids={group.ids}
+                active={active}
+                onSelect={go}
+              />
+            ))}
           </nav>
           <div className="absolute inset-x-0 bottom-0 border-t border-line p-4">
             <div className="label-tech mb-1.5">OPERATOR</div>

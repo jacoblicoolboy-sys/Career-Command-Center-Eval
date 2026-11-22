@@ -17,6 +17,7 @@
  */
 import { sql } from "drizzle-orm";
 import { getDb } from "../queries/connection";
+import { filterPresetRecommendationItems } from "./notepadPresets";
 
 export type LegacyItem = {
   id: string;
@@ -152,10 +153,13 @@ export async function loadState(): Promise<State> {
     await rawUpsert(seeded);
     return seeded;
   }
-  const items = parseJsonColumn<LegacyItem[]>(row.items, []);
+  const parsedItems = parseJsonColumn<LegacyItem[]>(row.items, []);
   const storedConfig = parseJsonColumn<Partial<LegacyConfig>>(row.config, {});
+  // 读取时即过滤历史推荐 chips 可能生成的三条示例；不整表清空，其他真实记录与配置原样保留。
+  // 后续任意一次保存会把过滤后的 items 随单行 JSON upsert 持久化。
+  const { items } = filterPresetRecommendationItems(Array.isArray(parsedItems) ? parsedItems : []);
   return {
-    items: Array.isArray(items) ? items : [],
+    items,
     config: { ...defaultConfig(), ...storedConfig },
   };
 }

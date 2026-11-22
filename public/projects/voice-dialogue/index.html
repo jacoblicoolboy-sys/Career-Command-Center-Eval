@@ -11,9 +11,9 @@
 [hidden]{display:none!important}
 html,body{height:100%;background:var(--bg)}
 body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--text)}
-button,input{font:inherit}
-button:focus-visible,input:focus-visible{outline:2px solid var(--live);outline-offset:3px}
-.container{width:100%;max-width:960px;min-height:100dvh;margin:0 auto;padding:22px 18px 18px;display:flex;flex-direction:column;gap:14px}
+button,input,select{font:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--live);outline-offset:3px}
+.container{width:100%;max-width:980px;min-height:100dvh;margin:0 auto;padding:22px 18px 18px;display:flex;flex-direction:column;gap:14px}
 .header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:11px}
 .brand-mark{width:40px;height:40px;display:grid;place-items:center;border:1px solid #46633c;border-radius:10px;background:#1a2b20;color:var(--live)}
@@ -25,42 +25,68 @@ h1{font-size:21px;line-height:1.3;letter-spacing:.02em}
 .model-select select{min-height:32px;max-width:245px;border:0;outline:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .model-select select:focus-visible{outline:2px solid var(--live);outline-offset:2px;border-radius:4px}
 .model-select option{color:#e5ece9;background:#14231c}
-.services{display:flex;gap:8px;flex-wrap:wrap}
+.services{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .service{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;color:var(--sub);font-size:12px;background:#0f1715}
-.service i{width:6px;height:6px;border-radius:50%;background:#6c7875}
+.service i{width:6px;height:6px;border-radius:50%;background:#6c7875;flex:0 0 auto}
+.service .mock-tag{font-style:normal;font-size:10px;line-height:1;padding:2px 4px;border-radius:4px;color:#1b2415;background:var(--warn)}
 .service.ok i{background:var(--safe);box-shadow:0 0 0 3px rgba(104,213,181,.1)}
+.service.mock{color:#f0d3a4;border-color:#5b4a32}
+.service.mock i{background:var(--warn);box-shadow:0 0 0 3px rgba(239,189,115,.1)}
 .service.bad{color:#f0a49e;border-color:#573a37}
 .service.bad i{background:var(--danger)}
+.speech-mode{color:var(--sub);font-size:11px;line-height:1.5}
 .chat-area{flex:1;min-height:260px;overflow-y:auto;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);scroll-behavior:smooth}
 .chat-msg{display:flex;margin-bottom:14px}
 .chat-msg.user{justify-content:flex-end}
-.chat-msg.assistant{justify-content:flex-start}
+.chat-msg.assistant{justify-content:flex-start;flex-direction:column;align-items:flex-start}
+.chat-msg.user.interim .chat-bubble{opacity:.62;border-style:dashed}
 .chat-bubble{max-width:78%;padding:11px 14px;border-radius:12px;font-size:15px;line-height:1.65;word-break:break-word;white-space:pre-wrap}
 .chat-msg.user .chat-bubble{background:#294632;color:#f1f8f3;border:1px solid #3d634d;border-radius:12px 12px 4px 12px}
 .chat-msg.assistant .chat-bubble{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:12px 12px 12px 4px}
+.chat-bubble.streaming::after{content:"▍";margin-left:2px;color:var(--live);animation:blink 1s steps(2,start) infinite}
+.bubble-note{margin-top:7px;padding-top:7px;border-top:1px dashed var(--line);font-size:12px;line-height:1.45;color:var(--warn);white-space:normal}
+.bubble-note.error{color:var(--danger)}
+.bubble-note.warn{color:var(--warn)}
+.msg-actions{display:flex;gap:8px;margin:6px 0 0 4px}
+.msg-replay{border:1px solid var(--line);background:#101a17;color:var(--sub);border-radius:999px;padding:3px 9px;font-size:11px;cursor:pointer}
+.msg-replay:hover{color:var(--text);border-color:#5d716a}
 .controls{padding:15px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-.vol-row{display:grid;grid-template-columns:auto minmax(80px,1fr) auto auto;align-items:center;gap:10px;margin-bottom:14px;color:var(--sub);font-size:12px}
+.vol-row{display:grid;grid-template-columns:auto minmax(80px,1fr) auto auto;align-items:center;gap:10px;margin-bottom:8px;color:var(--sub);font-size:12px}
+.vad-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px;color:#71827c;font-size:11px;line-height:1.5}
+.filter-info{min-height:16px;color:var(--warn);opacity:0;transition:opacity .15s}
+.filter-info.show{opacity:1}
 .vol-bar{height:7px;background:#22302c;border-radius:999px;overflow:hidden}
 .vol-fill{height:100%;width:0;background:var(--safe);border-radius:inherit;transition:width .08s linear}
 input[type=range]{width:110px;min-height:32px;accent-color:var(--live);cursor:pointer}
 .action-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.btn{min-height:44px;padding:10px 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #3a4a46;border-radius:9px;background:#18231f;color:var(--text);font-size:14px;font-weight:650;cursor:pointer;transition:background .16s,color .16s,border-color .16s}
+.btn{min-height:44px;padding:10px 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #3a4a46;border-radius:9px;background:#18231f;color:var(--text);font-size:14px;font-weight:650;cursor:pointer;transition:background .16s,color .16s,border-color .16s;text-decoration:none}
 .btn:hover{background:#22312b;border-color:#60736d}
 .btn svg{width:16px;height:16px}
 .btn.primary{background:var(--live);border-color:var(--live);color:#142012}
 .btn.primary:hover{background:#c9f49e;border-color:#c9f49e}
 .btn.stop{border-color:#74443f;color:#ffc0ba;background:#2c1b19}
+.btn.ghost{min-height:38px;padding:7px 13px;font-size:13px;font-weight:550}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .search-option{min-height:44px;display:inline-flex;align-items:center;gap:7px;color:var(--sub);font-size:13px;cursor:pointer}
 .search-option input{width:17px;height:17px;accent-color:var(--live);cursor:pointer}
-.state{margin-left:auto;display:flex;align-items:center;gap:7px;color:var(--sub);font-size:13px;line-height:1.5}
+.state{margin-left:auto;display:flex;align-items:center;gap:7px;color:var(--sub);font-size:13px;line-height:1.5;max-width:100%}
+.state span{min-width:0}
 .state-dot{width:8px;height:8px;border-radius:50%;background:#6c7875;flex:0 0 auto}
 .state.listening .state-dot{background:var(--danger);animation:recPulse 1.2s infinite}
-.state.busy .state-dot{background:var(--warn)}
+.state.busy .state-dot{background:var(--warn);animation:busyPulse 1.1s infinite}
+.state.speaking .state-dot{background:var(--safe);animation:recPulse 1.2s infinite}
 .state.error{color:#f3aaa3}.state.error .state-dot{background:var(--danger)}
+.metrics-line{display:flex;gap:6px;flex-wrap:wrap;margin-top:11px;padding-top:10px;border-top:1px solid var(--line)}
+.metric{font-size:11px;color:var(--sub);background:#0f1816;border:1px solid #20302c;border-radius:999px;padding:3px 8px;white-space:nowrap}
+.metric.total{color:#d6f3bd;border-color:#405c38;background:#18261a}
+.metric.retry{color:var(--warn);border-color:#5b4a32}
+.metric.fallback{color:var(--safe);border-color:#2f574c}
 .privacy{color:var(--sub);font-size:12px;line-height:1.6}
+.privacy a{color:#b9d8c8}
 @keyframes recPulse{0%,100%{opacity:1}50%{opacity:.3}}
-@media(max-width:600px){.container{padding:16px 12px 12px;gap:11px}.chat-area{padding:13px;min-height:250px}.chat-bubble{max-width:88%;font-size:14px}.vol-row{grid-template-columns:auto 1fr auto}.vol-row input{width:100px}.vol-row #volLabel{display:none}.state{width:100%;margin-left:0}.controls{padding:13px}.btn-row{width:100%}}
+@keyframes busyPulse{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes blink{0%,50%{opacity:1}51%,100%{opacity:0}}
+@media(max-width:600px){.container{padding:16px 12px 12px;gap:11px}.chat-area{padding:13px;min-height:250px}.chat-bubble{max-width:88%;font-size:14px}.vol-row{grid-template-columns:auto 1fr auto}.vol-row #volLabel{display:none}.state{width:100%;margin-left:0}.controls{padding:13px}.btn-row{width:100%}.model-select select{max-width:190px}.metrics-line{gap:5px}.metric{font-size:10px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -69,55 +95,44 @@ input[type=range]{width:110px;min-height:32px;accent-color:var(--live);cursor:po
   <header class="header">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg></span>
-      <div><h1>语音对话</h1><p class="sub">说一句，模型语音回一句，全程不用点发送</p></div>
+      <div><h1>语音对话</h1><p class="sub">持续人声才识别，首句生成即播报，可随时自然打断</p></div>
     </div>
-    <label class="ai-badge model-select"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3Z"/><path d="m18.5 15 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/></svg><select id="voiceModelSelect" aria-label="选择语音对话模型"><option value="auto">自动 · 公司模型优先</option><option value="company">deepseek-v4-pro · 内部接口</option><option value="free">DeepSeek R1 8B · 免费</option></select></label>
+    <label class="ai-badge model-select"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3Z"/><path d="m18.5 15 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/></svg><select id="voiceModelSelect" aria-label="选择语音对话模型"><option value="auto">自动 · 公司模型优先</option><option value="company">内部模型 · 公司接口</option><option value="free">DeepSeek R1 8B · 免费</option></select></label>
   </header>
 
   <div class="services" aria-label="语音服务配置状态">
-    <span class="service" id="asrService"><i></i>实时识别</span>
-    <span class="service" id="llmService"><i></i>模型回复</span>
-    <span class="service" id="ttsService"><i></i>语音播报</span>
+    <span class="service" id="asrService"><i></i><span>实时识别</span><em class="mock-tag" hidden>模拟</em></span>
+    <span class="service" id="llmService"><i></i><span>模型回复</span><em class="mock-tag" hidden>模拟</em></span>
+    <span class="service" id="ttsService"><i></i><span>语音播报</span><em class="mock-tag" hidden>模拟</em></span>
+    <span class="speech-mode" id="speechMode">驱动检测中…</span>
   </div>
 
   <section class="chat-area" id="chatArea" aria-label="对话记录" aria-live="polite"></section>
 
   <section class="controls" aria-label="语音对话控制">
     <div class="vol-row">
-      <span>收音灵敏度</span>
+      <span>触发阈值下限</span>
       <div class="vol-bar" aria-hidden="true"><div class="vol-fill" id="volFill"></div></div>
-      <input type="range" id="volThreshold" min="1" max="20" value="4" aria-label="收音阈值">
-      <span id="volLabel">阈值 0.04</span>
+      <input type="range" id="volThreshold" min="1" max="20" value="4" step="1" aria-label="收音触发阈值下限">
+      <span id="volLabel">0.04</span>
+    </div>
+    <div class="vad-meta">
+      <span id="vadInfo">开始后自动校准底噪；短音、语气词和回声会被过滤</span>
+      <span class="filter-info" id="filterInfo" role="status" aria-live="polite"></span>
     </div>
     <div class="action-row">
       <button class="btn primary" id="btnStart" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>开始对话</button>
       <button class="btn stop" id="btnStop" type="button" hidden><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>结束</button>
+      <button class="btn ghost" id="btnMock" type="button">模拟一句</button>
+      <button class="btn ghost" id="btnReplay" type="button" disabled>重播上一条</button>
       <label class="search-option"><input type="checkbox" id="searchToggle" checked>联网搜索</label>
+      <a class="btn ghost" href="./demo.html" target="_blank" rel="noopener">独立演示页</a>
       <span class="state" id="vcState" role="status"><i class="state-dot"></i><span>准备就绪</span></span>
     </div>
+    <div class="metrics-line" id="metricsLine" hidden aria-label="最近一轮首音链路耗时"></div>
   </section>
-  <p class="privacy">开始后浏览器会请求麦克风权限。语音、识别文本和对话内容会发送到本站服务端，再转发至腾讯云及配置的模型接口。</p>
+  <p class="privacy">开始后浏览器会请求麦克风权限。语音、识别文本和对话内容会发送到本站服务端，再转发至语音云及配置的模型接口。无密钥的本地/评测环境会启用明确标注的模拟驱动；可直接打开 <a href="./demo.html">demo.html</a> 体验状态机与打断逻辑。</p>
 </main>
-<script>
-var API_BASE='/api/voice';
-var vc={running:false,ws:null,timer:null,pcmQueue:[],stream:null,audioCtx:null,messages:[],currentAudio:null,finalSegs:[],threshold:0.04,llmBusy:false,pending:false,generation:0};
-function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function setState(text,tone){var st=document.getElementById('vcState');st.className='state'+(tone?' '+tone:'');st.querySelector('span').textContent=text}
-function playTone(freq,dur,vol){try{var Ctx=window.AudioContext||window.webkitAudioContext;var ctx=new Ctx();var osc=ctx.createOscillator();var gain=ctx.createGain();osc.frequency.value=freq;osc.type='sine';gain.gain.setValueAtTime(vol||0.1,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+dur);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+dur);osc.onended=function(){ctx.close()}}catch(e){}}
-function updateVolumeBar(rms){var fill=document.getElementById('volFill');fill.style.width=Math.min(100,(rms/0.3)*100)+'%';fill.style.background=rms>=vc.threshold?'#68d5b5':'#52635e'}
-function addChatMsg(role,text){var area=document.getElementById('chatArea');var d=document.createElement('div');d.className='chat-msg '+role;d.innerHTML='<div class="chat-bubble">'+esc(text)+'</div>';area.appendChild(d);area.scrollTop=area.scrollHeight}
-function mergeF32(chunks){var len=0;chunks.forEach(function(c){len+=c.length});var merged=new Float32Array(len);var off=0;chunks.forEach(function(c){merged.set(c,off);off+=c.length});return merged}
-function f32ToInt16(f32){var out=new Int16Array(f32.length);for(var i=0;i<f32.length;i++){var s=Math.max(-1,Math.min(1,f32[i]));out[i]=s<0?s*0x8000:s*0x7FFF}return out}
-async function startVoiceChat(){if(vc.running)return;if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setState('当前浏览器不支持录音，请使用最新版 Chrome 或 Safari','error');return}vc.running=true;vc.generation++;vc.finalSegs=[];vc.pending=false;document.getElementById('btnStart').disabled=true;document.getElementById('btnStop').hidden=false;setState('正在请求麦克风权限…','busy');await establishRecording()}
-async function establishRecording(){if(!vc.running)return;try{var stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(!vc.running){stream.getTracks().forEach(function(t){t.stop()});return}vc.stream=stream;setState('我在听，随时可以说话…','listening');playTone(600,0.1);var Ctx=window.AudioContext||window.webkitAudioContext;vc.audioCtx=new Ctx({sampleRate:16000});await vc.audioCtx.resume();var source=vc.audioCtx.createMediaStreamSource(stream);var processor=vc.audioCtx.createScriptProcessor(4096,1,1);vc.pcmQueue=[];processor.onaudioprocess=function(e){var data=e.inputBuffer.getChannelData(0);var sum=0;for(var i=0;i<data.length;i++){sum+=data[i]*data[i]}var rms=Math.sqrt(sum/data.length);var buf=new Float32Array(data.length);if(rms>=vc.threshold)buf.set(data);vc.pcmQueue.push(buf);updateVolumeBar(rms)};source.connect(processor);processor.connect(vc.audioCtx.destination);establishAsr()}catch(e){stopVoiceChat('麦克风权限被拒绝，请在浏览器地址栏中允许麦克风','error')}}
-async function establishAsr(){if(!vc.running)return;try{var response=await fetch(API_BASE+'/asr-sign');var sign=await response.json();if(!response.ok||sign.error){stopVoiceChat(sign.error||'语音识别服务连接失败','error');return}if(!vc.running)return;var ws=new WebSocket(sign.url);ws.binaryType='arraybuffer';vc.ws=ws;vc.finalSegs=[];ws.onopen=function(){clearInterval(vc.timer);vc.timer=setInterval(function(){if(ws.readyState===WebSocket.OPEN&&vc.pcmQueue.length){var merged=mergeF32(vc.pcmQueue);vc.pcmQueue.length=0;ws.send(f32ToInt16(merged).buffer)}},200)};ws.onmessage=function(e){try{var d=JSON.parse(e.data);if(d.result&&d.result.voice_text_str!==undefined){var text=d.result.voice_text_str||'';var idx=d.result.index||0;if(d.result.slice_type===2){if(idx>=vc.finalSegs.length)vc.finalSegs.push(text);else vc.finalSegs[idx]=text;var full=vc.finalSegs.join('').trim();vc.finalSegs=[];if(full)handleUserSentence(full)}}}catch(err){}};ws.onclose=function(){if(vc.running)setTimeout(establishAsr,700)};ws.onerror=function(){if(vc.running)setState('识别连接中断，正在重连…','busy')}}catch(e){stopVoiceChat('无法连接语音识别服务','error')}}
-function handleUserSentence(userText){playTone(750,0.1);addChatMsg('user',userText);if(vc.currentAudio){try{vc.currentAudio.pause()}catch(e){}vc.currentAudio=null}vc.messages.push({role:'user',content:userText});if(vc.llmBusy){vc.pending=true;setState('已收到插话，等待合并处理…','busy')}else sendToLLM()}
-async function sendToLLM(){if(!vc.running||vc.llmBusy)return;vc.llmBusy=true;playTone(450,0.15);setState('正在思考…','busy');var generation=vc.generation;try{var response=await fetch(API_BASE+'/llm-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:vc.messages,search:document.getElementById('searchToggle').checked,model:document.getElementById('voiceModelSelect').value})});var data=await response.json();if(generation!==vc.generation||!vc.running)return;if(!response.ok||!data.text)throw new Error(data.error||'模型回复失败');vc.messages.push({role:'assistant',content:data.text});var autoOption=document.querySelector('#voiceModelSelect option[value=auto]');autoOption.textContent='自动 · 当前'+(data.fallback?'免费备用':'公司模型');document.getElementById('voiceModelSelect').title='本次使用 '+data.model;addChatMsg('assistant',data.text);setState('正在播报…','busy');speakReply(data.text)}catch(e){if(generation===vc.generation)setState(e.message||'模型调用失败，请继续说','error')}finally{if(generation===vc.generation){vc.llmBusy=false;if(vc.pending&&vc.running){vc.pending=false;sendToLLM()}}}}
-async function speakReply(text){var generation=vc.generation;try{var response=await fetch(API_BASE+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text})});var data=await response.json();if(generation!==vc.generation||!vc.running)return;if(!response.ok||!data.audio)throw new Error(data.error||'语音播报失败');var audio=new Audio('data:audio/mp3;base64,'+data.audio);vc.currentAudio=audio;playTone(900,0.12);audio.onended=function(){vc.currentAudio=null;if(vc.running)setState('我在听，随时可以说话…','listening')};audio.onerror=function(){vc.currentAudio=null;if(vc.running)setState('音频播放失败，但文字回复已保留','error')};await audio.play()}catch(e){if(generation===vc.generation&&vc.running)setState(e.message||'播报失败，但文字回复已保留','error')}}
-function stopVoiceChat(message,tone){vc.running=false;vc.generation++;clearInterval(vc.timer);vc.llmBusy=false;vc.pending=false;vc.pcmQueue=[];if(vc.currentAudio){try{vc.currentAudio.pause()}catch(e){}vc.currentAudio=null}if(vc.ws){try{if(vc.ws.readyState===WebSocket.OPEN)vc.ws.send(JSON.stringify({type:'end'}));vc.ws.close()}catch(e){}vc.ws=null}if(vc.audioCtx){try{vc.audioCtx.close()}catch(e){}vc.audioCtx=null}if(vc.stream){vc.stream.getTracks().forEach(function(t){t.stop()});vc.stream=null}document.getElementById('btnStart').disabled=false;document.getElementById('btnStop').hidden=true;document.getElementById('volFill').style.width='0';setState(message||'已结束',tone)}
-async function loadVoiceStatus(){try{var response=await fetch(API_BASE+'/status');var data=await response.json();var select=document.getElementById('voiceModelSelect');select.querySelector('option[value=company]').textContent=data.model+' · 内部接口';if(data.fallbackModel)select.querySelector('option[value=free]').textContent='DeepSeek R1 8B · 免费';[['asrService',data.configured.asr],['llmService',data.configured.llm],['ttsService',data.configured.tts]].forEach(function(pair){var el=document.getElementById(pair[0]);el.classList.add(pair[1]?'ok':'bad');el.title=pair[1]?'服务端已配置':'服务端未配置'});if(!data.configured.asr||!data.configured.llm||!data.configured.tts)setState('部分语音服务未配置，请检查服务端环境变量','error')}catch(e){setState('无法读取语音服务状态','error')}}
-document.getElementById('btnStart').addEventListener('click',startVoiceChat);document.getElementById('btnStop').addEventListener('click',function(){stopVoiceChat()});document.getElementById('volThreshold').addEventListener('input',function(e){vc.threshold=parseInt(e.target.value,10)/100;document.getElementById('volLabel').textContent='阈值 '+vc.threshold.toFixed(2)});window.addEventListener('beforeunload',function(){stopVoiceChat()});
-addChatMsg('assistant','你好，我是语音助手。点击「开始对话」，允许麦克风权限，然后直接对我说话即可。');loadVoiceStatus();
-</script>
+<script src="./voice-app.js?v=20261121-voice-3"></script>
 </body>
 </html>

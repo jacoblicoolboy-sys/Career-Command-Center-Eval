@@ -336,7 +336,7 @@ function classifyJobs(
     const key = job.url || `${job.companyId}:${job.id}:${job.title}`;
     if (!key || seen.has(key)) continue;
     const title = normalizeText(job.title);
-    let groupIndex = groups.findIndex(group => {
+    const groupIndex = groups.findIndex(group => {
       if (!group.terms.length) return true;
       return group.terms.some(term => title.includes(normalizeText(term)));
     });
@@ -371,7 +371,7 @@ function plainText(html: string): string {
   });
   return $.root()
     .text()
-    .replace(/ /g, " ")
+    .replace(/\u00a0/g, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/\n\s*\n+/g, "\n")
     .trim();
@@ -875,6 +875,333 @@ async function searchRecruitee(
   });
 }
 
+const JOB_TITLE_KEYS = [
+  "positionNameOpen",
+  "positionName",
+  "jobTitle",
+  "postName",
+  "positionNameZh",
+  "title",
+  "name",
+];
+const JOB_ID_KEYS = [
+  "positionId",
+  "recruitPostId",
+  "jobId",
+  "postId",
+  "requirementId",
+  "id",
+];
+const JOB_URL_KEYS = [
+  "jobUrl",
+  "positionUrl",
+  "detailUrl",
+  "jobDetailUrl",
+  "h5Url",
+  "pcUrl",
+  "url",
+  "link",
+];
+
+function firstJobField(record: JsonRecord, keys: string[]): unknown {
+  for (const key of keys) {
+    const value = record[key];
+    if (value != null && value !== "") return value;
+  }
+  return undefined;
+}
+
+function jobListUrlWithId(pageUrl: string, id: string): string {
+  try {
+    const url = new URL(pageUrl);
+    url.searchParams.set("jobId", id);
+    url.hash = `job-${encodeURIComponent(id)}`;
+    return url.toString();
+  } catch {
+    return pageUrl;
+  }
+}
+
+function extractJobLocation(record: JsonRecord): string {
+  const locationValue =
+    record.workCity ??
+    record.city ??
+    record.cityName ??
+    record.workPlace ??
+    record.locationName ??
+    record.location ??
+    record.cityList ??
+    record.jobLocation;
+
+  const formatOne = (value: unknown): string => {
+    if (!value) return "";
+    if (typeof value === "string") return value.trim();
+    if (typeof value === "object") {
+      const item = value as JsonRecord;
+      if (typeof item.address === "string") return item.address.trim();
+      if (item.address && typeof item.address === "object") {
+        const address = item.address as JsonRecord;
+        return str(address.addressLocality || address.addressRegion || "");
+      }
+      return str(item.name || item.cityName || item.city || "");
+    }
+    return "";
+  };
+
+  if (Array.isArray(locationValue)) {
+    const text = locationValue.map(formatOne).filter(Boolean).join(" / ");
+    return text || "地点见官网";
+  }
+  const text = formatOne(locationValue).replace(/,/g, " / ");
+  return text || "地点见官网";
+}
+
+function mapCapturedJob(
+  company: string,
+  rawRecord: unknown,
+  responseUrl: string,
+  pageUrl: string
+): OfficialJob | null {
+  if (!rawRecord || typeof rawRecord !== "object") return null;
+  const record = rawRecord as JsonRecord;
+  const title = str(firstJobField(record, JOB_TITLE_KEYS));
+  if (!title || title.length > 160) return null;
+
+  const idValue = firstJobField(record, JOB_ID_KEYS);
+  const id = str(idValue) || title;
+  const rawUrl = str(firstJobField(record, JOB_URL_KEYS));
+  let url = "";
+  if (rawUrl) {
+    try {
+      const resolved = new URL(rawUrl, responseUrl || pageUrl).toString();
+      if (eligibleLink(resolved)) url = resolved;
+    } catch {
+      url = "";
+    }
+  }
+  if (!url) url = jobListUrlWithId(pageUrl, id);
+
+  const descriptionSource =
+    record.workContent ??
+    record.description ??
+    record.jobDescription ??
+    record.responsibility ??
+    record.duty ??
+    record.content ??
+    "";
+  const requirementSource =
+    record.qualification ??
+    record.requirement ??
+    record.requirements ??
+    record.jobRequire ??
+    record.require ??
+    "";
+  const description = plainText(str(descriptionSource));
+  const requirement = plainText(str(requirementSource));
+  if (!idValue && !rawUrl && description.length < 20) return null;
+
+  return {
+    id: `${id}`.slice(0, 160),
+    companyId: "custom",
+    company,
+    title,
+    location: extractJobLocation(record),
+    category: str(record.category || record.jobType || record.recruitType || record.employmentType) || "社会招聘",
+    description: description.slice(0, 6000),
+    requirement: requirement.slice(0, 6000),
+    url,
+    department: str(record.department || record.bgShortName || record.orgName || record.deptName) || undefined,
+  };
+}
+
+function walkCapturedJson(
+  value: unknown,
+  responseUrl: string,
+  pageUrl: string,
+  company: string,
+  jobs: OfficialJob[],
+  seen: Set<string>,
+  budget: { count: number }
+): void {
+  if (budget.count > 8000) return;
+  budget.count += 1;
+
+  if (Array.isArray(value)) {
+    for (const item of value.slice(0, 120)) {
+      walkCapturedJson(item, responseUrl, pageUrl, company, jobs, seen, budget);
+    }
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+
+  const job = mapCapturedJob(company, value, responseUrl, pageUrl);
+  if (job) {
+    const key = `${job.title}|${job.id}|${job.url}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      jobs.push(job);
+    }
+  }
+
+  for (const child of Object.values(value as JsonRecord)) {
+    if (child && typeof child === "object") {
+      walkCapturedJson(child, responseUrl, pageUrl, company, jobs, seen, budget);
+    }
+  }
+}
+
+export function extractJobsFromCapturedResponses(
+  company: string,
+  responses: Array<{ json?: unknown; url?: string } | undefined>,
+  pageUrl: string
+): OfficialJob[] {
+  const jobs: OfficialJob[] = [];
+  const seen = new Set<string>();
+  const budget = { count: 0 };
+  for (const response of responses || []) {
+    if (!response?.json) continue;
+    walkCapturedJson(response.json, response.url || pageUrl, pageUrl, company, jobs, seen, budget);
+  }
+  return jobs.slice(0, 80);
+}
+
+function mapJsonLdJob(company: string, raw: unknown, pageUrl: string): OfficialJob | null {
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as JsonRecord;
+  const type = String(record["@type"] || "");
+  if (!/JobPosting/i.test(type)) return null;
+  const location = extractJobLocation(record);
+  const description = plainText(str(record.description));
+  const title = str(record.title || record.name);
+  if (!title) return null;
+  const id = str(record.identifier ?? record.id) || title;
+  let url = str(record.url);
+  try {
+    url = url ? new URL(url, pageUrl).toString() : jobListUrlWithId(pageUrl, id);
+  } catch {
+    url = jobListUrlWithId(pageUrl, id);
+  }
+  return {
+    id: id.slice(0, 160),
+    companyId: "custom",
+    company,
+    title,
+    location,
+    category: "社会招聘",
+    description: description.slice(0, 6000),
+    requirement: "",
+    url,
+  };
+}
+
+export function extractJobsFromRenderedHtml(
+  company: string,
+  html: string,
+  pageUrl: string
+): OfficialJob[] {
+  const $ = cheerio.load(html || "");
+  const jobs: OfficialJob[] = [];
+  const seen = new Set<string>();
+  const pushJob = (job: OfficialJob | null) => {
+    if (!job) return;
+    const key = `${job.title}|${job.url}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    jobs.push(job);
+  };
+
+  $('script[type="application/ld+json"]').each((_, element) => {
+    const text = $(element).contents().text().trim();
+    if (!text) return;
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      const graph = (parsed as JsonRecord)?.["@graph"];
+      const candidates = Array.isArray(graph) ? graph : Array.isArray(parsed) ? parsed : [parsed];
+      for (const item of candidates) {
+        if (Array.isArray(item)) item.forEach((child) => pushJob(mapJsonLdJob(company, child, pageUrl)));
+        else pushJob(mapJsonLdJob(company, item, pageUrl));
+      }
+    } catch {
+      // 页面可能把非标准 JSON 放在 ld+json 中，忽略即可。
+    }
+  });
+
+  const cardSelector = [
+    "[data-job-id]",
+    "[data-position-id]",
+    "[data-post-id]",
+    ".job-item",
+    ".position-item",
+    ".job-card",
+    ".job-list-item",
+    ".job-row",
+    "article",
+    "li",
+    "tr",
+  ].join(",");
+
+  $(cardSelector).each((_, element) => {
+    const card = $(element);
+    const classAttr = card.attr("class") || "";
+    const dataId =
+      card.attr("data-position-id") ||
+      card.attr("data-job-id") ||
+      card.attr("data-post-id") ||
+      card.find("[data-position-id],[data-job-id],[data-post-id],[data-id]").first().attr("data-position-id") ||
+      card.find("[data-id]").first().attr("data-id") ||
+      "";
+    const anchor = card
+      .find("a[href]")
+      .filter((__, anchorElement) => {
+        const href = $(anchorElement).attr("href") || "";
+        return !/^(javascript:|#|mailto:|tel:)/i.test(href.trim());
+      })
+      .first();
+    const href = anchor.attr("href") || "";
+    const jobLikeClass = /job|position|post|career|zhaopin|recruit|hire/i.test(classAttr);
+    const jobLikeHref = /job|position|detail|post|career|zhaopin/i.test(href);
+    if (!dataId && !jobLikeClass && !jobLikeHref) return;
+
+    const titleCandidates = card
+      .find("[class*='title'],[class*='name'],a[href],[title]")
+      .map((__, node) => {
+        const current = $(node);
+        return (current.attr("title") || current.text() || "").replace(/\s+/g, " ").trim();
+      })
+      .get();
+    const title = titleCandidates.find((candidate) => candidate.length >= 2 && candidate.length <= 100 && !/^(立即申请|申请|投递|查看|详情)$/.test(candidate));
+    if (!title) return;
+
+    let url = "";
+    if (href) {
+      try {
+        const resolved = new URL(href, pageUrl).toString();
+        if (eligibleLink(resolved)) url = resolved;
+      } catch {
+        url = "";
+      }
+    }
+    if (!url) url = jobListUrlWithId(pageUrl, dataId || title);
+
+    const cardText = card.text().replace(/\s+/g, " ").trim();
+    const parts = splitJobText(cardText.slice(0, 4000));
+    const locationText = card.find("[class*='city'],[class*='location'],[class*='place']").first().text().trim();
+    pushJob({
+      id: (dataId || url || title).slice(0, 160),
+      companyId: "custom",
+      company,
+      title,
+      location: locationText.slice(0, 80) || "地点见官网",
+      category: "社会招聘",
+      description: (parts.description || cardText).slice(0, 6000),
+      requirement: parts.requirement.slice(0, 6000),
+      url,
+    });
+  });
+
+  return jobs.slice(0, 60);
+}
+
 async function searchStaticQueries(
   company: string,
   plan: QueryPlanItem[],
@@ -889,15 +1216,22 @@ async function searchStaticQueries(
   >();
 
   for (const query of plan) {
-    if (!query.term) continue;
-    const term = normalizeText(query.term);
+    // 空关键词表示“浏览当前页全部岗位”；不能直接跳过，否则通用官网空词检索必然为 0。
+    const term = normalizeText(query.term || "");
     $("a[href]").each((_, element) => {
       const anchor = $(element);
       const title = anchor.text().replace(/\s+/g, " ").trim();
       if (!title || title.length > 120 || !normalizeText(title).includes(term))
         return;
+      const rawHref = anchor.attr("href") || "";
+      if (!term) {
+        // 空关键词浏览模式下，导航栏也会命中“任意文本”；过滤通用导航标题，只保留岗位链接。
+        const navTitle = /^(首页|主页|社会招聘|校园招聘|实习生招聘|招聘官网|关于我们|加入我们|登录|注册|更多)$/;
+        const jobLikeHref = /job|position|detail|post|career|zhaopin|recruit|opening/i.test(rawHref);
+        if (navTitle.test(title) || !jobLikeHref) return;
+      }
       try {
-        const url = new URL(anchor.attr("href") || "", pageUrl).toString();
+        const url = new URL(rawHref, pageUrl).toString();
         const host = new URL(url).hostname.replace(/^www\./, "");
         if (
           !eligibleLink(url) ||
@@ -1043,7 +1377,12 @@ async function parseGenericPage(
   }
 
   const staticJobs = await searchStaticQueries(company, plan, html, pageUrl);
-  return { groups: classifyJobs(staticJobs, groups), parser: "静态网页" };
+  // 很多 SPA 的岗位行不是 <a href>（span 标题 + button 申请），再用卡片/JSON-LD 兜底一次。
+  const cardJobs = extractJobsFromRenderedHtml(company, html, pageUrl);
+  return {
+    groups: classifyJobs([...staticJobs, ...cardJobs], groups),
+    parser: "静态网页",
+  };
 }
 
 function primaryCount(groups: JobKeywordGroup[]): number {
@@ -1059,35 +1398,85 @@ export async function searchGenericCompany(
   keyword: string,
   officialUrl: string
 ): Promise<GenericSearchResult> {
-  const page = await fetchText(officialUrl);
-  const parsed = await parseGenericPage(
-    company,
-    keyword,
-    page.text,
-    page.finalUrl
-  );
   const warnings: string[] = [];
-  let groups = parsed.groups;
-  let parser = parsed.parser;
-  let rendered = false;
+  const emptyGroups = () =>
+    jobKeywordGroups(keyword).map(group => ({ ...group, jobs: [], total: 0 }));
 
-  // 静态解析拿不到“完全匹配”时，再用真实浏览器渲染一次。动态适配器本身已经读到结构化接口，无需重复。
-  if (parser === "静态网页" && totalCount(groups) === 0) {
+  let pageUrl = officialUrl;
+  let groups: JobKeywordGroup[] = emptyGroups();
+  let parser = "静态网页";
+  let initialError: Error | null = null;
+  let renderAttempted = false;
+  let rawExtractedCount = 0;
+
+  try {
+    const page = await fetchText(officialUrl);
+    pageUrl = page.finalUrl;
+    const parsed = await parseGenericPage(company, keyword, page.text, page.finalUrl);
+    groups = parsed.groups;
+    parser = parsed.parser;
+  } catch (error) {
+    initialError = error instanceof Error ? error : new Error(String(error));
+    warnings.push(
+      `静态抓取或结构化适配器失败，改用浏览器渲染兜底：${initialError.message}`.slice(0, 240)
+    );
+  }
+
+  // 静态 0 条、首次 fetch 失败、或适配器异常时，都尝试真实浏览器渲染 + XHR/卡片兜底。
+  if (initialError || totalCount(groups) === 0 || (!keyword.trim() && parser === "静态网页")) {
+    renderAttempted = true;
     try {
-      const dynamicPage = await renderPageHtml(page.finalUrl);
-      const dynamicParsed = await parseGenericPage(
+      const dynamicPage = await renderPageHtml(pageUrl);
+      pageUrl = dynamicPage.finalUrl;
+
+      let dynamicParsed: ParsedPage | null = null;
+      try {
+        dynamicParsed = await parseGenericPage(
+          company,
+          keyword,
+          dynamicPage.html,
+          dynamicPage.finalUrl
+        );
+      } catch (parseError) {
+        warnings.push(
+          `动态页面适配器解析失败，继续使用 XHR/岗位卡片兜底：${
+            parseError instanceof Error ? parseError.message : String(parseError)
+          }`.slice(0, 240)
+        );
+      }
+
+      const xhrJobs = extractJobsFromCapturedResponses(
         company,
-        keyword,
+        dynamicPage.xhrResponses,
+        dynamicPage.finalUrl
+      );
+      const cardJobs = extractJobsFromRenderedHtml(
+        company,
         dynamicPage.html,
         dynamicPage.finalUrl
       );
-      if (totalCount(dynamicParsed.groups) > 0) {
-        groups = mergeGroups(groups, dynamicParsed.groups);
+      const extractedGroups = classifyJobs([...xhrJobs, ...cardJobs], emptyGroups());
+      rawExtractedCount = xhrJobs.length + cardJobs.length;
+
+      if (dynamicParsed) groups = mergeGroups(groups, dynamicParsed.groups);
+      groups = mergeGroups(groups, extractedGroups);
+
+      if (xhrJobs.length > 0) {
+        parser = "XHR 岗位数据";
+      } else if (cardJobs.length > 0) {
+        parser = "动态网页 · 岗位卡片";
+      } else if (dynamicParsed && totalCount(dynamicParsed.groups) > 0) {
         parser =
           dynamicParsed.parser === "静态网页"
             ? "动态网页"
             : `${dynamicParsed.parser} · 动态渲染`;
-        rendered = true;
+      }
+
+      if (totalCount(groups) === 0) {
+        const d = dynamicPage.diagnostics;
+        warnings.push(
+          `动态渲染诊断：XHR ${d.xhrCount} 个（岗位相关 ${d.jobResponseCount}），岗位选择器命中=${d.selectorHit}，网络空闲=${d.networkIdle}，等待 ${d.waitedMs}ms。`
+        );
       }
     } catch (error) {
       warnings.push(
@@ -1098,14 +1487,21 @@ export async function searchGenericCompany(
     }
   }
 
-  const jobs = groups.flatMap(group => group.jobs);
   const total = totalCount(groups);
   const exact = primaryCount(groups);
   let status: JobSearchStatus = "ok";
   let notice: string | undefined;
 
   if (!total) {
-    if (
+    if (rawExtractedCount > 0) {
+      status = "no-exact-matches";
+      notice =
+        "动态页面与岗位接口已读取，但当前关键词没有匹配岗位；可清空关键词查看该入口的近期岗位，或更换相近词。";
+    } else if (renderAttempted) {
+      status = "dynamic-unreadable";
+      notice =
+        "已尝试静态解析与浏览器动态渲染，但仍未识别岗位卡片或岗位接口；可打开官网核对，或稍后点“刷新官网”重试。";
+    } else if (
       parser === "Moka" ||
       parser === "Avature" ||
       parser === "Workday" ||
@@ -1118,13 +1514,6 @@ export async function searchGenericCompany(
       status = "no-jobs";
       notice =
         "官网岗位接口返回了 0 个匹配结果。这不等同于公司没有招聘，可能只是该入口未覆盖全部地区或岗位。";
-    } else if (warnings.length) {
-      status = "dynamic-unreadable";
-      notice =
-        "已找到官方招聘入口，但岗位可能由动态页面加载，当前无法自动读取。可打开官网继续查询。";
-    } else if (rendered) {
-      status = "no-exact-matches";
-      notice = "动态页面已读取，但没有找到主关键词或相近词匹配的岗位链接。";
     } else {
       status = "no-exact-matches";
       notice =
@@ -1137,7 +1526,7 @@ export async function searchGenericCompany(
   }
 
   return {
-    officialUrl: page.finalUrl,
+    officialUrl: pageUrl,
     keywordGroups: groups,
     total,
     jobs: groups[0]?.jobs || [],

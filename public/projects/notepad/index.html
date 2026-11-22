@@ -141,6 +141,8 @@ h1{font-family:Georgia,"Songti SC","SimSun",serif;font-size:21px;line-height:1.2
 .hold-mic .hold-sub{font-size:12px;font-weight:400;color:var(--muted);margin-left:4px}
 .hold-mic.rec{color:#a93d28;border-color:#e8b8aa;background:var(--danger-soft)}
 .hold-mic.rec .hold-sub{color:#a93d28}
+.hold-mic.cancel{color:#fff;border-color:#a93d28;background:#a93d28;box-shadow:0 0 0 4px rgba(169,61,40,.12)}
+.hold-mic.cancel .hold-sub{color:#ffe3dc}
 .hold-mic:disabled{opacity:.6;cursor:default}
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.82)}}
 .send{margin-left:auto;display:flex;align-items:center;gap:6px;padding:9px 18px;font-weight:600}
@@ -304,12 +306,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/></svg>
       <span id="boardHint">跟 AI 说一句，自动排进待办</span>
     </div>
-    <textarea id="aiInput" placeholder="例如：明天下午三点提醒我交周报，记得带上上周的数据"></textarea>
-    <div class="chips" id="chipsRow">
-      <button class="chip-btn" data-fill="明早九点提醒我去银行办业务">明早九点去银行</button>
-      <button class="chip-btn" data-fill="周五晚上八点跟张工对一下接口联调的事">周五晚上对接口</button>
-      <button class="chip-btn" data-fill="帮我记住：11月20日之前把合同寄出去，顺丰到付">11月20日前寄合同</button>
-    </div>
+    <textarea id="aiInput" placeholder="输入要记录的内容，也可以点下方语音直接说"></textarea>
     <div class="prefs">
       <label class="switch" id="prefAiRow" title="关闭后用本地规则记事，不联网、秒出结果"><span class="s-label">大模型解析</span><input type="checkbox" id="prefAi"><span class="track"></span></label>
       <label class="switch" title="转写完成后自动「记一下」，不用再点按钮"><span class="s-label">语音后自动记</span><input type="checkbox" id="prefAuto"><span class="track"></span></label>
@@ -348,8 +345,8 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
 
   <section class="form-card hidden" id="manualForm">
     <form id="newForm">
-      <label class="field"><span>要做什么</span><input name="title" maxlength="60" placeholder="例如：给客户回电话" required></label>
-      <label class="field" id="newBriefRow"><span>一句话简介</span><input name="brief" maxlength="120" placeholder="例如：确认下周三的上门时间"></label>
+      <label class="field"><span>要做什么</span><input name="title" maxlength="60" placeholder="输入事项标题" required></label>
+      <label class="field" id="newBriefRow"><span>一句话简介</span><input name="brief" maxlength="120" placeholder="补充一句话简介（可选）"></label>
       <label class="field"><span>详情</span><textarea name="detail" rows="2" placeholder="要带的东西、注意事项、相关人……"></textarea></label>
       <label class="field" id="newDueRow"><span>时间（可留空）</span><input type="datetime-local" name="due"></label>
       <label class="health-check"><input type="checkbox" name="healthTag" value="健康"><span>添加“健康”标签</span></label>
@@ -364,8 +361,8 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
 
   <div class="empty hidden" id="empty">
     <svg viewBox="0 0 24 24"><path d="M6 3.5h9l4 4v13H6z"/><path d="M14.5 3.8v4.2h4.2M9 12h6M9 15.5h6"/></svg>
-    <p id="emptyText">还没有待办，先说一句吧</p>
-    <div class="hint" id="emptyHint">说「明天下午三点交周报」就会自动建一条</div>
+    <p id="emptyText">还没有待办</p>
+    <div class="hint" id="emptyHint">可直接输入内容，或使用语音录入</div>
   </div>
 
 </div>
@@ -535,10 +532,10 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     empty.classList.toggle('hidden', shown.length > 0);
     if (!shown.length) {
       var map = {
-        all: ['还没有待办，先说一句吧', '说「明天下午三点交周报」就会自动建一条'],
-        todo: ['没有未完成的事', '今天的空气都是轻的'],
-        today: ['今天没有安排', '要不先把这周的事理一理'],
-        done: ['还没有完成的事项', '做完的会沉到这里']
+        all: ['还没有待办', '可直接输入内容，或使用下方语音录入'],
+        todo: ['没有未完成的事', '新的待办会显示在这里'],
+        today: ['今天没有安排', '有新安排时可直接记录'],
+        done: ['还没有完成的事项', '完成后的事项会沉到这里']
       };
       var t = map[state.filter] || map.all;
       $('#emptyText').textContent = t[0];
@@ -553,11 +550,10 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     try { localStorage.setItem('board', b); } catch (e) {}
     $$('#boardTabs button').forEach(function (x) { x.classList.toggle('on', x.dataset.board === b); });
     var note = b === 'note';
-    $('#boardHint').textContent = note ? '随手记点小事，不用设时间' : '跟 AI 说一句，自动排进待办';
+    $('#boardHint').textContent = note ? '记录语音或文字，自动保留原文并生成标题' : '输入或说出待办，AI 可协助整理';
     $('#aiInput').placeholder = note
-      ? '例如：剪头发后面别推太高，两边也别剪太短'
-      : '例如：明天下午三点提醒我交周报，记得带上上周的数据';
-    $('#chipsRow').classList.toggle('hidden', note);
+      ? '输入记录内容，或使用下方「按住说话」'
+      : '输入待办内容，或使用下方语音录入';
     $('#prefAiRow').classList.toggle('hidden', note);
     $('#seg').classList.toggle('hidden', note);
     $('#newBriefRow').classList.toggle('hidden', note);
@@ -575,7 +571,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     empty.classList.toggle('hidden', notes.length > 0);
     if (!notes.length) {
       $('#emptyText').textContent = '还没有记录';
-      $('#emptyHint').textContent = '比如：剪头发别推太高、两边别剪太短';
+      $('#emptyHint').textContent = '使用「按住说话」录入后，会保留转写原文并生成概括标题';
     }
   }
 
@@ -769,6 +765,10 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     mode: null,       // click=原点击录音；hold=长按录音
     holdActive: false,
     cancelHold: false,
+    holdStartY: 0,
+    holdCancelArmed: false,
+    voiceTranscript: "", // 最近一次语音转写原文，供「记录」生成标题
+    voiceTranscriptAt: 0,
     vadTimer: null,   // 停顿检测定时器（仅点击模式）
     silentMs: 0,      // 连续静音时长
     analyser: null,   // 音量分析节点
@@ -832,14 +832,16 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     mic.mode = null;
     mic.holdActive = false;
     mic.cancelHold = false;
+    mic.holdStartY = 0;
+    mic.holdCancelArmed = false;
     var b = $('#btnMic');
     b.classList.remove('rec');
     b.disabled = false;
     b.innerHTML = MIC_SVG + '<span>语音</span>';
     var h = $('#btnHoldMic');
-    h.classList.remove('rec');
+    h.classList.remove('rec', 'cancel');
     h.disabled = false;
-    h.innerHTML = holdMicHtml('按住说话', '松手转写');
+    h.innerHTML = holdMicHtml('按住说话', '松手转写 · 上滑取消');
   }
 
   function micRunning() {
@@ -851,7 +853,10 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       var h = $('#btnHoldMic');
       h.disabled = false;
       h.classList.add('rec');
-      h.innerHTML = '<span class="dot"></span><span>正在录音 ' + clock + '</span><span class="hold-sub">松手转写</span>';
+      h.classList.toggle('cancel', !!mic.holdCancelArmed);
+      h.innerHTML = mic.holdCancelArmed
+        ? '<span class="dot"></span><span>松开将取消</span><span class="hold-sub">不会生成记录</span>'
+        : '<span class="dot"></span><span>正在录音 ' + clock + '</span><span class="hold-sub">松手转写 · 上滑取消</span>';
       return;
     }
     $('#btnHoldMic').disabled = true;
@@ -900,13 +905,15 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       });
       var text = String(r.text || '').trim();
       if (!text) throw new Error('没听清，再说一遍试试');
+      mic.voiceTranscript = text;
+      mic.voiceTranscriptAt = Date.now();
       appendText(text);
       sndDone();
       if (state.cfg.stt_auto_send) {
-        showReply('听到的是：' + text, '已开启自动提交，马上记', false);
+        showReply('听到的是：' + text, state.board === 'note' ? '已开启自动记录，正在整理标题' : '已开启自动提交，马上记', false);
         setTimeout(sendAI, 50);
       } else {
-        showReply('听到的是：' + text, '再点「记一下」就会排进待办', false);
+        showReply('听到的是：' + text, state.board === 'note' ? '点「记一下」会生成概括标题，并保留转写原文' : '再点「记一下」就会排进待办', false);
       }
     } catch (err) {
       showReply('转写失败：' + err.message, '', true);
@@ -935,6 +942,11 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
+      // 权限弹窗期间用户已上滑/松手取消：静默收尾，不再弹错误或系统文件选择器。
+      if (mode === 'hold' && !mic.holdActive) {
+        micIdle();
+        return;
+      }
       micIdle();
       var m = (err && err.message) || '';
       if (/denied|NotAllowed/i.test(m)) {
@@ -992,10 +1004,10 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       if (e.data && e.data.size) mic.chunks.push(e.data);
     };
     recorder.onstop = function () {
-      sndRecStop();
       var type = recorder.mimeType || 'audio/webm';
       var secs = mic.seconds;
-      var cancelled = mic.cancelHold;
+      var cancelled = mic.cancelHold || mic.holdCancelArmed;
+      if (!cancelled) sndRecStop();
       clearInterval(mic.timer);
       mic.timer = null;
       if (mic.vadTimer) { clearInterval(mic.vadTimer); mic.vadTimer = null; }
@@ -1005,13 +1017,19 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
         mic.stream.getTracks().forEach(function (t) { t.stop(); });
         mic.stream = null;
       }
-      var blob = new Blob(mic.chunks, { type: type });
       mic.rec = null;
-      micIdle();
       if (cancelled) {
-        showReply('已取消这次录音', '', false);
+        // 上滑取消：丢弃全部音频块，不生成 Blob、不调用 /api/stt、不写记录。
+        mic.chunks = [];
+        mic.cancelHold = false;
+        mic.holdCancelArmed = false;
+        micIdle();
+        showReply('已取消录音', '上滑取消不会生成记录或触发识别', false);
         return;
       }
+      var blob = new Blob(mic.chunks, { type: type });
+      mic.chunks = [];
+      micIdle();
       if (secs < 1 || blob.size < 800) {
         showReply('这段太短了，按住多说两句', '', true);
         return;
@@ -1054,11 +1072,49 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
   }
 
   function stopHold(cancel) {
+    var shouldCancel = !!cancel || mic.holdCancelArmed;
     mic.holdActive = false;
-    if (cancel) mic.cancelHold = true;
+    if (shouldCancel) {
+      mic.cancelHold = true;
+      mic.holdCancelArmed = true;
+      var holdBtn = $('#btnHoldMic');
+      if (holdBtn) holdBtn.classList.add('cancel');
+    }
     if (mic.mode === 'hold' && mic.rec) {
       try { mic.rec.stop(); } catch (e) {}
+      return;
     }
+    // 录音器还在申请权限/启动阶段就取消：没有 recorder.onstop 会来收尾，
+    // 这里立即复位；startMic 恢复后会根据 holdActive=false 释放麦克风流。
+    if (shouldCancel && mic.mode === 'hold') {
+      mic.chunks = [];
+      mic.cancelHold = false;
+      micIdle();
+      showReply('已取消录音', '不会生成记录或触发识别', false);
+    }
+  }
+
+  function updateHoldCancelGesture(clientY) {
+    if (mic.mode !== 'hold' || !mic.holdActive) return;
+    var deltaY = mic.holdStartY - (Number(clientY) || mic.holdStartY);
+    var armed = deltaY > 56;
+    if (armed === mic.holdCancelArmed) return;
+    mic.holdCancelArmed = armed;
+    mic.cancelHold = armed;
+    var btn = $('#btnHoldMic');
+    if (btn) {
+      btn.classList.toggle('cancel', armed);
+      var sub = btn.querySelector('.hold-sub');
+      if (sub) sub.textContent = armed ? '松开取消' : '上滑取消';
+      var main = btn.querySelector('span:not(.hold-sub)');
+      if (main) main.textContent = armed ? '松开将取消' : '正在录音 ' + (mic.seconds ? formatHoldClock(mic.seconds) : '');
+    }
+  }
+
+  function formatHoldClock(seconds) {
+    var mm = Math.floor(seconds / 60);
+    var ss = seconds % 60;
+    return (mm > 0 ? mm + ':' : '') + (ss < 10 ? '0' + ss : ss);
   }
 
   async function toggleMic() {
@@ -1071,6 +1127,26 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
   }
 
   /* ============ AI 提交 ============ */
+  function localRecordTitle(text) {
+    var first = String(text || '').split(/[。！？!?；;\n]/)[0] || String(text || '');
+    var clean = first.replace(/^(帮我记(录)?(一下)?|记(录)?一下|我想说|那个|这个|就是|嗯+|啊+|呃+|额+|哦+)[，,：:\s]*/, '').trim();
+    return Array.from(clean || text || '语音记录').slice(0, 24).join('') || '语音记录';
+  }
+
+  function currentVoiceTranscript(inputText) {
+    var transcript = String(mic.voiceTranscript || '').trim();
+    if (!transcript) return '';
+    var text = String(inputText || '').trim();
+    if (!text) return '';
+    if (text.indexOf(transcript) >= 0 || transcript.indexOf(text) >= 0) return transcript;
+    // 用户可能在转写后做过少量编辑；10 分钟内仍按语音草稿生成标题。
+    if (mic.voiceTranscriptAt && Date.now() - mic.voiceTranscriptAt < 10 * 60 * 1000) {
+      var head = transcript.slice(0, Math.min(12, transcript.length));
+      if (head && text.indexOf(head.slice(0, 6)) >= 0) return transcript;
+    }
+    return '';
+  }
+
   async function submitNote() {
     var input = $('#aiInput');
     var text = input.value.trim();
@@ -1078,18 +1154,44 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     var btn = $('#btnSend');
     if (btn.disabled) return;
     var label = btn.innerHTML;
+    var voiceTranscript = currentVoiceTranscript(text);
     btn.disabled = true;
-    btn.innerHTML = '正在记下…';
-    var title = (text.split(/[，。；\n]/)[0] || text).trim().slice(0, 30) || text.slice(0, 30);
+    btn.innerHTML = voiceTranscript ? '正在生成标题…' : '正在记下…';
+
+    var title = localRecordTitle(text);
+    var titleNotice = '';
     try {
-      var r = await api('POST', '/api/items', { title: title, detail: text, brief: '', due: '', kind: 'note' });
+      if (voiceTranscript) {
+        try {
+          var aiTitle = await api('POST', '/api/ai/record-title', {
+            text: text,
+            transcript: voiceTranscript,
+            content: text
+          });
+          if (aiTitle && aiTitle.title) title = String(aiTitle.title).slice(0, 60);
+          if (aiTitle && aiTitle.notice) titleNotice = aiTitle.notice;
+        } catch (titleErr) {
+          titleNotice = 'AI 标题暂不可用，已用本地摘要；正文保留转写原文。';
+        }
+      }
+      btn.innerHTML = '正在保存…';
+      var r = await api('POST', '/api/items', {
+        title: title,
+        detail: text, // 正文始终保留输入框中的转写原文（可含用户补充/编辑）
+        brief: '',
+        due: '',
+        kind: 'note',
+        source: voiceTranscript ? 'voice' : 'manual'
+      });
       state.items.push(r.item);
       state.fresh = new Set([r.item.id]);
       state.open.add(r.item.id);
       render();
       sndDone();
-      showReply('记下了：' + r.item.title, '在「记录」板块里', false);
+      showReply('记下了：' + r.item.title, titleNotice || (voiceTranscript ? '标题由 AI 根据语音概括，正文保留原文' : '在「记录」板块里'), false);
       input.value = '';
+      mic.voiceTranscript = '';
+      mic.voiceTranscriptAt = 0;
       syncClearBtn();
       setTimeout(function () { state.fresh.clear(); render(); }, 2400);
     } catch (err) {
@@ -1239,13 +1341,22 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       e.preventDefault();
       if (mic.busy || mic.starting || mic.rec) { toast('请先结束当前录音或转写'); return; }
       mic.holdActive = true;
+      mic.holdStartY = e.clientY || 0;
+      mic.holdCancelArmed = false;
+      mic.cancelHold = false;
       try { btn.setPointerCapture(e.pointerId); } catch (err) {}
       startMic('hold');
+    });
+    btn.addEventListener('pointermove', function (e) {
+      if (mic.mode !== 'hold' || !mic.holdActive) return;
+      e.preventDefault();
+      updateHoldCancelGesture(e.clientY);
     });
     btn.addEventListener('pointerup', function (e) {
       if (mic.mode !== 'hold') return;
       e.preventDefault();
-      stopHold(false);
+      var cancel = mic.holdCancelArmed || mic.cancelHold;
+      stopHold(cancel);
       try { if (btn.hasPointerCapture(e.pointerId)) btn.releasePointerCapture(e.pointerId); } catch (err) {}
     });
     btn.addEventListener('pointercancel', function () {
@@ -1279,10 +1390,26 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     $('#btnClear').addEventListener('click', function () {
       var input = $('#aiInput');
       input.value = '';
+      mic.voiceTranscript = '';
+      mic.voiceTranscriptAt = 0;
       syncClearBtn();
       input.focus();
     });
-    $('#aiInput').addEventListener('input', syncClearBtn);
+    $('#aiInput').addEventListener('input', function (event) {
+      syncClearBtn();
+      var value = (event.target && event.target.value || '').trim();
+      if (!value) {
+        mic.voiceTranscript = '';
+        mic.voiceTranscriptAt = 0;
+      } else if (mic.voiceTranscript) {
+        var head = mic.voiceTranscript.slice(0, Math.min(12, mic.voiceTranscript.length));
+        if (head && value.indexOf(head.slice(0, 6)) < 0) {
+          // 用户已手动改成另一段内容，不再把旧转写作为语音标题来源。
+          mic.voiceTranscript = '';
+          mic.voiceTranscriptAt = 0;
+        }
+      }
+    });
     $('#prefAi').addEventListener('change', function () { savePref('ai_enabled', this.checked); });
     $('#prefAuto').addEventListener('change', function () { savePref('stt_auto_send', this.checked); });
 

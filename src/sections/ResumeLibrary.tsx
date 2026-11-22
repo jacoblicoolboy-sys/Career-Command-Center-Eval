@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Archive,
+  CheckCircle2,
   Download,
   ExternalLink,
   FileImage,
@@ -11,6 +12,8 @@ import {
   LoaderCircle,
   Search,
   ShieldCheck,
+  UploadCloud,
+  XCircle,
 } from "lucide-react";
 import { SectionHeader, Tag } from "@/components/chrome";
 import { Button } from "@/components/ui/button";
@@ -28,6 +31,17 @@ import { cn } from "@/lib/utils";
 
 type Filter = "all" | "pdf" | "word" | "image";
 type PreviewState = { file: ResumeFile; url: string; error: string; loading: boolean };
+type UploadStatus = "invalid" | "waiting" | "uploading" | "success" | "error";
+type UploadTask = {
+  tempId: string;
+  name: string;
+  size: number;
+  status: UploadStatus;
+  message: string;
+};
+
+const ALLOWED_UPLOAD_EXTENSIONS = ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx"];
+const MAX_UPLOAD_SIZE = 20 * 1024 * 1024;
 
 const FILTERS: { id: Filter; name: string }[] = [
   { id: "all", name: "全部" },
@@ -67,13 +81,121 @@ export default function ResumeLibrary() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [uploadedFiles, setUploadedFiles] = useState<ResumeFile[]>([]);
+  const [uploadTasks, setUploadTasks] = useState<UploadTask[]>([]);
+  const [dragOver, setDragOver] = useState(false);
+  const [listError, setListError] = useState("");
   const requestId = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepth = useRef(0);
+  const fileMap = useRef(new Map<string, File>());
 
-  const filtered = useMemo(() => RESUME_FILES.filter(file =>
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/resumes/files")
+      .then(async response => {
+        const payload = await response.json().catch(() => ({})) as { files?: ResumeFile[]; error?: string };
+        if (!response.ok) throw new Error(payload.error || "上传记录读取失败");
+        if (alive) {
+          setUploadedFiles(Array.isArray(payload.files) ? payload.files : []);
+          setListError("");
+        }
+      })
+      .catch(reason => {
+        if (alive) setListError(reason instanceof Error ? reason.message : "上传记录暂时无法读取");
+      });
+    return () => { alive = false; };
+  }, []);
+
+  // 防止文件拖到上传区外时浏览器直接打开本地文件。
+  useEffect(() => {
+    const preventDefault = (event: DragEvent) => event.preventDefault();
+    window.addEventListener("dragover", preventDefault);
+    window.addEventListener("drop", preventDefault);
+    return () => {
+      window.removeEventListener("dragover", preventDefault);
+      window.removeEventListener("drop", preventDefault);
+    };
+  }, []);
+
+  const allFiles = useMemo(() => {
+    const staticIds = new Set(RESUME_FILES.map(file => file.id));
+    const uploaded = uploadedFiles.filter(file => !staticIds.has(file.id));
+    return [...uploaded, ...RESUME_FILES];
+  }, [uploadedFiles]);
+
+  const filtered = useMemo(() => allFiles.filter(file =>
     matchesFilter(file, filter) && `${file.name} ${file.year}`.toLowerCase().includes(query.trim().toLowerCase()),
-  ), [filter, query]);
+  ), [allFiles, filter, query]);
   const years = useMemo(() => [...new Set(filtered.map(file => file.year))].sort().reverse(), [filtered]);
-  const totalSize = RESUME_FILES.reduce((sum, file) => sum + file.size, 0);
+  const totalSize = allFiles.reduce((sum, file) => sum + file.size, 0);
+
+  function updateTask(tempId: string, patch: Partial<UploadTask>) {
+    setUploadTasks(prev => prev.map(task => task.tempId === tempId ? { ...task, ...patch } : task));
+  }
+
+  function validateClientFile(file: File): string {
+    const dot = file.name.lastIndexOf(".");
+    const ext = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : "";
+    if (!ALLOWED_UPLOAD_EXTENSIONS.includes(ext)) {
+      return "不支持的格式：仅支持 PDF、DOC、DOCX、PPT、PPTX、XLS、XLSX。";
+    }
+    if (file.size <= 0) return "文件为空。";
+    if (file.size > MAX_UPLOAD_SIZE) return "文件超过 20MB 上限。";
+    return "";
+  }
+
+  async function uploadOne(tempId: string) {
+    const file = fileMap.current.get(tempId);
+    if (!file) {
+      updateTask(tempId, { status: "error", message: "浏览器未保留文件对象，请重新选择。" });
+      return;
+    }
+    updateTask(tempId, { status: "uploading", message: "正在上传到简历库…" });
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/resumes/upload", { method: "POST", body: form });
+      const payload = await response.json().catch(() => ({})) as { file?: ResumeFile; error?: string };
+      if (!response.ok || !payload.file) {
+        throw new Error(payload.error || `上传失败（HTTP ${response.status}）`);
+      }
+      setUploadedFiles(prev => [payload.file as ResumeFile, ...prev.filter(item => item.id !== payload.file!.id)]);
+      updateTask(tempId, { status: "success", message: "上传成功，已进入简历库列表。" });
+      fileMap.current.delete(tempId);
+    } catch (reason) {
+      updateTask(tempId, {
+        status: "error",
+        message: reason instanceof Error ? reason.message : "上传失败，请稍后重试。",
+      });
+    }
+  }
+
+  function enqueueFiles(fileList: FileList | File[] | null) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const tasks: UploadTask[] = files.map(file => {
+      const tempId = `upload-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      const error = validateClientFile(file);
+      if (!error) fileMap.current.set(tempId, file);
+      return {
+        tempId,
+        name: file.name,
+        size: file.size,
+        status: error ? "invalid" : "waiting",
+        message: error || "等待上传",
+      };
+    });
+    setUploadTasks(prev => [...tasks, ...prev]);
+    tasks.filter(task => task.status === "waiting").forEach(task => {
+      void uploadOne(task.tempId);
+    });
+  }
+
+  function removeTask(tempId: string) {
+    fileMap.current.delete(tempId);
+    setUploadTasks(prev => prev.filter(task => task.tempId !== tempId));
+  }
 
   async function openPreview(file: ResumeFile) {
     const id = ++requestId.current;
@@ -111,13 +233,125 @@ export default function ResumeLibrary() {
               <h3 className="break-all text-lg font-bold text-slate-100">{RESUME_FOLDER}</h3>
               <Tag tone="safe">原件已归档</Tag>
             </div>
-            <p className="mt-2 text-sm text-dim">2021—2025 · {RESUME_FILES.length} 个文件 · 共 {formatSize(totalSize)}</p>
+            <p className="mt-2 text-sm text-dim">2021—2025 · {allFiles.length} 个文件 · 共 {formatSize(totalSize)}</p>
           </div>
           <div className="flex items-center gap-2 text-xs text-safe">
             <ShieldCheck className="size-4" />原样保存 · 未做内容解析
           </div>
         </div>
       </div>
+
+      <section className="panel-card mb-5 p-5 sm:p-6" aria-label="上传简历文件">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-bold text-slate-100">上传新简历</h3>
+            <p className="mt-1 text-sm text-dim">支持一次选择或拖入多个文件，逐个显示上传结果；成功后立即进入下方简历列表。</p>
+          </div>
+          <Tag tone="safe">原文件持久化保存</Tag>
+        </div>
+
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="选择或拖放简历文件"
+          onClick={() => fileInputRef.current?.click()}
+          onKeyDown={event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
+          onDragEnter={event => {
+            event.preventDefault();
+            dragDepth.current += 1;
+            setDragOver(true);
+          }}
+          onDragOver={event => {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+            setDragOver(true);
+          }}
+          onDragLeave={event => {
+            event.preventDefault();
+            dragDepth.current = Math.max(0, dragDepth.current - 1);
+            if (dragDepth.current === 0) setDragOver(false);
+          }}
+          onDrop={event => {
+            event.preventDefault();
+            dragDepth.current = 0;
+            setDragOver(false);
+            enqueueFiles(event.dataTransfer.files);
+          }}
+          className={cn(
+            "mt-4 flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-5 py-8 text-center transition-colors",
+            dragOver ? "border-live bg-live/10" : "border-line bg-white/40 hover:border-live/40",
+          )}
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            className="hidden"
+            onChange={event => {
+              enqueueFiles(event.target.files);
+              event.target.value = "";
+            }}
+          />
+          <UploadCloud className={cn("mb-3 size-9", dragOver ? "text-live" : "text-dim")} />
+          <div className="text-sm font-semibold text-slate-100">
+            {dragOver ? "松开鼠标即可上传" : "点击选择文件，或将多个文件拖到此处"}
+          </div>
+          <p className="mt-2 max-w-xl text-xs leading-5 text-dim">
+            支持 PDF、DOC、DOCX、PPT、PPTX、XLS、XLSX；单文件不超过 20MB。不支持的格式会在列表中明确提示，不会假装上传成功。
+          </p>
+        </div>
+
+        {listError && (
+          <p role="alert" className="mt-3 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-xs leading-5 text-warn">
+            上传记录读取失败：{listError}。已有简历仍可浏览/下载；新上传需要对象存储与简历索引数据库可用。
+          </p>
+        )}
+
+        {uploadTasks.length > 0 && (
+          <div className="mt-4 space-y-2" aria-label="多文件上传状态">
+            {uploadTasks.map(task => (
+              <div
+                key={task.tempId}
+                className="flex items-center gap-3 rounded-md border border-line bg-white/50 px-3 py-2.5"
+              >
+                {task.status === "uploading" || task.status === "waiting" ? (
+                  <LoaderCircle className="size-4 shrink-0 animate-spin text-live" />
+                ) : task.status === "success" ? (
+                  <CheckCircle2 className="size-4 shrink-0 text-safe" />
+                ) : (
+                  <XCircle className="size-4 shrink-0 text-crit" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium text-slate-200">{task.name}</span>
+                    <span className="shrink-0 font-mono text-[11px] text-dim">{formatSize(task.size)}</span>
+                  </div>
+                  <p className={cn(
+                    "mt-0.5 truncate text-xs",
+                    task.status === "success" ? "text-safe" : task.status === "error" || task.status === "invalid" ? "text-crit" : "text-dim",
+                  )}>
+                    {task.status === "waiting" ? "等待上传" : task.message}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeTask(task.tempId)}
+                  className="shrink-0 rounded px-2 py-1 text-xs text-dim hover:bg-panel2 hover:text-slate-200"
+                  aria-label={`移除上传任务 ${task.name}`}
+                >
+                  移除
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <div className="panel-card p-4 sm:p-5">
         <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -150,7 +384,7 @@ export default function ResumeLibrary() {
         </div>
 
         <div className="mb-3 flex items-center justify-between border-b border-line pb-3 text-xs text-dim">
-          <span>显示 {filtered.length} / {RESUME_FILES.length} 份</span>
+          <span>显示 {filtered.length} / {allFiles.length} 份</span>
           <span className="hidden sm:block">原目录 / {RESUME_FOLDER}</span>
         </div>
 

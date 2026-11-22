@@ -332,11 +332,19 @@ export default function Jobs() {
       }
       if (forceRefresh) params.set("refresh", "1");
       const response = await fetch(`/api/jobs/search?${params}`);
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "检索失败");
+      const responseText = await response.text();
+      let payload: Partial<JobSearchResult> & { error?: string };
+      try {
+        payload = JSON.parse(responseText) as Partial<JobSearchResult> & { error?: string };
+      } catch {
+        throw new Error(
+          `服务端返回了非 JSON 响应（HTTP ${response.status}），可能是登录态过期、网关超时或官网拦截页，可点“重试当前检索”再试一次。`
+        );
+      }
+      if (!response.ok) throw new Error(payload.error || `检索失败（HTTP ${response.status}）`);
 
       if (payload.requiresSelection) {
-        setSelectedOfficialUrl("");
+        setSelectedOfficialUrl(officialUrl || "");
         setCandidateSelection({
           company: companyInput.trim(),
           keyword: keyword.trim(),
@@ -366,9 +374,15 @@ export default function Jobs() {
   }
 
   async function chooseCandidate(candidate: JobCandidate) {
+    // 先记住已确认入口：即使本次请求失败，错误框的“重试当前检索”仍会带上 officialUrl。
+    setSelectedOfficialUrl(candidate.url);
     setCandidateLoadingUrl(candidate.url);
     setError("");
-    await performSearch(false, candidate.url);
+    await performSearch(true, candidate.url);
+  }
+
+  async function retryCurrentSearch() {
+    await performSearch(true, selectedOfficialUrl);
   }
 
   function saveJob(job: OfficialJob) {
@@ -529,9 +543,22 @@ export default function Jobs() {
           )}
 
           {error && (
-            <div className="mb-5 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
-              {error}
+            <div className="mb-5 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <div className="flex min-w-0 items-start gap-2">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                <span className="leading-6">{error}</span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="shrink-0 border-red-200 bg-white text-red-700 hover:bg-red-100 hover:text-red-800"
+                disabled={loading}
+                onClick={() => void retryCurrentSearch()}
+              >
+                {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
+                重试当前检索
+              </Button>
             </div>
           )}
           {loading && (

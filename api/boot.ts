@@ -15,6 +15,7 @@ import { githubRoutes } from "./routes/github";
 import { resumeRoutes } from "./routes/resumes";
 import { aiRoutes } from "./routes/ai";
 import { voiceRoutes } from "./routes/voice";
+import { loanStatisticsRoutes } from "./loanStatisticsRouter";
 import { notepadLegacyRoutes } from "./routes/notepadLegacy";
 import { platformAuthRoutes, requirePlatformAuth } from "./routes/platformAuth";
 
@@ -98,6 +99,8 @@ app.route("/api/github", githubRoutes);
 app.route("/api/resumes", resumeRoutes);
 app.route("/api/ai", aiRoutes);
 app.route("/api/voice", voiceRoutes);
+// 贷款统计静态模块的单行 JSON 云状态（偏好/方案设置），与 progress_board_state 同模式。
+app.route("/api/loan-statistics", loanStatisticsRoutes);
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 
 // Unhandled request errors must reach /tmp/kimi-logs/app.log, not just stdout:
