@@ -8,6 +8,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<PlatformAuthGate><Home /></PlatformAuthGate>} />
+      <Route path="/progress-board" element={<PlatformAuthGate><Home /></PlatformAuthGate>} />
       <Route path="/login" element={<Login />} />
       <Route path="*" element={<PlatformAuthGate><NotFound /></PlatformAuthGate>} />
     </Routes>
