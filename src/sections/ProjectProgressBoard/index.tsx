@@ -10,6 +10,10 @@ import {
   Cloud,
   LoaderCircle,
   AlertCircle,
+  Mic,
+  CheckCircle2,
+  Archive,
+  RotateCcw,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -25,9 +29,11 @@ import { trpc } from "@/providers/trpc";
 import {
   projectListSchema,
   type ModuleStatus,
+  type ProjectDraft,
   type ProjectItem,
   type ProjectModule,
 } from "@contracts/progressBoard";
+import VoiceProjectDialog from "./VoiceProjectDialog";
 
 // ========== 常量配置 ==========
 // 配色沿用站点设计令牌（ink / panel / line / live / safe / warn / crit / dim），
@@ -52,6 +58,8 @@ const defaultProjects: ProjectItem[] = [
     id: "proj-default-1",
     projectName: "职业作战指挥台",
     description: "一站式求职与职业成长作战平台",
+    status: "active",
+    completedAt: "",
     modules: [
       {
         id: "mod-default-1",
@@ -146,7 +154,14 @@ function mergeProjects(cloud: ProjectItem[], local: ProjectItem[]): ProjectItem[
         modules[moduleIndex] = localModule;
       }
     }
-    merged[index] = { ...localProject, modules };
+    const mergedProject: ProjectItem = { ...localProject, modules };
+    // 旧设备本地副本可能没有项目级归档字段；首次迁移合并时保留云端已完成状态，
+    // 避免本地旧 schema 的默认 active 覆盖云端归档结果。
+    if (cloudProject.status === "completed" && localProject.status !== "completed") {
+      mergedProject.status = cloudProject.status;
+      mergedProject.completedAt = cloudProject.completedAt;
+    }
+    merged[index] = mergedProject;
   }
   return merged;
 }
@@ -166,6 +181,10 @@ export default function ProjectProgressBoard() {
 
   const [projectDialogOpen, setProjectDialogOpen] = useState(false);
   const [moduleDialogOpen, setModuleDialogOpen] = useState(false);
+  const [voiceDialogOpen, setVoiceDialogOpen] = useState(false);
+  const [projectView, setProjectView] = useState<"active" | "archived">("active");
+  // 模块卡片默认全部收起；展开状态仅保存在当前页面，刷新后恢复收起。
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
   const [editingModule, setEditingModule] = useState<ProjectModule | null>(null);
 
@@ -234,6 +253,20 @@ export default function ProjectProgressBoard() {
     }
   };
 
+  const activeCount = projects.filter((p) => p.status !== "completed").length;
+  const archivedCount = projects.filter((p) => p.status === "completed").length;
+  const visibleProjects = projects.filter((p) =>
+    projectView === "archived" ? p.status === "completed" : p.status !== "completed"
+  );
+
+  useEffect(() => {
+    if (!visibleProjects.some((project) => project.id === activeProjectId)) {
+      setActiveProjectId(visibleProjects[0]?.id ?? "");
+    }
+    // visibleProjects 由 projects/projectView 派生；只在数据源或视图变化时校正选中项。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectView, projects, activeProjectId]);
+
   const activeProject = projects.find((p) => p.id === activeProjectId);
   const totalProgress = activeProject?.modules.length
     ? Math.round(
@@ -271,6 +304,8 @@ export default function ProjectProgressBoard() {
         id: `proj-${Date.now()}`,
         projectName: projectForm.projectName,
         description: projectForm.description,
+        status: "active",
+        completedAt: "",
         modules: [],
       };
       newProjectId = newProject.id;
@@ -287,8 +322,53 @@ export default function ProjectProgressBoard() {
     if (!confirm("确定删除该项目及其所有模块？")) return;
     const next = projects.filter((p) => p.id !== id);
     if (await commitProjects(next) && activeProjectId === id) {
-      setActiveProjectId(next[0]?.id ?? "");
+      const nextVisible = next.filter((p) =>
+        projectView === "archived" ? p.status === "completed" : p.status !== "completed"
+      );
+      setActiveProjectId(nextVisible[0]?.id ?? next[0]?.id ?? "");
     }
+  };
+
+  const setProjectCompleted = async (project: ProjectItem, completed: boolean) => {
+    if (saving) return;
+    const next = projects.map((item) =>
+      item.id === project.id
+        ? {
+            ...item,
+            status: (completed ? "completed" : "active") as ProjectItem["status"],
+            completedAt: completed ? new Date().toISOString() : "",
+          }
+        : item
+    );
+    const ok = await commitProjects(next);
+    if (ok) {
+      setActiveProjectId(project.id);
+      setProjectView(completed ? "archived" : "active");
+    }
+  };
+
+  const saveVoiceDraft = async (draft: ProjectDraft): Promise<boolean> => {
+    if (saving) return false;
+    const stamp = Date.now();
+    const newProject: ProjectItem = {
+      id: `proj-voice-${stamp}`,
+      projectName: draft.projectName.trim(),
+      description: draft.description.trim(),
+      status: "active",
+      completedAt: "",
+      modules: draft.modules.map((module, index) => ({
+        ...module,
+        id: `mod-voice-${stamp}-${index}`,
+      })),
+    };
+    const next = [...projects, newProject];
+    const ok = await commitProjects(next);
+    if (ok) {
+      setProjectView("active");
+      setActiveProjectId(newProject.id);
+      setVoiceDialogOpen(false);
+    }
+    return ok;
   };
 
   // ========== 模块操作 ==========
@@ -304,6 +384,10 @@ export default function ProjectProgressBoard() {
       remark: "",
     });
     setModuleDialogOpen(true);
+  };
+
+  const toggleModuleExpanded = (moduleId: string) => {
+    setExpandedModules(prev => ({ ...prev, [moduleId]: !prev[moduleId] }));
   };
 
   const openEditModule = (mod: ProjectModule) => {
@@ -400,10 +484,21 @@ export default function ProjectProgressBoard() {
               {saving ? "正在保存到云端…" : "云端同步 · 同一链接跨设备共享"}
             </p>
           </div>
-          <Button onClick={openNewProject} disabled={saving} className="font-mono text-[13px]">
-            <Plus className="mr-1.5 size-4" />
-            新增项目
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setVoiceDialogOpen(true)}
+              disabled={saving}
+              className="border-line bg-panel font-mono text-[13px]"
+            >
+              <Mic className="mr-1.5 size-4" />
+              语音录入
+            </Button>
+            <Button onClick={openNewProject} disabled={saving} className="font-mono text-[13px]">
+              <Plus className="mr-1.5 size-4" />
+              新增项目
+            </Button>
+          </div>
         </div>
 
         {syncError && (
@@ -416,21 +511,83 @@ export default function ProjectProgressBoard() {
           </div>
         )}
 
+        {/* 项目归档筛选 */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex h-9 items-center rounded-md border border-line bg-panel p-[3px]">
+            <button
+              type="button"
+              onClick={() => setProjectView("active")}
+              className={`h-full rounded-sm px-3 font-mono text-[12px] transition-colors ${
+                projectView === "active" ? "bg-live/15 text-live" : "text-dim hover:text-slate-200"
+              }`}
+              aria-pressed={projectView === "active"}
+            >
+              进行中 · {activeCount}
+            </button>
+            <button
+              type="button"
+              onClick={() => setProjectView("archived")}
+              className={`h-full rounded-sm px-3 font-mono text-[12px] transition-colors ${
+                projectView === "archived" ? "bg-safe/15 text-safe" : "text-dim hover:text-slate-200"
+              }`}
+              aria-pressed={projectView === "archived"}
+            >
+              已完成归档 · {archivedCount}
+            </button>
+          </div>
+          {projectView === "archived" && (
+            <span className="text-xs text-dim">已完成项目保留在此处，可查看或恢复，不会被自动删除。</span>
+          )}
+        </div>
+
         {/* 项目 Tab 切换 */}
-        {projects.length > 0 && (
+        {visibleProjects.length > 0 && (
           <Tabs value={activeProjectId} onValueChange={setActiveProjectId}>
             <TabsList className="mb-4 h-9 border border-line bg-panel p-[3px]">
-              {projects.map((p) => (
+              {visibleProjects.map((p) => (
                 <TabsTrigger
                   key={p.id}
                   value={p.id}
                   className="font-mono text-[12px] tracking-wide data-[state=active]:border-live/30 data-[state=active]:bg-live/10 data-[state=active]:text-live"
                 >
-                  {p.projectName}
+                  <span className="flex items-center gap-1.5">
+                    {p.status === "completed" && <CheckCircle2 className="size-3 text-safe" />}
+                    {p.projectName}
+                  </span>
                 </TabsTrigger>
               ))}
             </TabsList>
           </Tabs>
+        )}
+
+        {visibleProjects.length === 0 && (
+          <Card className="gap-0 rounded-md border-dashed border-line bg-panel py-0 shadow-none">
+            <CardContent className="flex flex-col items-center gap-4 py-14 text-center">
+              <Archive className="size-8 text-dim" />
+              <div>
+                <div className="text-sm font-medium text-slate-200">
+                  {projectView === "archived" ? "还没有已完成归档的项目" : "当前没有进行中的项目"}
+                </div>
+                <p className="mt-1 font-mono text-[12px] text-dim">
+                  {projectView === "archived"
+                    ? "在项目详情中点击「完成并归档」后会显示在这里。"
+                    : "可以语音口述项目进展，或手动新增项目。"}
+                </p>
+              </div>
+              {projectView === "active" && (
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" className="border-line bg-panel" onClick={() => setVoiceDialogOpen(true)}>
+                    <Mic className="mr-1.5 size-3.5" />
+                    语音录入
+                  </Button>
+                  <Button size="sm" onClick={openNewProject}>
+                    <Plus className="mr-1.5 size-3.5" />
+                    新增项目
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         )}
 
         {/* 当前项目概览 */}
@@ -439,22 +596,64 @@ export default function ProjectProgressBoard() {
             <Card className="gap-0 overflow-hidden rounded-md border-line bg-panel py-0 shadow-xs">
               <CardHeader className="border-b border-line px-6 py-5">
                 <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <CardTitle className="text-lg text-slate-100">
-                      {activeProject.projectName}
-                    </CardTitle>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CardTitle className="text-lg text-slate-100">
+                        {activeProject.projectName}
+                      </CardTitle>
+                      {activeProject.status === "completed" && (
+                        <Badge
+                          variant="outline"
+                          className="rounded-sm border-safe/30 bg-safe/10 px-1.5 py-0 font-mono text-[11px] text-safe"
+                        >
+                          <CheckCircle2 className="mr-1 size-3" />
+                          已完成归档
+                        </Badge>
+                      )}
+                    </div>
                     <CardDescription className="mt-1 text-[13px] text-dim">
-                      {activeProject.description}
+                      {activeProject.description || "暂无项目描述"}
                     </CardDescription>
+                    {activeProject.status === "completed" && activeProject.completedAt && (
+                      <div className="mt-2 font-mono text-[11px] text-dim">
+                        完成时间：{new Date(activeProject.completedAt).toLocaleString("zh-CN")}
+                      </div>
+                    )}
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="hover:bg-panel2"
-                    onClick={() => openEditProject(activeProject)}
-                  >
-                    <Edit2 className="size-4" />
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {activeProject.status === "completed" ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 border-line bg-panel font-mono text-[11px]"
+                        onClick={() => setProjectCompleted(activeProject, false)}
+                        disabled={saving}
+                      >
+                        <RotateCcw className="mr-1.5 size-3.5" />
+                        恢复进行中
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 border-safe/30 bg-safe/10 font-mono text-[11px] text-safe hover:bg-safe/15 hover:text-safe"
+                        onClick={() => setProjectCompleted(activeProject, true)}
+                        disabled={saving}
+                      >
+                        <CheckCircle2 className="mr-1.5 size-3.5" />
+                        完成并归档
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="hover:bg-panel2"
+                      onClick={() => openEditProject(activeProject)}
+                      aria-label="编辑项目"
+                    >
+                      <Edit2 className="size-4" />
+                    </Button>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="px-0">
@@ -526,26 +725,73 @@ export default function ProjectProgressBoard() {
               ) : (
                 activeProject.modules.map((mod) => {
                   const cfg = STATUS_CONFIG[mod.status];
+                  const isExpanded = Boolean(expandedModules[mod.id]);
                   return (
                     <Card
                       key={mod.id}
                       className="gap-0 overflow-hidden rounded-md border-line bg-panel py-0 shadow-xs"
                     >
                       <div className={`h-[2px] w-full ${cfg.bar}`} />
-                      <CardHeader className="px-6 pb-3 pt-4">
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="min-w-0 space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <CardTitle className="text-base text-slate-100">
-                                {mod.name}
-                              </CardTitle>
+                      <CardHeader
+                        role="button"
+                        tabIndex={0}
+                        aria-expanded={isExpanded}
+                        aria-label={`${isExpanded ? "收起" : "展开"}模块 ${mod.name}`}
+                        className={`cursor-pointer select-none px-6 pt-4 ${isExpanded ? "pb-3" : "pb-4 hover:bg-panel2/40"}`}
+                        onClick={() => toggleModuleExpanded(mod.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            toggleModuleExpanded(mod.id);
+                          }
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-4">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <ChevronRight
+                              className={`size-4 shrink-0 text-dim transition-transform duration-200 ${isExpanded ? "rotate-90" : ""}`}
+                              aria-hidden
+                            />
+                            <CardTitle className="truncate text-base text-slate-100">
+                              {mod.name}
+                            </CardTitle>
+                            {isExpanded && (
                               <Badge
                                 variant="outline"
-                                className={`rounded-sm px-1.5 py-0 font-mono text-[11px] tracking-wide ${cfg.chip}`}
+                                className={`shrink-0 rounded-sm px-1.5 py-0 font-mono text-[11px] tracking-wide ${cfg.chip}`}
                               >
                                 {cfg.label}
                               </Badge>
+                            )}
+                          </div>
+                          {isExpanded && (
+                            <div
+                              className="flex shrink-0 gap-1"
+                              onClick={event => event.stopPropagation()}
+                            >
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="size-8 hover:bg-panel2"
+                                onClick={() => openEditModule(mod)}
+                                aria-label={`编辑模块 ${mod.name}`}
+                              >
+                                <Edit2 className="size-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="size-8 hover:bg-crit/10"
+                                onClick={() => deleteModule(mod.id)}
+                                aria-label={`删除模块 ${mod.name}`}
+                              >
+                                <Trash2 className="size-3.5 text-crit" />
+                              </Button>
                             </div>
+                          )}
+                        </div>
+                        {isExpanded && (
+                          <div className="space-y-2" onClick={event => event.stopPropagation()}>
                             <div className="flex items-center gap-2 font-mono text-[11px] text-dim">
                               <span>PROGRESS</span>
                               <span className="text-slate-200">
@@ -554,26 +800,9 @@ export default function ProjectProgressBoard() {
                             </div>
                             <StatusBar value={mod.progress} tone={cfg.bar} />
                           </div>
-                          <div className="flex shrink-0 gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="size-8 hover:bg-panel2"
-                              onClick={() => openEditModule(mod)}
-                            >
-                              <Edit2 className="size-3.5" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="size-8 hover:bg-crit/10"
-                              onClick={() => deleteModule(mod.id)}
-                            >
-                              <Trash2 className="size-3.5 text-crit" />
-                            </Button>
-                          </div>
-                        </div>
+                        )}
                       </CardHeader>
+                      {isExpanded && (
                       <CardContent className="space-y-3 px-6 pb-5 pt-1">
                         <div className="flex items-start gap-2.5">
                           <Target className="mt-1 size-3.5 shrink-0 text-live" />
@@ -619,6 +848,7 @@ export default function ProjectProgressBoard() {
                           </>
                         )}
                       </CardContent>
+                      )}
                     </Card>
                   );
                 })
@@ -806,6 +1036,13 @@ export default function ProjectProgressBoard() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <VoiceProjectDialog
+        open={voiceDialogOpen}
+        onOpenChange={setVoiceDialogOpen}
+        onSaveDraft={saveVoiceDraft}
+        saving={saving}
+      />
     </div>
   );
 }

@@ -19,6 +19,8 @@ import {
 } from "../lib/notepadStore";
 import { localParse, nowMinute, shanghaiNow, pad } from "../lib/notepadLocal";
 import { healthTagsForText, normalizeTags } from "../lib/health";
+import { isPresetRecommendationContent } from "../lib/notepadPresets";
+import { projectDraftSchema, type ModuleStatus, type ProjectDraft } from "@contracts/progressBoard";
 
 export const notepadLegacyRoutes = new Hono();
 
@@ -259,6 +261,199 @@ async function aiParse(cfg: LegacyConfig, text: string): Promise<{ reply: string
   return { reply, items };
 }
 
+const PROJECT_STATUS_ALIASES: Record<string, ModuleStatus> = {
+  "待启动": "todo",
+  "未开始": "todo",
+  "待处理": "todo",
+  "todo": "todo",
+  "pending": "todo",
+  "开发中": "developing",
+  "进行中": "developing",
+  "研发中": "developing",
+  "developing": "developing",
+  "doing": "developing",
+  "in_progress": "developing",
+  "测试中": "testing",
+  "验收中": "testing",
+  "testing": "testing",
+  "test": "testing",
+  "已完成": "done",
+  "完成": "done",
+  "已上线": "done",
+  "done": "done",
+  "completed": "done",
+  "暂停": "paused",
+  "已暂停": "paused",
+  "阻塞": "paused",
+  "paused": "paused",
+  "blocked": "paused",
+};
+
+function projectString(value: unknown, max: number): string {
+  return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function clampProjectProgress(value: unknown, fallback: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(100, Math.max(0, Math.round(n)));
+}
+
+function defaultProgressForStatus(status: ModuleStatus): number {
+  if (status === "done") return 100;
+  if (status === "testing") return 75;
+  if (status === "developing") return 35;
+  if (status === "paused") return 20;
+  return 0;
+}
+
+function normalizeProjectStatus(value: unknown, progress?: number): ModuleStatus {
+  const raw = projectString(value, 40).toLowerCase();
+  if (raw && PROJECT_STATUS_ALIASES[raw]) return PROJECT_STATUS_ALIASES[raw];
+  if (typeof progress === "number" && progress >= 100) return "done";
+  if (/完成|上线|验收通过|结束|done|complete/.test(raw)) return "done";
+  if (/测试|验收|test|qa/.test(raw)) return "testing";
+  if (/暂停|阻塞|搁置|pause|block/.test(raw)) return "paused";
+  if (/开发|进行|研发|做|develop|doing|wip/.test(raw)) return "developing";
+  return "todo";
+}
+
+function inferProjectTextStatus(text: string): ModuleStatus {
+  if (/已完成|完成了|上线|验收通过|结束|搞定/.test(text)) return "done";
+  if (/测试中|正在测试|验收中|提测/.test(text)) return "testing";
+  if (/暂停|阻塞|卡住|搁置/.test(text)) return "paused";
+  if (/开发中|正在做|进行中|研发中|开始做/.test(text)) return "developing";
+  return "todo";
+}
+
+function extractPercent(text: string): number | undefined {
+  const match = text.match(/(\d{1,3})\s*(?:%|％|百分比|进度)/);
+  if (!match) return undefined;
+  const value = Number(match[1]);
+  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : undefined;
+}
+
+function localProjectName(text: string): string {
+  const first = text.split(/[。！？!?；;\n]/)[0] || text;
+  const cleaned = first
+    .replace(/^(帮我|给我|麻烦|请)?\s*(新增|创建|录入|添加|建一个|建立)?\s*(一个)?\s*(项目|任务|看板条目)?[:：]?\s*/, "")
+    .trim();
+  return Array.from(cleaned).slice(0, 30).join("") || "语音录入项目";
+}
+
+function normalizeProjectModule(raw: unknown, index: number): ProjectDraft["modules"][number] {
+  const obj = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+  const numericProgress = Number(obj.progress ?? obj.percent ?? obj.completion ?? obj.progressPercent);
+  const hasNumericProgress = Number.isFinite(numericProgress);
+  const status = normalizeProjectStatus(obj.status ?? obj.state ?? obj.stage, hasNumericProgress ? numericProgress : undefined);
+  let progress = hasNumericProgress
+    ? clampProjectProgress(numericProgress, defaultProgressForStatus(status))
+    : defaultProgressForStatus(status);
+  if (status === "done") progress = 100;
+  const finalStatus = progress >= 100 ? "done" : status;
+
+  return {
+    name: projectString(obj.name ?? obj.moduleName ?? obj.title, 500) || `模块 ${index + 1}`,
+    status: finalStatus,
+    progress,
+    currentGoal: projectString(obj.currentGoal ?? obj.current_goal ?? obj.goal ?? obj.current, 5000),
+    nextGoal: projectString(obj.nextGoal ?? obj.next_goal ?? obj.next, 5000),
+    longTermGoal: projectString(obj.longTermGoal ?? obj.long_term_goal ?? obj.longTerm, 5000),
+    remark: projectString(obj.remark ?? obj.note ?? obj.notes ?? obj.comment, 5000),
+  };
+}
+
+function localProjectDraft(text: string): ProjectDraft {
+  const status = inferProjectTextStatus(text);
+  const progress = extractPercent(text) ?? defaultProgressForStatus(status);
+  return {
+    projectName: localProjectName(text),
+    description: projectString(text, 2000),
+    modules: [{
+      name: "整体进展",
+      status: progress >= 100 ? "done" : status,
+      progress,
+      currentGoal: projectString(text, 1000),
+      nextGoal: "",
+      longTermGoal: "",
+      remark: "本地规则根据口述生成，可在确认弹窗中修改。",
+    }],
+  };
+}
+
+function normalizeProjectDraft(raw: unknown, transcript: string): ProjectDraft {
+  const wrapper = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+  const obj = wrapper.project && typeof wrapper.project === "object"
+    ? wrapper.project as Record<string, unknown>
+    : wrapper;
+  const rawModules = Array.isArray(obj.modules)
+    ? obj.modules
+    : Array.isArray(obj.items)
+      ? obj.items
+      : Array.isArray(obj.tasks)
+        ? obj.tasks
+        : [];
+  const modules = rawModules.slice(0, 20).map((item, index) => normalizeProjectModule(item, index));
+  if (modules.length === 0) modules.push(localProjectDraft(transcript).modules[0]);
+
+  const draft = {
+    projectName: projectString(obj.projectName ?? obj.name ?? obj.title, 120) || localProjectName(transcript),
+    description: projectString(obj.description ?? obj.desc ?? obj.summary ?? obj.background, 2000) || projectString(transcript, 2000),
+    modules,
+  };
+  return projectDraftSchema.parse(draft);
+}
+
+async function parseProjectDraft(
+  cfg: LegacyConfig,
+  text: string,
+): Promise<{ reply: string; projectDraft: ProjectDraft; mode: "ai" | "local"; notice: string }> {
+  const fallback = localProjectDraft(text);
+  if (cfg.ai_enabled === false || !cfg.api_key.trim()) {
+    return {
+      reply: "已用本地规则生成项目草稿，请确认或修改后保存。",
+      projectDraft: fallback,
+      mode: "local",
+      notice: "AI 未启用或未配置 Key，已使用本地规则生成可编辑草稿。",
+    };
+  }
+
+  const system = [
+    "你是项目进度看板的结构化录入助手。把用户口述的一段项目进展整理成结构化项目条目。",
+    "只输出一个 JSON 对象，不要 Markdown、代码块或解释：",
+    '{"projectName":"项目名称","description":"一句话项目描述","modules":[{"name":"模块名称","status":"todo|developing|testing|done|paused","progress":0,"currentGoal":"当前目标","nextGoal":"下一阶段目标","longTermGoal":"长期目标","remark":"风险、依赖、备注"}]}',
+    "规则：",
+    "1. 状态只能使用这五个英文枚举；提到完成、上线、验收通过时用 done 且 progress=100；测试/验收中用 testing；开发/进行中用 developing；暂停/阻塞用 paused；未开始用 todo。",
+    "2. progress 是 0-100 整数；若口述明确给出百分比则采用，否则按状态给合理估计，不要编造精确业务数字。",
+    "3. 若整段只描述一个项目或一件事，生成一个模块即可，模块名可写“整体进展”。",
+    "4. 备注保留时间点、风险、依赖、负责人等关键信息；没有提到的目标字段输出空字符串，不要编造。",
+    "5. 项目名称简洁明确，描述不超过 200 字。",
+  ].join("\n");
+
+  try {
+    const content = await chatCompletion(cfg, [
+      { role: "system", content: system },
+      { role: "user", content: text.slice(0, 5000) },
+    ]);
+    const data = extractJson(content);
+    const draft = normalizeProjectDraft(data, text);
+    return {
+      reply: `已整理出项目「${draft.projectName}」，请确认或修改后保存。`,
+      projectDraft: draft,
+      mode: "ai",
+      notice: "",
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      reply: "已用本地规则生成项目草稿，请确认或修改后保存。",
+      projectDraft: fallback,
+      mode: "local",
+      notice: `AI 项目解析失败（${message}），已用本地规则生成可编辑草稿；确认后才会保存。`,
+    };
+  }
+}
+
 const AUDIO_EXT: Record<string, string> = {
   "audio/webm": "webm",
   "audio/ogg": "ogg",
@@ -351,12 +546,16 @@ notepadLegacyRoutes.post("/items", async (c) => {
   if ("__error" in body) return c.json({ error: body.__error }, 400);
   const title = String(body.title || "").trim();
   if (!title) return c.json({ error: "标题不能为空" }, 400);
+  const requestedSource = String(body.source || "manual").trim();
+  const source = ["manual", "voice", "ai", "local", "import"].includes(requestedSource)
+    ? requestedSource
+    : "manual";
   const item = buildItem({
     title,
     brief: body.brief || "",
     detail: body.detail || "",
     due: body.due || "",
-    source: "manual",
+    source,
     kind: body.kind || "todo",
     tags: body.tags,
     autoHealth: !("tags" in body),
@@ -395,11 +594,16 @@ notepadLegacyRoutes.post("/items/import", async (c) => {
     const existing = new Set(state.items.map((it) => it.id));
     let imported = 0;
     let skipped = 0;
+    let skippedPresets = 0;
     for (const entry of (body.items as unknown[]).slice(0, 500)) {
       if (!entry || typeof entry !== "object") continue;
       const raw = entry as Record<string, unknown>;
       const title = String(raw.title || "").replace(/\s+/g, " ").trim();
       if (!title) continue;
+      if (isPresetRecommendationContent(title, raw.brief, raw.detail)) {
+        skippedPresets += 1;
+        continue;
+      }
       const id = String(raw.id || "").trim() || makeId();
       if (existing.has(id)) {
         skipped += 1;
@@ -415,7 +619,7 @@ notepadLegacyRoutes.post("/items/import", async (c) => {
         done: Boolean(raw.done),
         done_at: String(raw.done_at || ""),
         created: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(created) ? created : nowMinute(),
-        source: ["manual", "ai", "local"].includes(String(raw.source)) ? String(raw.source) : "manual",
+        source: ["manual", "voice", "ai", "local", "import"].includes(String(raw.source)) ? String(raw.source) : "manual",
         kind: raw.kind === "note" ? "note" : "todo",
         tags: normalizeTags(raw.tags),
       });
@@ -423,7 +627,7 @@ notepadLegacyRoutes.post("/items/import", async (c) => {
       imported += 1;
     }
     if (imported > 0) await saveState(state);
-    return { imported, skipped };
+    return { imported, skipped, skipped_presets: skippedPresets, skippedPresets };
   });
   return c.json(result);
 });
@@ -476,8 +680,19 @@ notepadLegacyRoutes.post("/ai", async (c) => {
   const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
   if ("__error" in body) return c.json({ error: body.__error }, 400);
   const text = String(body.text || "").trim();
+  const scene = String(body.scene || body.sceneType || body.kind || "notepad").trim();
+  const isProjectScene = scene === "progress-project" || scene === "project";
   if (!text) return c.json({ error: "要先说点什么" }, 400);
-  if (text.length > 2000) return c.json({ error: "一句话太长了，分几段说吧" }, 400);
+  if (text.length > (isProjectScene ? 6000 : 2000)) {
+    return c.json({ error: isProjectScene ? "项目描述太长了，控制在 6000 字以内" : "一句话太长了，分几段说吧" }, 400);
+  }
+
+  // 项目进度看板复用同一条 /api/stt -> /api/ai 链路，但项目草稿不能写入记事本待办表。
+  if (isProjectScene) {
+    const state = await loadState();
+    const result = await parseProjectDraft(state.config, text);
+    return c.json(result);
+  }
 
   const result = await withNotepadLock(async () => {
     const state = await loadState();
@@ -512,6 +727,87 @@ notepadLegacyRoutes.post("/ai", async (c) => {
     return { reply, items, mode, notice };
   });
   return c.json(result);
+});
+
+function localRecordTitle(text: string): string {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  const firstSentence = clean.split(/[。！？!?；;\n]/)[0] || clean;
+  const stripped = firstSentence
+    .replace(/^(帮我记(录)?(一下)?|记(录)?一下|我想说|那个|这个|就是|嗯+|啊+|呃+|额+|哦+)[，,：:\s]*/, "")
+    .trim();
+  const title = Array.from(stripped || clean).slice(0, 24).join("").trim();
+  return title || "语音记录";
+}
+
+notepadLegacyRoutes.post("/ai/record-title", async (c) => {
+  if (!allowRequest(`legacy-ai-title:${clientIp(c)}`, 20)) {
+    return c.json({ error: "操作太频繁了，歇一分钟再试" }, 429);
+  }
+  const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
+  if ("__error" in body) return c.json({ error: body.__error }, 400);
+
+  // 前端会同时给最终文本 text/content 与原始 transcript；优先使用用户确认/编辑后的最终文本。
+  const text = String(body.text || body.content || body.transcript || "").trim();
+  if (!text) return c.json({ error: "转写内容为空，无法生成标题" }, 400);
+  if (text.length > 5000) return c.json({ error: "转写内容太长了" }, 400);
+
+  const fallbackTitle = localRecordTitle(text);
+  const config = await withNotepadLock(async () => (await loadState()).config);
+  if (config.ai_enabled === false || !config.api_key.trim()) {
+    return c.json({
+      title: fallbackTitle,
+      source: "local",
+      mode: "local",
+      notice: "AI 未启用，已用本地摘要生成标题；正文保留转写原文。",
+    });
+  }
+
+  try {
+    const system = [
+      "你是语音记录的标题整理助手。用户会给你一段语音转写原文，可能包含口语、停顿词或重复。",
+      "请生成一个概括性中文标题：8~20 个字，名词性短语或简短陈述句，能概括记录主题；",
+      "如果涉及健康、就医、用药、体检、运动、饮食等，标题保留关键健康信息。",
+      "不要把它拆成待办事项，不要添加原文没有的结论，不要输出 Markdown。",
+      "只输出 JSON：{\"title\":\"概括标题\"}。",
+    ].join("");
+    const content = await chatCompletion(config, [
+      { role: "system", content: system },
+      { role: "user", content: text.slice(0, 4000) },
+    ]);
+
+    let title = "";
+    try {
+      const data = extractJson(content);
+      title = String(data.title || data.name || "").trim();
+    } catch {
+      title = content
+        .replace(/```json|```/g, "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find(Boolean) || "";
+    }
+    title = title
+      .replace(/^["'“”]+|["'“”]+$/g, "")
+      .replace(/^(标题|记录标题)\s*[:：]\s*/, "")
+      .replace(/[。！？!?；;\s]+$/, "")
+      .slice(0, 60)
+      .trim();
+
+    return c.json({
+      title: title || fallbackTitle,
+      source: title ? "ai" : "local",
+      mode: title ? "ai" : "local",
+      notice: title ? "" : "模型未返回有效标题，已使用本地摘要。",
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return c.json({
+      title: fallbackTitle,
+      source: "local",
+      mode: "local",
+      notice: `AI 标题生成失败（${message}），已用本地摘要作为标题；正文仍保留转写原文。`,
+    });
+  }
 });
 
 notepadLegacyRoutes.post("/config", async (c) => {
