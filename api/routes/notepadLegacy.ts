@@ -681,8 +681,10 @@ notepadLegacyRoutes.post("/items", async (c) => {
 notepadLegacyRoutes.post("/items/clear-done", async (c) => {
   const removed = await withNotepadLock(async () => {
     const state = await loadState();
-    const done = state.items.filter((it) => it.done).length;
-    state.items = state.items.filter((it) => !it.done);
+    // 只清已完成的待办；记录（note）完成后仍保留，避免误删用户留档。
+    const isCleared = (it: (typeof state.items)[number]) => it.done && it.kind !== "note";
+    const done = state.items.filter(isCleared).length;
+    state.items = state.items.filter((it) => !isCleared(it));
     await saveState(state);
     return done;
   });
