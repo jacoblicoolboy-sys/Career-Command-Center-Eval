@@ -217,6 +217,34 @@ export default function ResumeLibrary() {
     setPreview(null);
   }
 
+  // 下载原件：改用 fetch 拿到 blob 后触发浏览器下载，失败时明确提示，
+  // 替代原先 <a href> 直链（直链在存储未供给或 key 缺失时静默无反应）。
+  async function downloadFile(file: ResumeFile) {
+    try {
+      const response = await fetch(`/api/resumes/${file.id}/download`);
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(payload.error || `下载失败（HTTP ${response.status}）`);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "下载失败，请稍后重试";
+      // 复用列表顶部的错误提示区域，避免再用原生 alert。
+      setListError(`下载失败：${message}`);
+      window.setTimeout(() => {
+        setListError("");
+      }, 6000);
+    }
+  }
+
   return (
     <div>
       <SectionHeader
@@ -411,10 +439,13 @@ export default function ResumeLibrary() {
                         <ExternalLink />预览
                       </Button>
                     )}
-                    <Button asChild variant={canPreview(file) ? "ghost" : "outline"} size="sm" className="min-h-11 flex-1 sm:flex-none">
-                      <a href={`/api/resumes/${file.id}/download`} download={file.name}>
-                        <Download />下载原件
-                      </a>
+                    <Button
+                      variant={canPreview(file) ? "ghost" : "outline"}
+                      size="sm"
+                      className="min-h-11 flex-1 sm:flex-none"
+                      onClick={() => downloadFile(file)}
+                    >
+                      <Download />下载原件
                     </Button>
                   </div>
                 </article>
@@ -466,9 +497,7 @@ export default function ResumeLibrary() {
                     <a href={preview.url} target="_blank" rel="noreferrer">新窗口打开 <ExternalLink /></a>
                   </Button>
                 )}
-                <Button asChild className="min-h-11">
-                  <a href={`/api/resumes/${preview.file.id}/download`} download={preview.file.name}>下载原件 <Download /></a>
-                </Button>
+                <Button className="min-h-11" onClick={() => downloadFile(preview.file)}>下载原件 <Download /></Button>
               </DialogFooter>
             </>
           )}
