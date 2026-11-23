@@ -523,7 +523,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     var html = openList.map(cardHtml).join('');
     if (doneList.length) {
       html += '<div class="group-head"><span>已完成 ' + doneList.length + ' 项</span>'
-        + '<button class="link" type="button" data-act="clear-done">清除记录</button></div>';
+        + '<button class="link" type="button" data-act="clear-done">清除已完成</button></div>';
       html += doneList.map(cardHtml).join('');
     }
     $('#list').innerHTML = html;
@@ -563,10 +563,20 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
   }
 
   function renderNotes() {
-    var notes = state.items.filter(function (i) { return i.kind === 'note'; })
+    var notes = state.items.filter(function (i) { return i.kind === 'note'; });
+    var openList = notes.filter(function (i) { return !i.done; })
       .sort(function (a, b) { return String(b.created || '').localeCompare(String(a.created || '')); });
-    $('#subLine').textContent = notes.length ? notes.length + ' 条记录' : '随手记，不设时间';
-    $('#list').innerHTML = notes.map(noteHtml).join('');
+    var doneList = notes.filter(function (i) { return i.done; })
+      .sort(function (a, b) { return String(b.done_at || '').localeCompare(String(a.done_at || '')); });
+    var sub = notes.length ? openList.length + ' 条记录' : '随手记，不设时间';
+    if (doneList.length) sub += ' · 已完成 ' + doneList.length + ' 条';
+    $('#subLine').textContent = sub;
+    var html = openList.map(noteHtml).join('');
+    if (doneList.length) {
+      html += '<div class="group-head"><span>已完成 ' + doneList.length + ' 条</span></div>';
+      html += doneList.map(noteHtml).join('');
+    }
+    $('#list').innerHTML = html;
     var empty = $('#empty');
     empty.classList.toggle('hidden', notes.length > 0);
     if (!notes.length) {
@@ -583,10 +593,13 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
   function noteHtml(it) {
     var isOpen = state.open.has(it.id);
     var editing = state.editing === it.id;
-    var cls = 'item' + (isOpen ? ' is-open' : '') + (state.fresh.has(it.id) ? ' is-fresh' : '');
+    var cls = 'item' + (it.done ? ' is-done' : '') + (isOpen ? ' is-open' : '') + (state.fresh.has(it.id) ? ' is-fresh' : '');
     var preview = (it.detail || '').split('\n')[0];
     return '<li class="' + cls + '" data-id="' + it.id + '">'
       + '<div class="row" data-act="toggle" role="button" tabindex="0" aria-expanded="' + (isOpen ? 'true' : 'false') + '">'
+      + '  <button class="check ' + (it.done ? 'on' : '') + '" type="button" data-act="done" aria-label="' + (it.done ? '标记为未完成' : '标记为已完成') + '">'
+      + '    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+      + '  </button>'
       + '  <div class="main">'
       + '    <div class="l1"><span class="title">' + esc(it.title) + '</span>' + healthChip(it) + '</div>'
       + (preview && preview !== it.title ? '    <div class="brief">' + esc(preview.slice(0, 60)) + '</div>' : '')
@@ -602,8 +615,11 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
   function readViewNote(it) {
     var detail = it.detail ? esc(it.detail) : '<span class="muted">没有更多内容</span>';
     return '<div class="detail">' + detail + '</div>'
-      + '<div class="meta"><span>记于 ' + fmtTime(it.created) + '</span></div>'
+      + '<div class="meta"><span>记于 ' + fmtTime(it.created) + '</span>'
+      + (it.done && it.done_at ? '<span>完成于 ' + fmtTime(it.done_at) + '</span>' : '')
+      + '</div>'
       + '<div class="actions">'
+      + '<button class="btn tiny" type="button" data-act="done">' + (it.done ? '标记未完成' : '完成') + '</button>'
       + '<button class="btn tiny" type="button" data-act="edit">编辑</button>'
       + '<button class="btn tiny danger" type="button" data-act="delete">删除</button>'
       + '</div>';
@@ -1561,7 +1577,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
         if (!confirm('清除所有已完成记录？')) return;
         try {
           var r = await api('POST', '/api/items/clear-done', {});
-          state.items = state.items.filter(function (x) { return !x.done; });
+          state.items = state.items.filter(function (x) { return !(x.done && x.kind !== 'note'); });
           render();
           toast('已清除 ' + (r.removed || 0) + ' 项');
         } catch (err) { toast('清除失败：' + err.message); }
