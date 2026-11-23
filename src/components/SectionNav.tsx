@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, LayoutGrid, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -173,9 +174,13 @@ export function MobileSectionNav({ groups, active, onSelect }: NavProps) {
       if (event.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
+    // 抽屉打开时锁住背景滚动，关闭后恢复
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
       window.cancelAnimationFrame(id);
       window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
     };
   }, [open]);
 
@@ -214,7 +219,9 @@ export function MobileSectionNav({ groups, active, onSelect }: NavProps) {
         </button>
       </div>
 
-      {open && (
+      {/* 抽屉通过 createPortal 挂到 body：本组件实际位于带 backdrop-filter 的 header 内，
+          该属性会让 fixed 定位相对 header 而非视口，导致抽屉只剩一条边可见 */}
+      {open && createPortal(
         <div className="fixed inset-0 z-40 md:hidden">
           <div
             className="absolute inset-0 bg-[#12141f]/45 backdrop-blur-[2px]"
@@ -230,7 +237,7 @@ export function MobileSectionNav({ groups, active, onSelect }: NavProps) {
               paddingBottom: "max(16px, env(safe-area-inset-bottom))",
             }}
             className={cn(
-              "absolute inset-x-0 bottom-0 max-h-[78dvh] overflow-hidden rounded-t-xl border border-line bg-panel shadow-[0_-10px_40px_rgba(18,20,31,0.18)] transition-transform duration-[250ms] ease-out",
+              "absolute inset-x-0 bottom-0 flex max-h-[78dvh] flex-col overflow-hidden rounded-t-xl border border-line bg-panel shadow-[0_-10px_40px_rgba(18,20,31,0.18)] transition-transform duration-[250ms] ease-out",
               entered ? "translate-y-0" : "translate-y-full",
             )}
           >
@@ -254,7 +261,8 @@ export function MobileSectionNav({ groups, active, onSelect }: NavProps) {
               </button>
             </div>
 
-            <div className={cn("max-h-[calc(78dvh-64px)] overflow-y-auto", SCROLLBAR)}>
+            {/* flex-1 + min-h-0 让列表区在面板内部滚动，不再依赖写死的高度减法 */}
+            <div className={cn("min-h-0 flex-1 overflow-y-auto", SCROLLBAR)}>
               <div className="space-y-4 px-3 pb-4 pt-3">
                 {groups.map(group => (
                   <section key={group.title}>
@@ -318,7 +326,8 @@ export function MobileSectionNav({ groups, active, onSelect }: NavProps) {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
