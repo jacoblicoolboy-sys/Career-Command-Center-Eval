@@ -169,6 +169,10 @@ resumeRoutes.get("/:id/url", async c => {
   if (!["pdf", "png", "jpg", "jpeg"].includes(file.kind)) {
     return c.json({ error: "这个格式请下载原件后查看。" }, 400);
   }
+  // 静态种子简历：直接返回仓库内静态文件路径，供 iframe / img 加载，不依赖对象存储。
+  if (file.id.startsWith("resume-")) {
+    return c.json({ url: `/resumes/${encodeURIComponent(file.name)}` });
+  }
   const result = await storage.getPresignedUrl({ key: file.key });
   return c.json({ url: result.url, expireTime: result.expireTime });
 });
@@ -176,6 +180,11 @@ resumeRoutes.get("/:id/url", async c => {
 resumeRoutes.get("/:id/download", async c => {
   const file = await findResume(c.req.param("id"));
   if (!file) return c.json({ error: "没有找到这份简历。" }, 404);
+  // 静态种子简历（id 以 resume- 开头）：原件存放在仓库 public/resumes/ 下，
+  // 由静态文件服务直接提供，重定向到静态路径即可下载，不再依赖对象存储。
+  if (file.id.startsWith("resume-")) {
+    return c.redirect(`/resumes/${encodeURIComponent(file.name)}`, 302);
+  }
   const bytes = Uint8Array.from(await storage.readFile({ fileKey: file.key }));
   return c.body(bytes.buffer as ArrayBuffer, 200, {
     "Content-Type": file.contentType,
