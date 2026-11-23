@@ -2,13 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AudioLines,
   ChartGantt,
-  ChevronDown,
   Compass,
   FlaskConical,
   FolderArchive,
   Github,
   Landmark,
-  LayoutGrid,
   ListChecks,
   LogOut,
   Map,
@@ -19,6 +17,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { RadarLogo, StatusDot } from "@/components/chrome";
+import {
+  DesktopSectionNav,
+  MobileSectionNav,
+  type NavGroupDef,
+} from "@/components/SectionNav";
 import { SECTIONS, type SectionIcon, type SectionTone } from "@/data/content";
 import { cn } from "@/lib/utils";
 import Actions from "@/sections/Actions";
@@ -120,74 +123,32 @@ function initialSection(): string {
   return SECTION_COMPONENTS[hash] ? hash : DEFAULT_SECTION;
 }
 
-function NavGroup({
-  title,
-  ids,
-  active,
-  onSelect,
-}: {
-  title: string;
-  ids: string[];
-  active: string;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <section className="nav-group min-w-0" data-nav-group={title}>
-      <h3 className="nav-group-title mb-1.5 px-1 font-mono text-[10px] tracking-[0.18em] text-dim/80">
-        {title}
-      </h3>
-      <div className="nav-group-row flex min-w-0 max-w-full flex-nowrap items-stretch gap-2 overflow-x-auto overflow-y-hidden pb-1 [scrollbar-width:thin]">
-        {ids.map(id => {
-          const section = SECTION_MAP.get(id);
-          if (!section) return null;
-          const Icon = SECTION_ICONS[section.icon];
-          const color = SECTION_COLORS[section.tone];
-          const isActive = active === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onSelect(id)}
-              aria-current={isActive ? "page" : undefined}
-              data-nav-id={id}
-              className={cn(
-                "group flex min-h-10 w-[104px] shrink-0 cursor-pointer items-center gap-2 rounded-sm border px-2.5 py-2 text-left transition-all duration-150 md:w-[112px]",
-                isActive ? "" : "border-line bg-panel/40 hover:bg-panel2",
-              )}
-              style={isActive ? { borderColor: color.base, backgroundColor: color.tint } : undefined}
-            >
-              <Icon
-                className="size-4 shrink-0 transition-colors duration-150"
-                style={{ color: isActive ? color.base : color.faint }}
-                aria-hidden
-              />
-              <span
-                className={cn(
-                  "whitespace-nowrap text-xs transition-colors",
-                  isActive ? "font-semibold" : "text-slate-300 group-hover:text-slate-100",
-                )}
-                style={isActive ? { color: color.base } : undefined}
-              >
-                {section.name}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
+// 导航渲染只吃这份已解析好的数据：板块名、代号、图标、配色
+const NAV_GROUP_DEFS: NavGroupDef[] = NAV_GROUPS.map(group => ({
+  title: group.title,
+  items: group.ids.flatMap(id => {
+    const section = SECTION_MAP.get(id);
+    if (!section) return [];
+    return [
+      {
+        id: section.id,
+        name: section.name,
+        code: section.code,
+        icon: SECTION_ICONS[section.icon],
+        color: SECTION_COLORS[section.tone],
+      },
+    ];
+  }),
+}));
 
 export default function Home() {
   const [active, setActive] = useState<string>(initialSection);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [platformAuthEnabled, setPlatformAuthEnabled] = useState(false);
   const clock = useClock();
 
   const go = useCallback((id: string) => {
     if (!SECTION_COMPONENTS[id]) return;
     setActive(id);
-    setMobileNavOpen(false);
     window.location.hash = id;
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
@@ -215,18 +176,7 @@ export default function Home() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!mobileNavOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileNavOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileNavOpen]);
-
   const ActiveSection = SECTION_COMPONENTS[active];
-  const currentSection = SECTIONS.find(section => section.id === active) || SECTIONS[0];
-  const CurrentIcon = SECTION_ICONS[currentSection.icon];
   const isEmbeddedProject = active === "careerCopilot" || active === "autoLab" || active === "voiceDialogue" || active === "loanStatistics";
 
   return (
@@ -261,71 +211,13 @@ export default function Home() {
             )}
           </div>
         </div>
-        {/* 移动端导航：保留原顶部高度，以网格一次展示全部板块，避免长距离横向滑动。 */}
-        <div className="relative border-t border-line md:hidden">
-          <button
-            type="button"
-            aria-expanded={mobileNavOpen}
-            aria-controls="mobile-section-menu"
-            onClick={() => setMobileNavOpen(open => !open)}
-            className="flex h-12 w-full cursor-pointer items-center gap-2 px-4 text-left text-xs text-slate-200"
-          >
-            <CurrentIcon className="size-4 shrink-0" style={{ color: SECTION_COLORS[currentSection.tone].base }} aria-hidden />
-            <span className="font-medium">{currentSection.name}</span>
-            <span className="ml-auto flex items-center gap-1.5 text-dim">
-              <LayoutGrid className="size-3.5" aria-hidden />
-              全部板块
-              <ChevronDown className={cn("size-3.5 transition-transform", mobileNavOpen && "rotate-180")} aria-hidden />
-            </span>
-          </button>
-          {mobileNavOpen && (
-            <nav
-              id="mobile-section-menu"
-              aria-label="全部板块分组导航"
-              className="absolute inset-x-0 top-full max-h-[calc(100dvh-104px)] overflow-x-hidden overflow-y-auto border-b border-line bg-ink/95 p-3 shadow-xl backdrop-blur-md"
-            >
-              <div className="space-y-4">
-                {NAV_GROUPS.map(group => (
-                  <NavGroup
-                    key={group.title}
-                    title={group.title}
-                    ids={group.ids}
-                    active={active}
-                    onSelect={go}
-                  />
-                ))}
-              </div>
-            </nav>
-          )}
-        </div>
+        {/* 移动端导航：当前板块触发行 + 底部抽屉，见 components/SectionNav */}
+        <MobileSectionNav groups={NAV_GROUP_DEFS} active={active} onSelect={go} />
       </header>
 
       <div className="flex pt-[104px] md:pt-14">
-        {/* 桌面端侧边栏 */}
-        <aside className="fixed bottom-0 left-0 top-14 z-20 hidden w-60 flex-col border-r border-line bg-panel/60 md:flex">
-          <nav
-            aria-label="板块分组导航"
-            className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden p-3 pb-24 [scrollbar-width:thin]"
-          >
-            {NAV_GROUPS.map(group => (
-              <NavGroup
-                key={group.title}
-                title={group.title}
-                ids={group.ids}
-                active={active}
-                onSelect={go}
-              />
-            ))}
-          </nav>
-          <div className="absolute inset-x-0 bottom-0 border-t border-line p-4">
-            <div className="label-tech mb-1.5">OPERATOR</div>
-            <div className="text-xs leading-5 text-dim">
-              8 年产品 · AI 中台
-              <br />
-              目标：游戏 × AI
-            </div>
-          </div>
-        </aside>
+        {/* 桌面端导航：左侧竖向列表 */}
+        <DesktopSectionNav groups={NAV_GROUP_DEFS} active={active} onSelect={go} />
 
         {/* 主内容 */}
         <main className={cn(
