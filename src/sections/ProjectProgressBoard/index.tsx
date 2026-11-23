@@ -471,6 +471,23 @@ export default function ProjectProgressBoard() {
     await commitProjects(next);
   };
 
+  // 一键标记模块完成：状态改为 done、进度拉满 100%，模块自动归入底部「已完成模块」归档分组。
+  const completeModule = async (modId: string) => {
+    const next = projects.map((p) =>
+      p.id === activeProjectId
+        ? {
+            ...p,
+            modules: p.modules.map((m) =>
+              m.id === modId
+                ? { ...m, status: "done" as ModuleStatus, progress: 100 }
+                : m
+            ),
+          }
+        : p
+    );
+    await commitProjects(next);
+  };
+
   // 渲染单个模块卡片；isArchived 决定是否显示「恢复」按钮。
   const renderModuleCard = (mod: ProjectModule, isArchived = false) => {
     const cfg = STATUS_CONFIG[mod.status];
@@ -511,42 +528,56 @@ export default function ProjectProgressBoard() {
                 {cfg.label}
               </Badge>
             </div>
-            {isExpanded && (
-              <div
-                className="flex shrink-0 gap-1"
-                onClick={event => event.stopPropagation()}
-              >
+            <div
+              className="flex shrink-0 gap-1"
+              onClick={event => event.stopPropagation()}
+            >
+              {!isArchived && mod.status !== "done" && (
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-8 hover:bg-panel2"
-                  onClick={() => openEditModule(mod)}
-                  aria-label={`编辑模块 ${mod.name}`}
+                  className="size-8 hover:bg-safe/10"
+                  onClick={() => completeModule(mod.id)}
+                  aria-label={`标记模块 ${mod.name} 为已完成`}
+                  title="标记完成"
                 >
-                  <Edit2 className="size-3.5" />
+                  <CheckCircle2 className="size-3.5 text-safe" />
                 </Button>
-                {isArchived && (
+              )}
+              {isExpanded && (
+                <>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-8 hover:bg-safe/10"
-                    onClick={() => restoreModule(mod.id)}
-                    aria-label={`恢复模块 ${mod.name}`}
+                    className="size-8 hover:bg-panel2"
+                    onClick={() => openEditModule(mod)}
+                    aria-label={`编辑模块 ${mod.name}`}
                   >
-                    <RotateCcw className="size-3.5 text-safe" />
+                    <Edit2 className="size-3.5" />
                   </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 hover:bg-crit/10"
-                  onClick={() => deleteModule(mod.id)}
-                  aria-label={`删除模块 ${mod.name}`}
-                >
-                  <Trash2 className="size-3.5 text-crit" />
-                </Button>
-              </div>
-            )}
+                  {isArchived && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-8 hover:bg-safe/10"
+                      onClick={() => restoreModule(mod.id)}
+                      aria-label={`恢复模块 ${mod.name}`}
+                    >
+                      <RotateCcw className="size-3.5 text-safe" />
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 hover:bg-crit/10"
+                    onClick={() => deleteModule(mod.id)}
+                    aria-label={`删除模块 ${mod.name}`}
+                  >
+                    <Trash2 className="size-3.5 text-crit" />
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
           {isExpanded && (
             <div className="space-y-2" onClick={event => event.stopPropagation()}>
