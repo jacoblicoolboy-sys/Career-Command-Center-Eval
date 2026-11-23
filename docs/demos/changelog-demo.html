@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>版本迭代记录 · 演示</title>
+<style>
+  :root{
+    --ink:#f5f6f9; --panel:#fff; --panel2:#eef1f7; --line:#e0e5f0;
+    --live:#0891b2; --safe:#059669; --warn:#b45309; --crit:#dc2626;
+    --dim:#5b6b85; --head:#12141f; --body:#3d4a66;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:var(--body);font-family:var(--sans);font-size:13px;line-height:1.5}
+  .wrap{max-width:980px;margin:0 auto;padding:24px 16px 60px}
+
+  .demo-note{font-family:var(--mono);font-size:11px;color:var(--dim);border:1px solid var(--line);
+    background:rgba(255,255,255,.6);border-radius:6px;padding:8px 12px;margin-bottom:20px}
+
+  /* 板块标题 */
+  .code-line{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;color:var(--dim);margin-bottom:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--live);box-shadow:0 0 8px rgba(8,145,178,.55)}
+  h2{margin:0 0 6px;font-size:22px;color:var(--head);letter-spacing:.02em}
+  .desc{margin:0 0 22px;color:var(--dim);max-width:70ch}
+
+  /* 统计卡 */
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:22px}
+  @media(min-width:860px){.stats{grid-template-columns:repeat(4,1fr)}}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
+  .stat .k{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--dim);margin-bottom:8px}
+  .stat .v{font-family:var(--mono);font-size:22px;font-weight:700;color:var(--head)}
+  .stat .s{margin-top:6px;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* 筛选 */
+  .filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:24px}
+  .filters .lab{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--dim);margin-right:4px}
+  .fbtn{border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:5px;
+    padding:5px 12px;font-family:var(--mono);font-size:11px;cursor:pointer;transition:all .15s}
+  .fbtn:hover{background:var(--panel2)}
+  .fbtn.on{border-color:var(--live);background:rgba(8,145,178,.14);color:var(--live)}
+
+  /* 时间线 */
+  .timeline{position:relative}
+  .rail{position:absolute;left:7px;top:8px;bottom:8px;width:1px;
+    background:linear-gradient(to bottom,rgba(8,145,178,.7),var(--line),var(--line)}
+  .releases{display:flex;flex-direction:column;gap:28px}
+  .release{position:relative;padding-left:36px}
+  .node{position:absolute;left:0;top:6px;width:16px;height:16px;border-radius:50%;
+    border:2px solid var(--line);background:var(--panel);display:grid;place-items:center}
+  .node.latest{border-color:var(--live)}
+  .node.latest i{width:6px;height:6px;border-radius:50%;background:var(--live)}
+  .rhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .ver{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--head)}
+  .rdate{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .rtag{display:inline-flex;align-items:center;border-radius:4px;padding:2px 8px;font-family:var(--mono);font-size:10.5px}
+  .rtag.released{border:1px solid rgba(5,150,105,.4);background:rgba(5,150,105,.1);color:var(--safe)}
+  .rtag.onmain{border:1px solid rgba(180,83,9,.4);background:rgba(180,83,9,.1);color:var(--warn)}
+  .rtitle{margin:4px 0 12px;font-size:14px;font-weight:600;color:#232c42}
+
+  /* PR 卡 */
+  .prs{display:flex;flex-direction:column;gap:12px}
+  .pr{background:rgba(255,255,255,.75);border:1px solid var(--line);border-radius:8px;padding:16px}
+  .prhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .prnum{display:inline-flex;align-items:center;border-radius:4px;padding:3px 9px;
+    font-family:var(--mono);font-size:11px;text-decoration:none;letter-spacing:.04em}
+  .prnum.pr{border:1px solid rgba(8,145,178,.4);background:rgba(8,145,178,.1);color:var(--live)}
+  .prnum.pr:hover{background:rgba(8,145,178,.2)}
+  .prnum.direct{border:1px solid rgba(180,83,9,.5);background:rgba(180,83,9,.1);color:var(--warn)}
+  .badge{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:4px;
+    padding:3px 9px;font-family:var(--mono);font-size:10.5px;color:var(--dim);background:var(--panel)}
+  .kind{font-family:var(--mono);font-size:10.5px;border-radius:4px;padding:3px 8px}
+  .kind.feat{background:rgba(8,145,178,.12);color:var(--live)}
+  .kind.fix{background:rgba(220,38,38,.1);color:var(--crit)}
+  .kind.style{background:rgba(180,83,9,.12);color:var(--warn)}
+  .kind.chore{background:var(--panel2);color:var(--dim)}
+  .kind.refactor{background:rgba(5,150,105,.12);color:var(--safe)}
+  .mtime{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+  .prtitle{margin:10px 0 8px;font-size:13px;font-weight:600;color:#232c42}
+  .changes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+  .changes li{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--body)}
+  .cdot{margin-top:7px;width:6px;height:6px;border-radius:50%;flex-shrink:0}
+  .ckind{margin-top:1px;flex-shrink:0;font-family:var(--mono);font-size:9.5px;
+    text-transform:uppercase;letter-spacing:.12em;color:var(--dim)}
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="demo-note">演示页 · 仅「版本迭代记录」板块 · 数据为模拟/历史快照，链接指向真实 GitHub</div>
+
+  <div class="code-line"><span class="dot"></span>CHANGELOG // 版本迭代记录</div>
+  <h2>版本迭代记录</h2>
+  <p class="desc">每个合入主干的 PR 都在这里留痕：版本号、归属 AI、改动内容与时间线，按语义化版本（1.2.1）组织，不再用 v1/v2 的粗粒度编号。</p>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="filters">
+    <span class="lab">按 AI 筛选</span>
+    <button class="fbtn on" data-agent="ALL">全部</button>
+    <button class="fbtn" data-agent="豆包">豆包</button>
+    <button class="fbtn" data-agent="WorkBuddy">WorkBuddy</button>
+    <button class="fbtn" data-agent="Rachis">Rachis</button>
+  </div>
+
+  <div class="timeline">
+    <span class="rail"></span>
+    <div class="releases" id="releases"></div>
+  </div>
+</div>
+
+<script>
+const REPO = "https://github.com/jacoblicoolboy-sys/Career-Command-Center";
+const KIND_TONE = { feat:"live", fix:"crit", style:"warn", chore:"dim", docs:"safe", refactor:"safe" };
+const TONE_HEX = { live:"#0891b2", safe:"#059669", warn:"#b45309", crit:"#dc2626", dim:"#c3cbd9" };
+
+const RELEASES = [
+  { version:"1.0.0", date:"2026-11-20", status:"released", title:"基线版本：多 AI 协作前的主干快照",
+    prs:[{ number:0, agent:"Rachis", kind:"feat", merged:"2026-11-20 00:00",
+      title:"直推 main（未走 PR）：三轮迭代候选",
+      changes:[
+        ["feat","项目进度看板三轮迭代：index 扩展，新增语音项目弹窗 VoiceProjectDialog"],
+        ["feat","新增贷款统计板块（loanStatistics）"],
+        ["refactor","导航改为分组 + 横向胶囊行（后在 1.1.0 被替换）"] ] }] },
+  { version:"1.0.1", date:"2026-11-21", status:"released", title:"看板配色统一",
+    prs:[{ number:1, agent:"豆包", kind:"style", merged:"2026-11-21 10:14",
+      title:"style(progress-board): 配色统一到站点设计令牌",
+      changes:[
+        ["style","看板状态色、图表色全部对齐 tailwind 设计令牌，去掉硬编码色值"],
+        ["style","新增模块弹窗的状态预览条随选中状态变色"] ] }] },
+  { version:"1.1.0", date:"2026-11-23", status:"released", title:"导航栏重构：PC 竖向 + 移动抽屉",
+    prs:[{ number:2, agent:"豆包", kind:"feat", merged:"2026-11-23 23:27",
+      title:"feat(nav): 导航栏改回 PC 竖向列表，移动端改底部抽屉",
+      changes:[
+        ["feat","新增 SectionNav 组件：PC 左侧 w-60 竖向列表，选中项 2px 色条 + 底色"],
+        ["feat","移动端改为底部抽屉：遮罩、上滑动画、分组 2 列网格、安全区内边距"],
+        ["style","导航内统一系统中文字体栈，修复 JetBrains Mono 缺失导致的字体退化"],
+        ["fix","重写滚动条：8px 圆角滑块 + 浅色轨道，修复滑块不可见"] ] }] },
+  { version:"1.1.1", date:"2026-11-23", status:"released", title:"依赖安装源固定",
+    prs:[{ number:3, agent:"豆包", kind:"chore", merged:"2026-11-23 23:27",
+      title:"chore(npm): 固定 registry，修复 npm ci 卡在不可解析的内网镜像",
+      changes:[
+        ["chore","新增 .npmrc：registry 指向 npmmirror，replace-registry-host=always"],
+        ["chore","锁文件零改动，npm ci 13s 装完 854 包"] ] }] },
+  { version:"1.2.0", date:"2026-11-23", status:"on-main", title:"看板移动端与归档能力",
+    prs:[{ number:4, agent:"WorkBuddy", kind:"feat", merged:"2026-11-23 23:42",
+      title:"[WorkBuddy] feat(progress-board): 移动端标题换行、模块完成归档、新增模块语音录入",
+      changes:[
+        ["feat","移动端看板标题换行适配，长标题不再截断"],
+        ["feat","模块完成后支持归档，新增 VoiceModuleDialog 语音录入"],
+        ["feat","附带看板独立演示页与真实性说明"] ] }] },
+  { version:"1.2.1", date:"2026-11-23", status:"on-main", title:"移动端抽屉显示修复",
+    prs:[{ number:5, agent:"豆包", kind:"fix", merged:"2026-11-23 23:51",
+      title:"fix(nav): 移动端抽屉改 createPortal 挂到 body，修复只剩一条边可见",
+      changes:[
+        ["fix","抽屉脱离带 backdrop-filter 的 header 包含块，改挂 document.body"],
+        ["fix","面板改 flex 列布局，小视口限高 78dvh 且内部滚动正常"] ] }] },
+];
+
+function prUrl(n){ return n === 0 ? REPO + "/commits/main" : REPO + "/pull/" + n; }
+
+function renderStats(){
+  const all = RELEASES.flatMap(r => r.prs);
+  const agents = [...new Set(all.map(p => p.agent))];
+  const stats = [
+    ["当前版本", RELEASES[RELEASES.length-1].version, RELEASES[RELEASES.length-1].title],
+    ["版本记录", RELEASES.length, "语义化版本号"],
+    ["PR 记录", all.length, "含 1 次直推 main"],
+    ["参与 AI", agents.length, agents.join(" · ")],
+  ];
+  document.getElementById("stats").innerHTML = stats.map(([k,v,s]) =>
+    `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s" title="${s}">${s}</div></div>`).join("");
+}
+
+function renderReleases(filter){
+  const latest = RELEASES[RELEASES.length-1].version;
+  const html = RELEASES.map(r => {
+    const prs = r.prs.filter(p => filter === "ALL" || p.agent === filter);
+    if (!prs.length) return "";
+    return `<div class="release">
+      <span class="node ${r.version===latest?"latest":""}">${r.version===latest?"<i></i>":""}</span>
+      <div class="rhead">
+        <span class="ver">v${r.version}</span>
+        <span class="rdate">${r.date}</span>
+        <span class="rtag ${r.status}">${r.status==="released"?"已发布":"待发布"}</span>
+      </div>
+      <div class="rtitle">${r.title}</div>
+      <div class="prs">${prs.map(p => `
+        <article class="pr">
+          <div class="prhead">
+            <a class="prnum ${p.number===0?"direct":"pr"}" href="${prUrl(p.number)}" target="_blank" rel="noreferrer">
+              ${p.number===0?"直推 main":"#"+p.number}</a>
+            <span class="badge">${p.agent}</span>
+            <span class="kind ${p.kind}">${p.kind.toUpperCase()}</span>
+            <span class="mtime">${p.merged}</span>
+          </div>
+          <div class="prtitle">${p.title}</div>
+          <ul class="changes">${p.changes.map(([k,t]) => `
+            <li><span class="cdot" style="background:${TONE_HEX[KIND_TONE[k]]}"></span>
+              <span class="ckind">${k}</span><span>${t}</span></li>`).join("")}
+          </ul>
+        </article>`).join("")}
+      </div>`;
+  }).join("");
+  document.getElementById("releases").innerHTML = html;
+}
+
+document.querySelectorAll(".fbtn").forEach(btn =>
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".fbtn").forEach(b => b.classList.remove("on"));
+    btn.classList.add("on");
+    renderReleases(btn.dataset.agent);
+  }));
+
+renderStats();
+renderReleases("ALL");
+</script>
+</body>
+</html>

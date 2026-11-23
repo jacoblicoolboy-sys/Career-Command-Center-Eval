@@ -5,7 +5,7 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        mono: ['"JetBrains Mono"', "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+        mono: ['"JetBrains Mono"', "ui-monospace", "SFMono-Regular", '"Cascadia Mono"', "Menlo", "Consolas", '"Liberation Mono"', "monospace"],
         sans: ['"JetBrains Mono"', '"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', '"Noto Sans SC"', "sans-serif"],
       },
       colors: {
