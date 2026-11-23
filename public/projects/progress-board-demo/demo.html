@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>项目进度看板 · 三项改动演示</title>
+<style>
+  :root {
+    --ink: #0b0f14;
+    --panel: #12181f;
+    --panel2: #1a222b;
+    --line: #232d38;
+    --dim: #7d8894;
+    --slate100: #e6edf3;
+    --slate200: #c9d4de;
+    --live: #22d3ee;
+    --safe: #34d399;
+    --warn: #fbbf24;
+    --crit: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: var(--ink);
+    color: var(--slate100);
+    padding: 24px;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--dim); font-size: 13px; margin: 0 0 24px; }
+  h2 {
+    font-size: 13px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--dim); margin: 32px 0 12px; border-top: 1px solid var(--line); padding-top: 20px;
+  }
+  .note { font-size: 12px; color: var(--dim); margin: 0 0 16px; }
+  .tag { color: var(--live); }
+
+  /* 手机容器：模拟窄屏 */
+  .phone {
+    max-width: 375px; margin: 0 auto; border: 1px solid var(--line);
+    border-radius: 8px; padding: 12px; background: var(--ink);
+  }
+
+  /* 模块卡片 */
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    margin-bottom: 10px; overflow: hidden;
+  }
+  .bar { height: 2px; }
+  .bar.live { background: var(--live); }
+  .bar.safe { background: var(--safe); }
+  .card-head { display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; cursor: pointer; }
+  .chev { color: var(--dim); margin-top: 2px; flex-shrink: 0; }
+  .title {
+    font-size: 15px; line-height: 1.4; flex: 1; min-width: 0;
+    /* 需求一：多行显示，最多两行，超出省略 */
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    word-break: break-word;
+  }
+  .chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; flex-shrink: 0; white-space: nowrap; }
+  .chip.live { color: var(--live); border: 1px solid rgba(34,211,238,.3); background: rgba(34,211,238,.1); }
+  .chip.safe { color: var(--safe); border: 1px solid rgba(52,211,153,.3); background: rgba(52,211,153,.1); }
+
+  /* 归档分组 */
+  .archive {
+    border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); margin-top: 4px;
+  }
+  .archive-head {
+    display: flex; align-items: center; justify-content: space-between; padding: 10px 14px;
+    cursor: pointer; font-size: 12px; color: var(--dim);
+  }
+  .archive-head .left { display: flex; align-items: center; gap: 8px; }
+  .archive-body { padding: 0 10px 10px; }
+
+  /* 按钮 */
+  .btn {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 6px 10px;
+    border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--slate100); cursor: pointer;
+  }
+  .btn-row { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 12px; }
+  .btn.primary { background: var(--live); color: #06262e; border-color: var(--live); font-weight: 600; }
+  .mic { color: var(--live); }
+
+  /* 语音录入弹窗示意 */
+  .dialog {
+    border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+    max-width: 420px; margin: 16px auto 0; padding: 16px; box-shadow: 0 8px 30px rgba(0,0,0,.4);
+  }
+  .dialog h3 { margin: 0 0 6px; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+  .dialog .desc { font-size: 12px; color: var(--dim); margin: 0 0 12px; }
+  .rec-box { border: 1px solid var(--line); background: var(--panel2); border-radius: 6px; padding: 10px; font-size: 12px; }
+  .rec-btn { margin-bottom: 8px; }
+  textarea {
+    width: 100%; min-height: 60px; margin-top: 10px; background: var(--ink); color: var(--slate100);
+    border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; resize: vertical;
+  }
+  .pill { color: var(--safe); font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>项目进度看板 · 三项改动演示</h1>
+  <p class="sub">这是一个<b>独立双击可打开</b>的演示页，用<b>模拟数据</b>还原三处真实改动。真交互请到真实环境验证。</p>
+
+  <!-- ============ 需求一：移动端标题 ============ -->
+  <h2>1 · 移动端标题可视（收起态）</h2>
+  <p class="note">原来标题用 <code>truncate</code>（单行省略号），小屏稍长就看不全。现改为<b>最多两行、自动换行、超出才省略</b>，窄屏也能看全。</p>
+  <div class="phone">
+    <div class="card">
+      <div class="bar live"></div>
+      <div class="card-head" onclick="this.parentElement.classList.toggle('open')">
+        <span class="chev">›</span>
+        <span class="title">这个模块的名字特别长，是为了演示手机小屏幕上怎么完整显示不丢字</span>
+        <span class="chip live">开发中</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="bar safe"></div>
+      <div class="card-head" onclick="this.parentElement.classList.toggle('open')">
+        <span class="chev">›</span>
+        <span class="title">简历生成平台</span>
+        <span class="chip safe">已完成</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 需求二：已完成模块归档 ============ -->
+  <h2>2 · 模块完成后归档存放（不再只能删除）</h2>
+  <p class="note">原来 <code>done</code> 状态的模块和进行中混在一起，完成后只能删。现在<b>已完成模块自动归入底部「已完成模块」折叠分组</b>，可展开查看、恢复或删除。</p>
+  <div class="phone">
+    <div class="card">
+      <div class="bar live"></div>
+      <div class="card-head" onclick="this.parentElement.classList.toggle('open')">
+        <span class="chev">›</span><span class="title">岗位聚合模块</span><span class="chip live">开发中</span>
+      </div>
+    </div>
+    <div class="archive" id="archive">
+      <div class="archive-head" onclick="toggleArchive()">
+        <span class="left">
+          <span id="archChev">›</span>
+          <span class="pill">✓</span> 已完成模块 · <span id="archCount">2</span>
+        </span>
+        <span id="archLabel">展开</span>
+      </div>
+      <div class="archive-body" id="archiveBody" style="display:none">
+        <div class="card">
+          <div class="bar safe"></div>
+          <div class="card-head" onclick="this.parentElement.classList.toggle('open')">
+            <span class="chev">›</span><span class="title">简历生成平台</span><span class="chip safe">已完成</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="bar safe"></div>
+          <div class="card-head" onclick="this.parentElement.classList.toggle('open')">
+            <span class="chev">›</span><span class="title">记事本模块</span><span class="chip safe">已完成</span>
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--dim);padding:4px 2px 2px">
+          展开单个模块后：可「编辑」「恢复（回到待启动）」「删除」。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 需求三：新增模块语音录入 ============ -->
+  <h2>3 · 新增模块支持语音录入</h2>
+  <p class="note">原来只有「新增项目」有语音录入。现在「模块列表」标题旁新增了<span class="tag">语音录入</span>按钮，AI 只生成<b>单个模块草稿</b>，确认后填入模块表单。</p>
+  <div class="phone">
+    <div class="btn-row">
+      <button class="btn" onclick="document.getElementById('voiceDialog').style.display='block'">
+        <span class="mic">🎙</span> 语音录入
+      </button>
+      <button class="btn primary">＋ 新增模块</button>
+    </div>
+    <p class="note" style="margin-bottom:0">点击「语音录入」打开下面的弹窗（示意）：</p>
+  </div>
+
+  <div class="dialog" id="voiceDialog" style="display:none">
+    <h3><span class="mic">🎙</span> 语音录入模块</h3>
+    <p class="desc">复用记事本的 /api/stt 与 /api/ai 链路；AI 只生成单个模块草稿，确认后填入模块表单。</p>
+    <div class="rec-box">
+      <button class="btn rec-btn"><span class="mic">🎙</span> 开始录音</button>
+      <div style="color:var(--dim)">口述示例：「简历解析模块，开发中，进度 40%，当前在对接招聘网站字段映射；下周做 PDF 导出，备注需处理图片版简历。」</div>
+    </div>
+    <textarea placeholder="录音转写会出现在这里；也可直接粘贴模块描述。"></textarea>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn">生成模块结构</button>
+    </div>
+    <div style="font-size:11px;color:var(--dim)">生成后进入「模块名称 / 状态 / 进度 / 当前目标 / 下一阶段 / 长远目标 / 备注」编辑态 → 点「填入模块表单」。</div>
+  </div>
+</div>
+
+<script>
+  function toggleArchive() {
+    var body = document.getElementById('archiveBody');
+    var chev = document.getElementById('archChev');
+    var label = document.getElementById('archLabel');
+    var open = body.style.display !== 'none';
+    body.style.display = open ? 'none' : 'block';
+    chev.style.transform = open ? 'none' : 'rotate(90deg)';
+    chev.style.display = 'inline-block';
+    label.textContent = open ? '展开' : '收起';
+  }
+</script>
+</body>
+</html>

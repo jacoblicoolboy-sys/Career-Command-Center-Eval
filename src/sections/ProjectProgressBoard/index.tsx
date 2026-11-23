@@ -32,8 +32,10 @@ import {
   type ProjectDraft,
   type ProjectItem,
   type ProjectModule,
+  type ProjectModuleDraft,
 } from "@contracts/progressBoard";
 import VoiceProjectDialog from "./VoiceProjectDialog";
+import VoiceModuleDialog from "./VoiceModuleDialog";
 
 // ========== 常量配置 ==========
 // 配色沿用站点设计令牌（ink / panel / line / live / safe / warn / crit / dim），
@@ -182,9 +184,12 @@ export default function ProjectProgressBoard() {
   const [projectDialogOpen, setProjectDialogOpen] = useState(false);
   const [moduleDialogOpen, setModuleDialogOpen] = useState(false);
   const [voiceDialogOpen, setVoiceDialogOpen] = useState(false);
+  const [voiceModuleDialogOpen, setVoiceModuleDialogOpen] = useState(false);
   const [projectView, setProjectView] = useState<"active" | "archived">("active");
   // 模块卡片默认全部收起；展开状态仅保存在当前页面，刷新后恢复收起。
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
+  // 已完成模块归档分组默认收起。
+  const [archivedModulesExpanded, setArchivedModulesExpanded] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
   const [editingModule, setEditingModule] = useState<ProjectModule | null>(null);
 
@@ -386,6 +391,21 @@ export default function ProjectProgressBoard() {
     setModuleDialogOpen(true);
   };
 
+  // 语音录入模块：AI 生成单个模块草稿后，回填到模块表单并打开模块弹窗供确认。
+  const applyModuleVoiceDraft = (draft: ProjectModuleDraft) => {
+    setEditingModule(null);
+    setModuleForm({
+      name: draft.name,
+      status: draft.status,
+      progress: draft.progress,
+      currentGoal: draft.currentGoal,
+      nextGoal: draft.nextGoal,
+      longTermGoal: draft.longTermGoal,
+      remark: draft.remark,
+    });
+    setModuleDialogOpen(true);
+  };
+
   const toggleModuleExpanded = (moduleId: string) => {
     setExpandedModules(prev => ({ ...prev, [moduleId]: !prev[moduleId] }));
   };
@@ -434,6 +454,161 @@ export default function ProjectProgressBoard() {
         : p
     );
     await commitProjects(next);
+  };
+
+  // 已完成模块恢复到待启动状态，重新回到进行中分组。
+  const restoreModule = async (modId: string) => {
+    const next = projects.map((p) =>
+      p.id === activeProjectId
+        ? {
+            ...p,
+            modules: p.modules.map((m) =>
+              m.id === modId ? { ...m, status: "todo" as ModuleStatus } : m
+            ),
+          }
+        : p
+    );
+    await commitProjects(next);
+  };
+
+  // 渲染单个模块卡片；isArchived 决定是否显示「恢复」按钮。
+  const renderModuleCard = (mod: ProjectModule, isArchived = false) => {
+    const cfg = STATUS_CONFIG[mod.status];
+    const isExpanded = Boolean(expandedModules[mod.id]);
+    return (
+      <Card
+        key={mod.id}
+        className="gap-0 overflow-hidden rounded-md border-line bg-panel py-0 shadow-xs"
+      >
+        <div className={`h-[2px] w-full ${cfg.bar}`} />
+        <CardHeader
+          role="button"
+          tabIndex={0}
+          aria-expanded={isExpanded}
+          aria-label={`${isExpanded ? "收起" : "展开"}模块 ${mod.name}`}
+          className={`cursor-pointer select-none px-6 pt-4 ${isExpanded ? "pb-3" : "pb-4 hover:bg-panel2/40"}`}
+          onClick={() => toggleModuleExpanded(mod.id)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              toggleModuleExpanded(mod.id);
+            }
+          }}
+        >
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-2">
+              <ChevronRight
+                className={`size-4 shrink-0 text-dim transition-transform duration-200 ${isExpanded ? "rotate-90" : ""}`}
+                aria-hidden
+              />
+              <CardTitle className="line-clamp-2 min-w-0 text-base leading-snug text-slate-100">
+                {mod.name}
+              </CardTitle>
+              <Badge
+                variant="outline"
+                className={`shrink-0 rounded-sm px-1.5 py-0 font-mono text-[11px] tracking-wide ${cfg.chip}`}
+              >
+                {cfg.label}
+              </Badge>
+            </div>
+            {isExpanded && (
+              <div
+                className="flex shrink-0 gap-1"
+                onClick={event => event.stopPropagation()}
+              >
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 hover:bg-panel2"
+                  onClick={() => openEditModule(mod)}
+                  aria-label={`编辑模块 ${mod.name}`}
+                >
+                  <Edit2 className="size-3.5" />
+                </Button>
+                {isArchived && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 hover:bg-safe/10"
+                    onClick={() => restoreModule(mod.id)}
+                    aria-label={`恢复模块 ${mod.name}`}
+                  >
+                    <RotateCcw className="size-3.5 text-safe" />
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 hover:bg-crit/10"
+                  onClick={() => deleteModule(mod.id)}
+                  aria-label={`删除模块 ${mod.name}`}
+                >
+                  <Trash2 className="size-3.5 text-crit" />
+                </Button>
+              </div>
+            )}
+          </div>
+          {isExpanded && (
+            <div className="space-y-2" onClick={event => event.stopPropagation()}>
+              <div className="flex items-center gap-2 font-mono text-[11px] text-dim">
+                <span>PROGRESS</span>
+                <span className="text-slate-200">
+                  {String(mod.progress).padStart(3, "0")}%
+                </span>
+              </div>
+              <StatusBar value={mod.progress} tone={cfg.bar} />
+            </div>
+          )}
+        </CardHeader>
+        {isExpanded && (
+        <CardContent className="space-y-3 px-6 pb-5 pt-1">
+          <div className="flex items-start gap-2.5">
+            <Target className="mt-1 size-3.5 shrink-0 text-live" />
+            <div className="min-w-0 flex-1">
+              <div className="label-tech">当前目标</div>
+              <div className="mt-0.5 text-sm leading-6 text-slate-200">
+                {mod.currentGoal || "—"}
+              </div>
+            </div>
+          </div>
+          <Separator className="bg-line" />
+          <div className="flex items-start gap-2.5">
+            <ChevronRight className="mt-1 size-3.5 shrink-0 text-warn" />
+            <div className="min-w-0 flex-1">
+              <div className="label-tech">下一阶段</div>
+              <div className="mt-0.5 text-sm leading-6 text-slate-200">
+                {mod.nextGoal || "—"}
+              </div>
+            </div>
+          </div>
+          <Separator className="bg-line" />
+          <div className="flex items-start gap-2.5">
+            <Flag className="mt-1 size-3.5 shrink-0 text-safe" />
+            <div className="min-w-0 flex-1">
+              <div className="label-tech">长远目标</div>
+              <div className="mt-0.5 text-sm leading-6 text-slate-200">
+                {mod.longTermGoal || "—"}
+              </div>
+            </div>
+          </div>
+          {mod.remark && (
+            <>
+              <Separator className="bg-line" />
+              <div className="flex items-start gap-2.5">
+                <BookOpen className="mt-1 size-3.5 shrink-0 text-dim" />
+                <div className="min-w-0 flex-1">
+                  <div className="label-tech">备注</div>
+                  <div className="mt-0.5 text-sm leading-6 text-slate-200">
+                    {mod.remark}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </CardContent>
+        )}
+      </Card>
+    );
   };
 
   // ========== 渲染 ==========
@@ -543,16 +718,16 @@ export default function ProjectProgressBoard() {
         {/* 项目 Tab 切换 */}
         {visibleProjects.length > 0 && (
           <Tabs value={activeProjectId} onValueChange={setActiveProjectId}>
-            <TabsList className="mb-4 h-9 border border-line bg-panel p-[3px]">
+            <TabsList className="mb-4 h-9 max-w-full overflow-x-auto border border-line bg-panel p-[3px] [&>[data-state]]:shrink-0">
               {visibleProjects.map((p) => (
                 <TabsTrigger
                   key={p.id}
                   value={p.id}
-                  className="font-mono text-[12px] tracking-wide data-[state=active]:border-live/30 data-[state=active]:bg-live/10 data-[state=active]:text-live"
+                  className="max-w-[180px] whitespace-nowrap font-mono text-[12px] tracking-wide data-[state=active]:border-live/30 data-[state=active]:bg-live/10 data-[state=active]:text-live"
                 >
                   <span className="flex items-center gap-1.5">
-                    {p.status === "completed" && <CheckCircle2 className="size-3 text-safe" />}
-                    {p.projectName}
+                    {p.status === "completed" && <CheckCircle2 className="size-3 shrink-0 text-safe" />}
+                    <span className="truncate">{p.projectName}</span>
                   </span>
                 </TabsTrigger>
               ))}
@@ -598,7 +773,7 @@ export default function ProjectProgressBoard() {
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <CardTitle className="text-lg text-slate-100">
+                      <CardTitle className="break-words text-lg leading-snug text-slate-100">
                         {activeProject.projectName}
                       </CardTitle>
                       {activeProject.status === "completed" && (
@@ -703,15 +878,26 @@ export default function ProjectProgressBoard() {
                 <div className="label-tech">Modules</div>
                 <h2 className="mt-1 text-lg font-semibold text-slate-100">模块列表</h2>
               </div>
-              <Button
-                size="sm"
-                variant="outline"
-                className="border-line bg-panel font-mono text-[12px]"
-                onClick={openNewModule}
-              >
-                <Plus className="mr-1.5 size-3.5" />
-                新增模块
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-line bg-panel font-mono text-[12px]"
+                  onClick={() => setVoiceModuleDialogOpen(true)}
+                >
+                  <Mic className="mr-1.5 size-3.5" />
+                  语音录入
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-line bg-panel font-mono text-[12px]"
+                  onClick={openNewModule}
+                >
+                  <Plus className="mr-1.5 size-3.5" />
+                  新增模块
+                </Button>
+              </div>
             </div>
 
             {/* 模块卡片列表 */}
@@ -723,135 +909,44 @@ export default function ProjectProgressBoard() {
                   </CardContent>
                 </Card>
               ) : (
-                activeProject.modules.map((mod) => {
-                  const cfg = STATUS_CONFIG[mod.status];
-                  const isExpanded = Boolean(expandedModules[mod.id]);
-                  return (
-                    <Card
-                      key={mod.id}
-                      className="gap-0 overflow-hidden rounded-md border-line bg-panel py-0 shadow-xs"
-                    >
-                      <div className={`h-[2px] w-full ${cfg.bar}`} />
-                      <CardHeader
-                        role="button"
-                        tabIndex={0}
-                        aria-expanded={isExpanded}
-                        aria-label={`${isExpanded ? "收起" : "展开"}模块 ${mod.name}`}
-                        className={`cursor-pointer select-none px-6 pt-4 ${isExpanded ? "pb-3" : "pb-4 hover:bg-panel2/40"}`}
-                        onClick={() => toggleModuleExpanded(mod.id)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            toggleModuleExpanded(mod.id);
-                          }
-                        }}
-                      >
-                        <div className="flex items-center justify-between gap-4">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <ChevronRight
-                              className={`size-4 shrink-0 text-dim transition-transform duration-200 ${isExpanded ? "rotate-90" : ""}`}
-                              aria-hidden
-                            />
-                            <CardTitle className="truncate text-base text-slate-100">
-                              {mod.name}
-                            </CardTitle>
-                            {isExpanded && (
-                              <Badge
-                                variant="outline"
-                                className={`shrink-0 rounded-sm px-1.5 py-0 font-mono text-[11px] tracking-wide ${cfg.chip}`}
-                              >
-                                {cfg.label}
-                              </Badge>
+                <>
+                  {(() => {
+                    const activeModules = activeProject.modules.filter((m) => m.status !== "done");
+                    const doneModules = activeProject.modules.filter((m) => m.status === "done");
+                    return (
+                      <>
+                        {activeModules.map((mod) => renderModuleCard(mod, false))}
+                        {doneModules.length > 0 && (
+                          <div className="rounded-md border border-line bg-panel2/30">
+                            <button
+                              type="button"
+                              className="flex w-full items-center justify-between px-6 py-3 text-left"
+                              onClick={() => setArchivedModulesExpanded((v) => !v)}
+                              aria-expanded={archivedModulesExpanded}
+                            >
+                              <span className="flex items-center gap-2 font-mono text-[12px] text-dim">
+                                <ChevronRight
+                                  className={`size-4 transition-transform duration-200 ${archivedModulesExpanded ? "rotate-90" : ""}`}
+                                  aria-hidden
+                                />
+                                <CheckCircle2 className="size-3.5 text-safe" />
+                                已完成模块 · {doneModules.length}
+                              </span>
+                              <span className="text-xs text-dim">
+                                {archivedModulesExpanded ? "收起" : "展开"}
+                              </span>
+                            </button>
+                            {archivedModulesExpanded && (
+                              <div className="space-y-3 px-4 pb-4">
+                                {doneModules.map((mod) => renderModuleCard(mod, true))}
+                              </div>
                             )}
                           </div>
-                          {isExpanded && (
-                            <div
-                              className="flex shrink-0 gap-1"
-                              onClick={event => event.stopPropagation()}
-                            >
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="size-8 hover:bg-panel2"
-                                onClick={() => openEditModule(mod)}
-                                aria-label={`编辑模块 ${mod.name}`}
-                              >
-                                <Edit2 className="size-3.5" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="size-8 hover:bg-crit/10"
-                                onClick={() => deleteModule(mod.id)}
-                                aria-label={`删除模块 ${mod.name}`}
-                              >
-                                <Trash2 className="size-3.5 text-crit" />
-                              </Button>
-                            </div>
-                          )}
-                        </div>
-                        {isExpanded && (
-                          <div className="space-y-2" onClick={event => event.stopPropagation()}>
-                            <div className="flex items-center gap-2 font-mono text-[11px] text-dim">
-                              <span>PROGRESS</span>
-                              <span className="text-slate-200">
-                                {String(mod.progress).padStart(3, "0")}%
-                              </span>
-                            </div>
-                            <StatusBar value={mod.progress} tone={cfg.bar} />
-                          </div>
                         )}
-                      </CardHeader>
-                      {isExpanded && (
-                      <CardContent className="space-y-3 px-6 pb-5 pt-1">
-                        <div className="flex items-start gap-2.5">
-                          <Target className="mt-1 size-3.5 shrink-0 text-live" />
-                          <div className="min-w-0 flex-1">
-                            <div className="label-tech">当前目标</div>
-                            <div className="mt-0.5 text-sm leading-6 text-slate-200">
-                              {mod.currentGoal || "—"}
-                            </div>
-                          </div>
-                        </div>
-                        <Separator className="bg-line" />
-                        <div className="flex items-start gap-2.5">
-                          <ChevronRight className="mt-1 size-3.5 shrink-0 text-warn" />
-                          <div className="min-w-0 flex-1">
-                            <div className="label-tech">下一阶段</div>
-                            <div className="mt-0.5 text-sm leading-6 text-slate-200">
-                              {mod.nextGoal || "—"}
-                            </div>
-                          </div>
-                        </div>
-                        <Separator className="bg-line" />
-                        <div className="flex items-start gap-2.5">
-                          <Flag className="mt-1 size-3.5 shrink-0 text-safe" />
-                          <div className="min-w-0 flex-1">
-                            <div className="label-tech">长远目标</div>
-                            <div className="mt-0.5 text-sm leading-6 text-slate-200">
-                              {mod.longTermGoal || "—"}
-                            </div>
-                          </div>
-                        </div>
-                        {mod.remark && (
-                          <>
-                            <Separator className="bg-line" />
-                            <div className="flex items-start gap-2.5">
-                              <BookOpen className="mt-1 size-3.5 shrink-0 text-dim" />
-                              <div className="min-w-0 flex-1">
-                                <div className="label-tech">备注</div>
-                                <div className="mt-0.5 text-sm leading-6 text-slate-200">
-                                  {mod.remark}
-                                </div>
-                              </div>
-                            </div>
-                          </>
-                        )}
-                      </CardContent>
-                      )}
-                    </Card>
-                  );
-                })
+                      </>
+                    );
+                  })()}
+                </>
               )}
             </div>
 
@@ -1041,6 +1136,13 @@ export default function ProjectProgressBoard() {
         open={voiceDialogOpen}
         onOpenChange={setVoiceDialogOpen}
         onSaveDraft={saveVoiceDraft}
+        saving={saving}
+      />
+
+      <VoiceModuleDialog
+        open={voiceModuleDialogOpen}
+        onOpenChange={setVoiceModuleDialogOpen}
+        onApplyDraft={applyModuleVoiceDraft}
         saving={saving}
       />
     </div>

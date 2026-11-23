@@ -20,7 +20,13 @@ import {
 import { localParse, nowMinute, shanghaiNow, pad } from "../lib/notepadLocal";
 import { healthTagsForText, normalizeTags } from "../lib/health";
 import { isPresetRecommendationContent } from "../lib/notepadPresets";
-import { projectDraftSchema, type ModuleStatus, type ProjectDraft } from "@contracts/progressBoard";
+import {
+  projectDraftSchema,
+  projectModuleDraftSchema,
+  type ModuleStatus,
+  type ProjectDraft,
+  type ProjectModuleDraft,
+} from "@contracts/progressBoard";
 
 export const notepadLegacyRoutes = new Hono();
 
@@ -341,6 +347,14 @@ function localProjectName(text: string): string {
   return Array.from(cleaned).slice(0, 30).join("") || "语音录入项目";
 }
 
+function localModuleName(text: string): string {
+  const first = text.split(/[。！？!?；;\n]/)[0] || text;
+  const cleaned = first
+    .replace(/^(帮我|给我|麻烦|请)?\s*(新增|创建|录入|添加|建一个|建立)?\s*(一个)?\s*(模块|条目|子任务|任务)?[:：]?\s*/, "")
+    .trim();
+  return Array.from(cleaned).slice(0, 30).join("") || "语音录入模块";
+}
+
 function normalizeProjectModule(raw: unknown, index: number): ProjectDraft["modules"][number] {
   const obj = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   const numericProgress = Number(obj.progress ?? obj.percent ?? obj.completion ?? obj.progressPercent);
@@ -379,6 +393,101 @@ function localProjectDraft(text: string): ProjectDraft {
       remark: "本地规则根据口述生成，可在确认弹窗中修改。",
     }],
   };
+}
+
+// ===== 模块级语音录入：把一句口述解析成单个模块草稿 =====
+
+function localModuleDraft(text: string): ProjectModuleDraft {
+  const status = inferProjectTextStatus(text);
+  const progress = extractPercent(text) ?? defaultProgressForStatus(status);
+  return {
+    name: localModuleName(text),
+    status: progress >= 100 ? "done" : status,
+    progress,
+    currentGoal: projectString(text, 1000),
+    nextGoal: "",
+    longTermGoal: "",
+    remark: "本地规则根据口述生成，可在表单中修改。",
+  };
+}
+
+function normalizeModuleDraft(raw: unknown, transcript: string): ProjectModuleDraft {
+  const obj = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+  // 有些模型可能返回 {module:{...}} 或 {moduleDraft:{...}}，先解包一层
+  const inner = (obj.module && typeof obj.module === "object"
+    ? obj.module
+    : obj.moduleDraft && typeof obj.moduleDraft === "object"
+      ? obj.moduleDraft
+      : obj) as Record<string, unknown>;
+
+  const numericProgress = Number(inner.progress ?? inner.percent ?? inner.completion ?? inner.progressPercent);
+  const hasNumericProgress = Number.isFinite(numericProgress);
+  const status = normalizeProjectStatus(inner.status ?? inner.state ?? inner.stage, hasNumericProgress ? numericProgress : undefined);
+  let progress = hasNumericProgress
+    ? clampProjectProgress(numericProgress, defaultProgressForStatus(status))
+    : defaultProgressForStatus(status);
+  if (status === "done") progress = 100;
+
+  const draft = {
+    name: projectString(inner.name ?? inner.moduleName ?? inner.title, 500) || localModuleName(transcript),
+    status: progress >= 100 ? "done" : status,
+    progress,
+    currentGoal: projectString(inner.currentGoal ?? inner.current_goal ?? inner.goal ?? inner.current, 5000),
+    nextGoal: projectString(inner.nextGoal ?? inner.next_goal ?? inner.next, 5000),
+    longTermGoal: projectString(inner.longTermGoal ?? inner.long_term_goal ?? inner.longTerm, 5000),
+    remark: projectString(inner.remark ?? inner.note ?? inner.notes ?? inner.comment, 5000),
+  };
+  return projectModuleDraftSchema.parse(draft);
+}
+
+async function parseModuleDraft(
+  cfg: LegacyConfig,
+  text: string,
+): Promise<{ reply: string; moduleDraft: ProjectModuleDraft; mode: "ai" | "local"; notice: string }> {
+  const fallback = localModuleDraft(text);
+  if (cfg.ai_enabled === false || !cfg.api_key.trim()) {
+    return {
+      reply: "已用本地规则生成模块草稿，请确认或修改后保存。",
+      moduleDraft: fallback,
+      mode: "local",
+      notice: "AI 未启用或未配置 Key，已使用本地规则生成可编辑草稿。",
+    };
+  }
+
+  const system = [
+    "你是项目进度看板的模块录入助手。把用户口述的一个模块（子任务）整理成结构化模块条目。",
+    "只输出一个 JSON 对象，不要 Markdown、代码块或解释：",
+    '{"name":"模块名称","status":"todo|developing|testing|done|paused","progress":0,"currentGoal":"当前目标","nextGoal":"下一阶段目标","longTermGoal":"长期目标","remark":"风险、依赖、备注"}',
+    "规则：",
+    "1. status 只能使用这五个英文枚举；提到完成、上线、验收通过时用 done 且 progress=100；测试/验收中用 testing；开发/进行中用 developing；暂停/阻塞用 paused；未开始用 todo。",
+    "2. progress 是 0-100 整数；若口述明确给出百分比则采用，否则按状态给合理估计，不要编造精确业务数字。",
+    "3. 只生成一个模块；不要把它拆成多个模块，也不要生成项目名称。",
+    "4. 备注保留时间点、风险、依赖、负责人等关键信息；没有提到的目标字段输出空字符串，不要编造。",
+    "5. 模块名称简洁明确。",
+  ].join("\n");
+
+  try {
+    const content = await chatCompletion(cfg, [
+      { role: "system", content: system },
+      { role: "user", content: text.slice(0, 4000) },
+    ]);
+    const data = extractJson(content);
+    const moduleDraft = normalizeModuleDraft(data, text);
+    return {
+      reply: `已整理出模块「${moduleDraft.name}」，请确认或修改后保存。`,
+      moduleDraft,
+      mode: "ai",
+      notice: "",
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      reply: "已用本地规则生成模块草稿，请确认或修改后保存。",
+      moduleDraft: fallback,
+      mode: "local",
+      notice: `AI 模块解析失败（${message}），已用本地规则生成可编辑草稿；确认后才会保存。`,
+    };
+  }
 }
 
 function normalizeProjectDraft(raw: unknown, transcript: string): ProjectDraft {
@@ -682,15 +791,23 @@ notepadLegacyRoutes.post("/ai", async (c) => {
   const text = String(body.text || "").trim();
   const scene = String(body.scene || body.sceneType || body.kind || "notepad").trim();
   const isProjectScene = scene === "progress-project" || scene === "project";
+  const isModuleScene = scene === "progress-module" || scene === "module";
   if (!text) return c.json({ error: "要先说点什么" }, 400);
-  if (text.length > (isProjectScene ? 6000 : 2000)) {
-    return c.json({ error: isProjectScene ? "项目描述太长了，控制在 6000 字以内" : "一句话太长了，分几段说吧" }, 400);
+  if (text.length > (isProjectScene || isModuleScene ? 6000 : 2000)) {
+    return c.json({ error: isProjectScene || isModuleScene ? "描述太长了，控制在 6000 字以内" : "一句话太长了，分几段说吧" }, 400);
   }
 
   // 项目进度看板复用同一条 /api/stt -> /api/ai 链路，但项目草稿不能写入记事本待办表。
   if (isProjectScene) {
     const state = await loadState();
     const result = await parseProjectDraft(state.config, text);
+    return c.json(result);
+  }
+
+  // 模块级语音录入：解析成单个模块草稿，同样不写入记事本待办表。
+  if (isModuleScene) {
+    const state = await loadState();
+    const result = await parseModuleDraft(state.config, text);
     return c.json(result);
   }
 
