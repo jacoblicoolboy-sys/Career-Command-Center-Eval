@@ -44,6 +44,58 @@ resumeRoutes.get("/files", async c => {
   }
 });
 
+// 只读诊断接口：定位「下载/预览无反应」的根因。
+// 1) 检查对象存储是否已供给；2) 列举 resume-library/ 前缀下的真实对象；
+// 3) 对每份静态种子简历，用 headFile 检查其 key 对应对象是否存在。
+// 仅返回诊断信息，不修改任何数据；排查完可随功能修复一并下线。
+resumeRoutes.get("/diag", async c => {
+  c.header("Cache-Control", "no-store");
+  const report: {
+    storageProvisioned: boolean;
+    storageError?: string;
+    seedFiles: { id: string; name: string; key: string; exists: boolean; error?: string }[];
+    actualObjects: { key: string; size: number }[];
+    actualListError?: string;
+  } = {
+    storageProvisioned: false,
+    seedFiles: [],
+    actualObjects: [],
+  };
+
+  // 1) 存储供给检查：先试着 list 一次，看是否报 STORAGE_NOT_PROVISIONED。
+  try {
+    const list = await storage.listFiles({ prefix: "resume-library/", delimiter: "" });
+    report.storageProvisioned = true;
+    report.actualObjects = list.objects.map(o => ({ key: o.key, size: o.size }));
+  } catch (error) {
+    if (error instanceof StorageError) {
+      report.storageError = error.code;
+      report.actualListError = error.message;
+    } else {
+      report.actualListError = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  // 2) 逐个种子文件 headFile 检查对象是否存在（仅在前一步未报未供给时才有意义）。
+  for (const file of RESUME_FILES) {
+    const entry: (typeof report.seedFiles)[number] = { id: file.id, name: file.name, key: file.key, exists: false };
+    if (!report.storageProvisioned) {
+      entry.error = report.storageError || "STORAGE_NOT_PROVISIONED";
+      report.seedFiles.push(entry);
+      continue;
+    }
+    try {
+      await storage.headFile({ fileKey: file.key });
+      entry.exists = true;
+    } catch (error) {
+      entry.error = error instanceof StorageError ? error.code : (error instanceof Error ? error.message : String(error));
+    }
+    report.seedFiles.push(entry);
+  }
+
+  return c.json(report);
+});
+
 resumeRoutes.post("/upload", uploadBodyLimit, async c => {
   let safeName = "";
   let storageKey = "";
