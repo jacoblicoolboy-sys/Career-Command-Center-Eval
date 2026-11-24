@@ -60,7 +60,7 @@ body.drag-active .group-drop-hint{display:grid}
 .group.is-drop .group-drop-hint{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 .drop-placeholder{list-style:none;height:5px;border-radius:99px;background:var(--accent);margin:2px 0}
 .group.is-drop > .group-head{color:var(--accent)}
-.item.drag-source{visibility:hidden}
+.item.drag-source{display:none}
 .drag-ghost{position:fixed;top:0;left:0;z-index:80;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 18px 40px -14px rgba(23,26,24,.4);transform:rotate(1.4deg);opacity:.96;overflow:hidden}
 body.drag-active{user-select:none;-webkit-user-select:none}
 .item.is-done .title{color:var(--faint);text-decoration:line-through}
@@ -176,7 +176,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   }
 
   /* ---------- 拖拽 ---------- */
-  var drag = { active: false, id: null, pointerId: null, startX: 0, startY: 0, ghost: null, sourceLi: null, endAt: 0, targetGroup: null, beforeId: null };
+  var drag = { active: false, id: null, pointerId: null, startX: 0, startY: 0, grabDX: 0, grabDY: 0, ghost: null, sourceLi: null, endAt: 0, targetGroup: null, beforeId: null };
   function isFormControl(el) { return !!el.closest('button,input,textarea,a,select,form'); }
 
   function bindDrag() {
@@ -194,6 +194,8 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       var id = li.dataset.id;
       if (e.target.closest('.grip')) { e.preventDefault(); startDrag(e, li, id); return; }
       if (isFormControl(e.target)) return;
+      // 触屏统一走拖动手柄；长按卡片仅桌面端生效
+      if (e.pointerType === 'touch') return;
       var downEvent = e, downLi = li, timer;
       drag.pointerId = e.pointerId; drag.startX = e.clientX; drag.startY = e.clientY;
       timer = setTimeout(function () { startDrag(downEvent, downLi, id); }, 240);
@@ -224,9 +226,12 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     drag.active = true; drag.id = id; drag.pointerId = e.pointerId; drag.sourceLi = li;
     drag.startX = e.clientX; drag.startY = e.clientY; drag.targetGroup = null; drag.beforeId = null;
     var rect = li.getBoundingClientRect();
+    drag.grabDX = e.clientX - rect.left;
+    drag.grabDY = e.clientY - rect.top;
     var ghost = li.cloneNode(true);
     ghost.classList.add('drag-ghost');
     ghost.style.width = rect.width + 'px';
+    ghost.style.height = rect.height + 'px';
     ghost.style.left = rect.left + 'px';
     ghost.style.top = rect.top + 'px';
     document.body.appendChild(ghost);
@@ -240,19 +245,37 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     document.querySelectorAll('.drop-placeholder').forEach(function (x) { x.remove(); });
     drag.beforeId = null;
   }
+  function nearestGroup(x, y) {
+    var groups = Array.prototype.slice.call(document.querySelectorAll('.group'))
+      .filter(function (g) { return g.dataset.group !== 'done'; });
+    if (!groups.length) return null;
+    var first = groups[0].getBoundingClientRect();
+    if (y < first.top - 80) return null;
+    var best = null;
+    var bestDist = Infinity;
+    groups.forEach(function (g) {
+      var r = g.getBoundingClientRect();
+      if (x < r.left - 40 || x > r.right + 40) return;
+      var dist = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (dist < bestDist) { bestDist = dist; best = g; }
+    });
+    return best;
+  }
   function moveGhost(e) {
-    var rect = drag.sourceLi.getBoundingClientRect();
-    drag.ghost.style.top = (rect.top + e.clientY - drag.startY) + 'px';
-    drag.ghost.style.left = (rect.left + e.clientX - drag.startX) + 'px';
+    drag.ghost.style.top = (e.clientY - drag.grabDY) + 'px';
+    drag.ghost.style.left = (e.clientX - drag.grabDX) + 'px';
     drag.ghost.style.display = 'none';
     var hit = document.elementFromPoint(e.clientX, e.clientY);
     drag.ghost.style.display = '';
-    if (!hit) { clearDrop(); drag.targetGroup = null; return; }
-    var group = hit.closest('.group');
-    if (!group || group.dataset.group === 'done') { clearDrop(); drag.targetGroup = null; return; }
+    var group = hit ? hit.closest('.group') : null;
+    if (!group || group.dataset.group === 'done') {
+      if (group && group.dataset.group === 'done') { clearDrop(); drag.targetGroup = null; return; }
+      group = nearestGroup(e.clientX, e.clientY);
+      if (!group) { clearDrop(); drag.targetGroup = null; return; }
+    }
     drag.targetGroup = group.dataset.group;
     var groupList = group.querySelector('.group-list');
-    var items = Array.prototype.slice.call(groupList.querySelectorAll('.item:not(.drag-source)'));
+    var items = Array.prototype.slice.call(groupList.querySelectorAll('.item'));
     var beforeId = null;
     for (var i = 0; i < items.length; i++) {
       var r = items[i].getBoundingClientRect();
@@ -260,6 +283,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     }
     drag.beforeId = beforeId;
     document.querySelectorAll('.group.is-drop').forEach(function (x) { x.classList.remove('is-drop'); });
+    document.querySelectorAll('.drop-placeholder').forEach(function (x) { x.remove(); });
     var placeholder = document.createElement('li');
     placeholder.className = 'drop-placeholder';
     if (beforeId) groupList.insertBefore(placeholder, groupList.querySelector('.item[data-id="' + beforeId + '"]'));

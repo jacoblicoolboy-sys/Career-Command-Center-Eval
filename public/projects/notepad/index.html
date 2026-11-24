@@ -249,7 +249,7 @@ body.drag-active .group-drop-hint{display:grid}
 .group.is-drop .group-drop-hint{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 .drop-placeholder{list-style:none;height:5px;border-radius:99px;background:var(--accent);margin:2px 0}
 .group.is-drop > .group-title{color:var(--accent)}
-.item.drag-source{visibility:hidden}
+.item.drag-source{display:none}
 .drag-ghost{
   position:fixed;top:0;left:0;z-index:80;pointer-events:none;
   background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
@@ -1378,6 +1378,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     id: null,
     pointerId: null,
     startX: 0, startY: 0,
+    grabDX: 0, grabDY: 0,
     ghost: null,
     sourceLi: null,
     pressTimer: null,
@@ -1415,7 +1416,9 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       }
       if (isFormControl(e.target)) return;
 
-      // 卡片本体：长按 240ms 进入拖拽；期间移动则视为滚动/滑动，放弃
+      // 桌面（鼠标/触控笔）支持长按卡片进入拖拽；触屏长按会与系统滚动/选择手势
+      // 冲突，触屏统一走右侧拖动手柄（手柄 CSS 已锁定 touch-action:none）。
+      if (e.pointerType === 'touch') return;
       drag.pointerId = e.pointerId;
       drag.startX = e.clientX;
       drag.startY = e.clientY;
@@ -1466,6 +1469,10 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     drag.beforeId = null;
 
     var rect = li.getBoundingClientRect();
+    // 记录手指/鼠标在卡片上的抓取点，之后 ghost 直接跟随指针，不依赖源卡片位置
+    drag.grabDX = e.clientX - rect.left;
+    drag.grabDY = e.clientY - rect.top;
+
     var ghost = li.cloneNode(true);
     ghost.classList.add('drag-ghost');
     ghost.style.width = rect.width + 'px';
@@ -1475,6 +1482,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     document.body.appendChild(ghost);
     drag.ghost = ghost;
 
+    // 源卡片折叠（display:none），不占布局空间，落点计算与可见项一一对应
     li.classList.add('drag-source');
     document.body.classList.add('drag-active');
     try { $('#list').setPointerCapture(e.pointerId); } catch (err) {}
@@ -1486,29 +1494,52 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     drag.beforeId = null;
   }
 
+  /** 组间空隙等“死区”：按几何距离选最近的可投放组（马上做/等待）。 */
+  function nearestGroup(x, y) {
+    var groups = Array.prototype.slice.call(document.querySelectorAll('.group'))
+      .filter(function (g) { return g.dataset.group !== 'done'; });
+    if (!groups.length) return null;
+    var first = groups[0].getBoundingClientRect();
+    // 远在首组上方（输入区/工具条）：不投放，视为取消
+    if (y < first.top - 80) return null;
+    var best = null;
+    var bestDist = Infinity;
+    groups.forEach(function (g) {
+      var r = g.getBoundingClientRect();
+      if (x < r.left - 40 || x > r.right + 40) return;
+      var dist = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (dist < bestDist) { bestDist = dist; best = g; }
+    });
+    return best;
+  }
+
   function moveGhost(e) {
-    var dx = e.clientX - drag.startX;
-    var dy = e.clientY - drag.startY;
-    var rect = drag.sourceLi.getBoundingClientRect();
-    drag.ghost.style.top = (rect.top + dy) + 'px';
-    drag.ghost.style.left = (rect.left + dx) + 'px';
+    drag.ghost.style.top = (e.clientY - drag.grabDY) + 'px';
+    drag.ghost.style.left = (e.clientX - drag.grabDX) + 'px';
 
     drag.ghost.style.display = 'none';
     var hit = document.elementFromPoint(e.clientX, e.clientY);
     drag.ghost.style.display = '';
-    if (!hit) { clearDrop(); drag.targetGroup = null; return; }
 
-    var group = hit.closest('.group');
+    var group = hit ? hit.closest('.group') : null;
     if (!group || group.dataset.group === 'done') {
-      clearDrop();
-      drag.targetGroup = null;
-      return;
+      if (group && group.dataset.group === 'done') {
+        clearDrop();
+        drag.targetGroup = null;
+        return;
+      }
+      group = nearestGroup(e.clientX, e.clientY);
+      if (!group) {
+        clearDrop();
+        drag.targetGroup = null;
+        return;
+      }
     }
     var groupName = group.dataset.group;
     drag.targetGroup = groupName;
 
     var groupList = group.querySelector('.group-list');
-    var items = Array.prototype.slice.call(groupList.querySelectorAll('.item:not(.drag-source)'));
+    var items = Array.prototype.slice.call(groupList.querySelectorAll('.item'));
     var beforeId = null;
     for (var i = 0; i < items.length; i++) {
       var r = items[i].getBoundingClientRect();
@@ -1520,6 +1551,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     drag.beforeId = beforeId;
 
     document.querySelectorAll('.group.is-drop').forEach(function (x) { x.classList.remove('is-drop'); });
+    document.querySelectorAll('.drop-placeholder').forEach(function (x) { x.remove(); });
     var placeholder = document.createElement('li');
     placeholder.className = 'drop-placeholder';
     if (beforeId) {
