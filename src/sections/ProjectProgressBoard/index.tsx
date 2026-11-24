@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   Archive,
   RotateCcw,
-  Wand2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -28,8 +27,6 @@ import { Separator } from "@/components/ui/separator";
 import { trpc } from "@/providers/trpc";
 import {
   projectListSchema,
-  isModuleTitleTooLong,
-  splitModuleTitleAndDetail,
   type ModuleStatus,
   type ProjectDraft,
   type ProjectItem,
@@ -197,11 +194,6 @@ export default function ProjectProgressBoard() {
   const [editingModule, setEditingModule] = useState<ProjectModule | null>(null);
 
   const [projectForm, setProjectForm] = useState({ projectName: "", description: "" });
-  // 长标题检测默认不自动跑：点「检测长标题」后才出结果，结果里才展示「一键整理」。
-  const [longTitleCheck, setLongTitleCheck] = useState<{ checked: boolean; count: number }>({
-    checked: false,
-    count: 0,
-  });
   const [moduleForm, setModuleForm] = useState<ModuleFormValues>({
     name: "",
     description: "",
@@ -285,45 +277,6 @@ export default function ProjectProgressBoard() {
           activeProject.modules.length
       )
     : 0;
-
-  // 统计未归档的超长标题模块：已归档项目（status=completed）和已完成模块（status=done）都不参与。
-  const countLongTitles = () =>
-    projects.reduce(
-      (sum, p) =>
-        p.status === "completed"
-          ? sum
-          : sum +
-            p.modules.filter(
-              (m) => m.status !== "done" && isModuleTitleTooLong(m.name)
-            ).length,
-      0
-    );
-
-  // 「检测长标题」按钮：点击才跑检测，结果出来后才展示「一键整理」。
-  const checkLongTitles = () => {
-    setLongTitleCheck({ checked: true, count: countLongTitles() });
-  };
-
-  // 一键整理长标题：只处理未归档模块；原标题完整收进详情（排在已有详情前面），标题换成 10 字以内短标题。
-  const tidyLongModuleTitles = async () => {
-    if (saving || longTitleCheck.count === 0) return;
-    const next = projects.map((p) => {
-      if (p.status === "completed") return p;
-      return {
-        ...p,
-        modules: p.modules.map((m) => {
-          if (m.status === "done") return m;
-          const { name, description } = splitModuleTitleAndDetail(m.name, m.description);
-          return name === m.name && description === m.description
-            ? m
-            : { ...m, name, description };
-        }),
-      };
-    });
-    if (await commitProjects(next)) {
-      setLongTitleCheck({ checked: false, count: 0 });
-    }
-  };
 
   // ========== 项目操作 ==========
   const openNewProject = () => {
@@ -732,59 +685,10 @@ export default function ProjectProgressBoard() {
           </div>
         )}
 
-        {/* 长标题检测：默认不自动跑，点按钮才出结果，结果里才展示「一键整理」；只检测未归档模块 */}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="border-line bg-panel font-mono text-[12px]"
-            onClick={checkLongTitles}
-            disabled={saving}
-          >
-            <Wand2 className="mr-1.5 size-3.5" />
-            检测长标题
-          </Button>
-          {longTitleCheck.checked &&
-            (longTitleCheck.count > 0 ? (
-              <div className="flex flex-wrap items-center gap-3 rounded-sm border border-warn/30 bg-warn/5 px-3 py-2 text-sm text-warn">
-                <span className="leading-6">
-                  发现 {longTitleCheck.count} 个未归档模块标题超过 10 个字，原标题可完整收进「详情」。
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-warn/30 bg-panel text-warn hover:bg-warn/10 hover:text-warn"
-                  onClick={tidyLongModuleTitles}
-                  disabled={saving}
-                >
-                  一键整理
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setLongTitleCheck({ checked: false, count: 0 })}
-                >
-                  关闭
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 rounded-sm border border-line bg-panel px-3 py-2 text-sm text-dim">
-                未发现超长标题
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setLongTitleCheck({ checked: false, count: 0 })}
-                >
-                  关闭
-                </Button>
-              </div>
-            ))}
-        </div>
-
-        {/* 项目归档筛选 */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex h-9 items-center rounded-md border border-line bg-panel p-[3px]">
+        {/* 紧凑工具栏：归档筛选 + 项目 Tab 合并为一行，窄屏自动换行，节省纵向空间。 */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* 项目归档筛选 */}
+          <div className="inline-flex h-9 shrink-0 items-center rounded-md border border-line bg-panel p-[3px]">
             <button
               type="button"
               onClick={() => setProjectView("active")}
@@ -806,30 +710,27 @@ export default function ProjectProgressBoard() {
               已完成归档 · {archivedCount}
             </button>
           </div>
-          {projectView === "archived" && (
-            <span className="text-xs text-dim">已完成项目保留在此处，可查看或恢复，不会被自动删除。</span>
+
+          {/* 项目 Tab 切换：填充剩余空间，过宽时横向滚动 */}
+          {visibleProjects.length > 0 && (
+            <Tabs value={activeProjectId} onValueChange={setActiveProjectId} className="min-w-[200px] flex-1">
+              <TabsList className="h-9 w-full max-w-full overflow-x-auto border border-line bg-panel p-[3px] [&>[data-state]]:shrink-0">
+                {visibleProjects.map((p) => (
+                  <TabsTrigger
+                    key={p.id}
+                    value={p.id}
+                    className="max-w-[180px] whitespace-nowrap font-mono text-[12px] tracking-wide data-[state=active]:border-live/30 data-[state=active]:bg-live/10 data-[state=active]:text-live"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      {p.status === "completed" && <CheckCircle2 className="size-3 shrink-0 text-safe" />}
+                      <span className="truncate">{p.projectName}</span>
+                    </span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           )}
         </div>
-
-        {/* 项目 Tab 切换 */}
-        {visibleProjects.length > 0 && (
-          <Tabs value={activeProjectId} onValueChange={setActiveProjectId}>
-            <TabsList className="mb-4 h-9 max-w-full overflow-x-auto border border-line bg-panel p-[3px] [&>[data-state]]:shrink-0">
-              {visibleProjects.map((p) => (
-                <TabsTrigger
-                  key={p.id}
-                  value={p.id}
-                  className="max-w-[180px] whitespace-nowrap font-mono text-[12px] tracking-wide data-[state=active]:border-live/30 data-[state=active]:bg-live/10 data-[state=active]:text-live"
-                >
-                  <span className="flex items-center gap-1.5">
-                    {p.status === "completed" && <CheckCircle2 className="size-3 shrink-0 text-safe" />}
-                    <span className="truncate">{p.projectName}</span>
-                  </span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )}
 
         {visibleProjects.length === 0 && (
           <Card className="gap-0 rounded-md border-dashed border-line bg-panel py-0 shadow-none">
