@@ -17,9 +17,11 @@ import {
   type LegacyConfig,
   type LegacyItem,
 } from "../lib/notepadStore";
-import { localParse, nowMinute, shanghaiNow, pad } from "../lib/notepadLocal";
+import { nowMinute, shanghaiNow, pad } from "../lib/notepadLocal";
 import { healthTagsForText, normalizeTags } from "../lib/health";
 import { isPresetRecommendationContent } from "../lib/notepadPresets";
+import { getFeatureConfig, loadModelSettings } from "../lib/modelSettingsStore";
+import type { ModelTarget } from "@contracts/modelSettings";
 import {
   projectDraftSchema,
   projectModuleDraftSchema,
@@ -30,6 +32,18 @@ import {
 } from "@contracts/progressBoard";
 
 export const notepadLegacyRoutes = new Hono();
+
+function configForFeature(target: ModelTarget, cfg: LegacyConfig): LegacyConfig {
+  const feature = getFeatureConfig(target);
+  return feature ? { ...cfg, base_url: feature.baseUrl, model: feature.model, api_key: feature.apiKey, ai_enabled: true } : cfg;
+}
+
+function routeFailure(error: unknown): { message: string; status: number } {
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    status: typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : 502,
+  };
+}
 
 const DUE_RE = /(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2}))?/;
 
@@ -405,23 +419,6 @@ function localProjectDraft(text: string): ProjectDraft {
 
 // ===== 模块级语音录入：把一句口述解析成单个模块草稿 =====
 
-function localModuleDraft(text: string): ProjectModuleDraft {
-  const status = inferProjectTextStatus(text);
-  const progress = extractPercent(text) ?? defaultProgressForStatus(status);
-  const rawName = localModuleName(text);
-  const { name, description } = splitModuleTitleAndDetail(rawName, projectString(text, 2000));
-  return {
-    name,
-    description,
-    status: progress >= 100 ? "done" : status,
-    progress,
-    currentGoal: projectString(text, 1000),
-    nextGoal: "",
-    longTermGoal: "",
-    remark: "本地规则根据口述生成，可在表单中修改。",
-  };
-}
-
 function normalizeModuleDraft(raw: unknown, transcript: string): ProjectModuleDraft {
   const obj = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   // 有些模型可能返回 {module:{...}} 或 {moduleDraft:{...}}，先解包一层
@@ -460,14 +457,8 @@ async function parseModuleDraft(
   cfg: LegacyConfig,
   text: string,
 ): Promise<{ reply: string; moduleDraft: ProjectModuleDraft; mode: "ai" | "local"; notice: string }> {
-  const fallback = localModuleDraft(text);
   if (cfg.ai_enabled === false || !cfg.api_key.trim()) {
-    return {
-      reply: "已用本地规则生成模块草稿，请确认或修改后保存。",
-      moduleDraft: fallback,
-      mode: "local",
-      notice: "AI 未启用或未配置 Key，已使用本地规则生成可编辑草稿。",
-    };
+    throw Object.assign(new Error("模块草稿模型未启用或未配置 API Key，请在「模型与 API」中完成配置；未使用其他模型或本地结果兜底。"), { status: 503 });
   }
 
   const system = [
@@ -497,12 +488,7 @@ async function parseModuleDraft(
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return {
-      reply: "已用本地规则生成模块草稿，请确认或修改后保存。",
-      moduleDraft: fallback,
-      mode: "local",
-      notice: `AI 模块解析失败（${message}），已用本地规则生成可编辑草稿；确认后才会保存。`,
-    };
+    throw Object.assign(new Error(`模块草稿模型调用失败：${message}；未使用其他模型或本地结果兜底。`), { status: 502 });
   }
 }
 
@@ -533,14 +519,8 @@ async function parseProjectDraft(
   cfg: LegacyConfig,
   text: string,
 ): Promise<{ reply: string; projectDraft: ProjectDraft; mode: "ai" | "local"; notice: string }> {
-  const fallback = localProjectDraft(text);
   if (cfg.ai_enabled === false || !cfg.api_key.trim()) {
-    return {
-      reply: "已用本地规则生成项目草稿，请确认或修改后保存。",
-      projectDraft: fallback,
-      mode: "local",
-      notice: "AI 未启用或未配置 Key，已使用本地规则生成可编辑草稿。",
-    };
+    throw Object.assign(new Error("项目草稿模型未启用或未配置 API Key，请在「模型与 API」中完成配置；未使用其他模型或本地结果兜底。"), { status: 503 });
   }
 
   const system = [
@@ -571,12 +551,7 @@ async function parseProjectDraft(
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return {
-      reply: "已用本地规则生成项目草稿，请确认或修改后保存。",
-      projectDraft: fallback,
-      mode: "local",
-      notice: `AI 项目解析失败（${message}），已用本地规则生成可编辑草稿；确认后才会保存。`,
-    };
+    throw Object.assign(new Error(`项目草稿模型调用失败：${message}；未使用其他模型或本地结果兜底。`), { status: 502 });
   }
 }
 
@@ -816,64 +791,55 @@ notepadLegacyRoutes.post("/ai", async (c) => {
     return c.json({ error: isProjectScene || isModuleScene ? "描述太长了，控制在 6000 字以内" : "一句话太长了，分几段说吧" }, 400);
   }
 
-  // 项目进度看板复用同一条 /api/stt -> /api/ai 链路，但项目草稿不能写入记事本待办表。
+  await loadModelSettings().catch(() => undefined);
+
+  // 项目与模块分别使用自己的功能配置；失败不写草稿、不写待办。
   if (isProjectScene) {
-    const state = await loadState();
-    const result = await parseProjectDraft(state.config, text);
-    return c.json(result);
-  }
-
-  // 模块级语音录入：解析成单个模块草稿，同样不写入记事本待办表。
-  if (isModuleScene) {
-    const state = await loadState();
-    const result = await parseModuleDraft(state.config, text);
-    return c.json(result);
-  }
-
-  const result = await withNotepadLock(async () => {
-    const state = await loadState();
-    let notice = "";
-    let mode = "ai";
-    let reply = "";
-    let items: LegacyItem[] = [];
-    if (state.config.ai_enabled === false) {
-      mode = "local";
-      const parsed = localParse(text);
-      reply = parsed.reply;
-      items = [buildItem({ ...parsed.item, source: "local" })];
-      notice = "大模型解析已关闭，已用本地规则记下。";
-    } else {
-      try {
-        const parsed = await aiParse(state.config, text);
-        reply = parsed.reply;
-        items = parsed.items;
-      } catch (error) {
-        mode = "local";
-        const err = error instanceof Error ? error.message : String(error);
-        const parsed = localParse(text);
-        reply = parsed.reply;
-        items = [buildItem({ ...parsed.item, source: "local" })];
-        notice = err === "NO_KEY"
-          ? "还没配置 AI，已先用本地规则记下。填好 API Key 后能拆得更准。"
-          : `AI 调用失败（${err}），已用本地规则记下。`;
-      }
+    try {
+      const state = await loadState();
+      const result = await parseProjectDraft(configForFeature("progress-project", state.config), text);
+      return c.json(result);
+    } catch (error) {
+      const failure = routeFailure(error);
+      return c.json({ error: failure.message }, failure.status as 502);
     }
-    state.items.push(...items);
-    await saveState(state);
-    return { reply, items, mode, notice };
-  });
-  return c.json(result);
-});
+  }
 
-function localRecordTitle(text: string): string {
-  const clean = String(text || "").replace(/\s+/g, " ").trim();
-  const firstSentence = clean.split(/[。！？!?；;\n]/)[0] || clean;
-  const stripped = firstSentence
-    .replace(/^(帮我记(录)?(一下)?|记(录)?一下|我想说|那个|这个|就是|嗯+|啊+|呃+|额+|哦+)[，,：:\s]*/, "")
-    .trim();
-  const title = Array.from(stripped || clean).slice(0, 24).join("").trim();
-  return title || "语音记录";
-}
+  if (isModuleScene) {
+    try {
+      const state = await loadState();
+      const result = await parseModuleDraft(configForFeature("progress-module", state.config), text);
+      return c.json(result);
+    } catch (error) {
+      const failure = routeFailure(error);
+      return c.json({ error: failure.message }, failure.status as 502);
+    }
+  }
+
+  try {
+    const result = await withNotepadLock(async () => {
+      const state = await loadState();
+      const cfg = configForFeature("notepad-todo", state.config);
+      if (cfg.ai_enabled === false) {
+        throw Object.assign(new Error("记事转待办的大模型解析已关闭，请在「模型与 API」中启用配置。"), { status: 503 });
+      }
+      const parsed = await aiParse(cfg, text).catch(error => {
+        if (error instanceof Error && error.message === "NO_KEY") {
+          throw Object.assign(new Error("记事转待办尚未配置 API Key，请在「模型与 API」中填写。"), { status: 503 });
+        }
+        throw error;
+      });
+      const items = parsed.items;
+      state.items.push(...items);
+      await saveState(state);
+      return { reply: parsed.reply, items, mode: "ai", notice: "" };
+    });
+    return c.json(result);
+  } catch (error) {
+    const failure = routeFailure(error);
+    return c.json({ error: `记事转待办失败：${failure.message}；未使用其他模型或本地结果兜底。` }, failure.status as 502);
+  }
+});
 
 notepadLegacyRoutes.post("/ai/record-title", async (c) => {
   if (!allowRequest(`legacy-ai-title:${clientIp(c)}`, 20)) {
@@ -887,15 +853,11 @@ notepadLegacyRoutes.post("/ai/record-title", async (c) => {
   if (!text) return c.json({ error: "转写内容为空，无法生成标题" }, 400);
   if (text.length > 5000) return c.json({ error: "转写内容太长了" }, 400);
 
-  const fallbackTitle = localRecordTitle(text);
-  const config = await withNotepadLock(async () => (await loadState()).config);
+  await loadModelSettings().catch(() => undefined);
+  const baseConfig = await withNotepadLock(async () => (await loadState()).config);
+  const config = configForFeature("notepad-record-title", baseConfig);
   if (config.ai_enabled === false || !config.api_key.trim()) {
-    return c.json({
-      title: fallbackTitle,
-      source: "local",
-      mode: "local",
-      notice: "AI 未启用，已用本地摘要生成标题；正文保留转写原文。",
-    });
+    return c.json({ error: "记录标题模型未启用或未配置 API Key，请在「模型与 API」中完成配置；未生成本地兜底标题。" }, 503);
   }
 
   try {
@@ -929,20 +891,11 @@ notepadLegacyRoutes.post("/ai/record-title", async (c) => {
       .slice(0, 60)
       .trim();
 
-    return c.json({
-      title: title || fallbackTitle,
-      source: title ? "ai" : "local",
-      mode: title ? "ai" : "local",
-      notice: title ? "" : "模型未返回有效标题，已使用本地摘要。",
-    });
+    if (!title) return c.json({ error: "当前模型没有返回有效标题；未生成本地兜底标题。" }, 502);
+    return c.json({ title, source: "ai", mode: "ai", notice: "" });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return c.json({
-      title: fallbackTitle,
-      source: "local",
-      mode: "local",
-      notice: `AI 标题生成失败（${message}），已用本地摘要作为标题；正文仍保留转写原文。`,
-    });
+    return c.json({ error: `记录标题模型调用失败：${message}；未使用其他模型或本地结果兜底。` }, 502);
   }
 });
 

@@ -48,7 +48,6 @@ describe("voice speech text helpers", () => {
     expect(getMockFlags({
       appId: "real", secretId: "real", secretKey: "real", voiceType: 1,
       llmBaseUrl: "https://example.com", llmApiKey: "key", llmModel: "m",
-      fallbackBaseUrl: "https://example.com", fallbackApiKey: "key", fallbackModel: "m",
       searchTimeoutMs: 1, ttsChunkChars: 100, streamTimeoutMs: 1,
     })).toMatchObject({ forced: true, asr: true, llm: true, tts: true });
   });

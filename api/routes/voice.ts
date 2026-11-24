@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { getModelOverride, loadModelSettings } from "../lib/modelSettingsStore";
+import { getFeatureConfig, loadModelSettings } from "../lib/modelSettingsStore";
 
 const DEFAULT_VOICE_TYPE = 101016;
 const ASR_HOST = "asr.cloud.tencent.com";
@@ -17,7 +17,6 @@ const messageSchema = z.object({
 const chatSchema = z.object({
   messages: z.array(messageSchema).min(1).max(30),
   search: z.boolean().optional().default(false),
-  model: z.enum(["auto", "company", "free"]).optional().default("auto"),
 });
 const ttsSchema = z.object({
   text: z.string().trim().min(1, "文本为空。").max(1200, "单次播报文本过长。"),
@@ -25,7 +24,6 @@ const ttsSchema = z.object({
 });
 
 type ChatMessage = z.infer<typeof messageSchema>;
-type VoiceModel = "auto" | "company" | "free";
 
 interface VoiceConfig {
   appId: string;
@@ -35,9 +33,6 @@ interface VoiceConfig {
   llmBaseUrl: string;
   llmApiKey: string;
   llmModel: string;
-  fallbackBaseUrl: string;
-  fallbackApiKey: string;
-  fallbackModel: string;
   searchTimeoutMs: number;
   ttsChunkChars: number;
   streamTimeoutMs: number;
@@ -47,8 +42,7 @@ interface Endpoint {
   baseUrl: string;
   apiKey: string;
   model: string;
-  fallback: boolean;
-  key: "company" | "free";
+  fallback: false;
 }
 
 interface MockFlags {
@@ -71,19 +65,17 @@ function clampNumber(value: string | undefined, fallback: number, min: number, m
 }
 
 export function config(): VoiceConfig {
+  const feature = getFeatureConfig("voice-chat");
   return {
     appId: process.env.TENCENT_VOICE_APP_ID || "",
     secretId: process.env.TENCENT_SECRET_ID || "",
     secretKey: process.env.TENCENT_SECRET_KEY || "",
     voiceType: Number(process.env.TENCENT_VOICE_TYPE) || DEFAULT_VOICE_TYPE,
-    llmBaseUrl: (process.env.VOICE_LLM_BASE_URL || "").replace(/\/+$/, ""),
-    llmApiKey: process.env.VOICE_LLM_API_KEY || "",
-    llmModel: getModelOverride("voice-company") || process.env.VOICE_LLM_MODEL || "deepseek-v4-pro",
-    fallbackBaseUrl: (process.env.VOICE_LLM_FALLBACK_BASE_URL || process.env.AI_BASE_URL || "https://api.siliconflow.cn/v1").replace(/\/+$/, ""),
-    fallbackApiKey: process.env.VOICE_LLM_FALLBACK_API_KEY || process.env.SILICONFLOW_API_KEY || process.env.AI_API_KEY || "",
-    fallbackModel: getModelOverride("voice-fallback") || process.env.VOICE_LLM_FALLBACK_MODEL || process.env.AI_MODEL || "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
+    llmBaseUrl: (feature?.baseUrl || process.env.VOICE_LLM_BASE_URL || "").replace(/\/+$/, ""),
+    llmApiKey: feature ? feature.apiKey : (process.env.VOICE_LLM_API_KEY || ""),
+    llmModel: feature?.model || process.env.VOICE_LLM_MODEL || "deepseek-v4-pro",
     searchTimeoutMs: clampNumber(process.env.VOICE_SEARCH_TIMEOUT_MS, 5000, 1200, 15_000),
-    // 腾讯云一次性合成接口对文本长度较敏感；服务端兜底切短，浏览器端会按首句更激进地切分。
+    // 腾讯云一次性合成接口对文本长度较敏感；服务端会按播报需要切分文本。
     ttsChunkChars: clampNumber(process.env.VOICE_TTS_CHUNK_CHARS, 100, 40, 140),
     streamTimeoutMs: clampNumber(process.env.VOICE_STREAM_TIMEOUT_MS, 120_000, 30_000, 180_000),
   };
@@ -92,7 +84,7 @@ export function config(): VoiceConfig {
 export function configured(cfg: VoiceConfig = config()) {
   return {
     asr: Boolean(cfg.appId && cfg.secretId && cfg.secretKey),
-    llm: Boolean((cfg.llmBaseUrl && cfg.llmApiKey) || (cfg.fallbackBaseUrl && cfg.fallbackApiKey)),
+    llm: Boolean(cfg.llmBaseUrl && cfg.llmApiKey && cfg.llmModel),
     tts: Boolean(cfg.secretId && cfg.secretKey),
   };
 }
@@ -125,7 +117,7 @@ voiceRoutes.get("/status", async (c) => {
     configured: configured(cfg),
     mock,
     model: cfg.llmModel,
-    fallbackModel: cfg.fallbackApiKey ? cfg.fallbackModel : "",
+    fallbackPolicy: "none",
     voiceType: cfg.voiceType,
     searchTimeoutMs: cfg.searchTimeoutMs,
     ttsChunkChars: cfg.ttsChunkChars,
@@ -181,39 +173,28 @@ voiceRoutes.post("/llm-chat", bodyCap, async (c) => {
   const mock = getMockFlags(cfg);
   const searchResult = await maybeWebSearch(parsed.data.search, parsed.data.messages, cfg, mock.llm);
   const messages = buildChatMessages(parsed.data.messages, searchResult);
-  const endpoints = selectEndpoints(cfg, parsed.data.model);
+  const endpoints = selectEndpoints(cfg);
 
   if (mock.forced || !endpoints.length) {
     if (mock.llm) {
       return c.json({
         text: createMockChatReply(parsed.data.messages),
         model: "mock-voice-driver",
-        fallback: true,
+        fallback: false,
         mock: true,
       });
     }
-    return c.json({ error: parsed.data.model === "auto" ? "主模型和备用模型都尚未配置。" : "所选模型尚未配置，请切换其他模型。" }, 503);
+    return c.json({ error: "语音对话模型尚未配置，请在「模型与 API」面板配置当前功能。" }, 503);
   }
 
-  for (const endpoint of endpoints) {
-    try {
-      const text = await requestChat(endpoint.baseUrl, endpoint.apiKey, endpoint.model, messages);
-      return c.json({ text, model: endpoint.model, fallback: endpoint.fallback });
-    } catch {
-      // The company LLM is only reachable on some networks. Try the configured
-      // free fallback before surfacing a provider failure to the caller.
-    }
+  const endpoint = endpoints[0];
+  try {
+    const text = await requestChat(endpoint.baseUrl, endpoint.apiKey, endpoint.model, messages);
+    return c.json({ text, model: endpoint.model, fallback: false });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return c.json({ error: `当前语音模型调用失败：${message}；未切换其他模型。` }, 502);
   }
-  if (mock.llm) {
-    return c.json({
-      text: createMockChatReply(parsed.data.messages),
-      model: "mock-voice-driver",
-      fallback: true,
-      mock: true,
-      providerError: true,
-    });
-  }
-  return c.json({ error: parsed.data.model === "auto" ? "主模型和备用模型暂时都无法连接，请稍后重试。" : "所选模型暂时无法连接，请切换模型或稍后重试。" }, 502);
 });
 
 voiceRoutes.post("/llm-stream", bodyCap, async (c) => {
@@ -227,7 +208,7 @@ voiceRoutes.post("/llm-stream", bodyCap, async (c) => {
   const mock = getMockFlags(cfg);
   const searchResult = await maybeWebSearch(parsed.data.search, parsed.data.messages, cfg, mock.llm);
   const messages = buildChatMessages(parsed.data.messages, searchResult);
-  const endpoints = selectEndpoints(cfg, parsed.data.model);
+  const endpoints = selectEndpoints(cfg);
   const useMock = mock.llm && (mock.forced || endpoints.length === 0);
 
   if (!endpoints.length && !useMock) {
@@ -277,7 +258,7 @@ voiceRoutes.post("/llm-stream", bodyCap, async (c) => {
       try {
         if (useMock) {
           const fullText = createMockChatReply(parsed.data.messages);
-          send({ type: "meta", model: "mock-voice-driver", fallback: true, mock: true });
+          send({ type: "meta", model: "mock-voice-driver", fallback: false, mock: true });
           for await (const piece of createMockTokenStream(fullText)) {
             if (requestSignal.aborted) break;
             sentAnyDelta = true;
@@ -289,75 +270,66 @@ voiceRoutes.post("/llm-stream", bodyCap, async (c) => {
           return;
         }
 
-        let lastError = "模型流式接口暂时不可用。";
-        for (const endpoint of endpoints) {
-          if (requestSignal.aborted) break;
-          const upstreamSignal = combineAbortSignals([
-            AbortSignal.timeout(cfg.streamTimeoutMs),
-            requestSignal,
-          ]);
-          let response: Response;
-          try {
-            response = await openChatStream(endpoint, messages, upstreamSignal);
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : lastError;
-            continue;
-          }
+        const endpoint = endpoints[0];
+        const upstreamSignal = combineAbortSignals([
+          AbortSignal.timeout(cfg.streamTimeoutMs),
+          requestSignal,
+        ]);
+        let response: Response;
+        try {
+          response = await openChatStream(endpoint, messages, upstreamSignal);
+        } catch (error) {
+          send({ type: "error", error: `当前语音模型连接失败：${error instanceof Error ? error.message : String(error)}；未切换其他模型。` });
+          return;
+        }
 
-          const iterator = readChatStream(response)[Symbol.asyncIterator]();
-          let first: IteratorResult<string>;
-          try {
-            first = await iterator.next();
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : lastError;
-            continue;
-          }
+        const iterator = readChatStream(response)[Symbol.asyncIterator]();
+        let first: IteratorResult<string>;
+        try {
+          first = await iterator.next();
+        } catch (error) {
+          send({ type: "error", error: `当前语音模型读取失败：${error instanceof Error ? error.message : String(error)}` });
+          return;
+        }
+        if (first.done || !first.value) {
+          send({ type: "error", error: "当前语音模型没有返回流式文本。" });
+          return;
+        }
 
-          if (first.done || !first.value) {
-            lastError = "模型没有返回流式文本。";
-            continue;
-          }
+        send({ type: "meta", model: endpoint.model, fallback: false });
+        let fullText = first.value;
+        sentAnyDelta = true;
+        send({ type: "delta", text: first.value });
 
-          send({ type: "meta", model: endpoint.model, fallback: endpoint.fallback });
-          let fullText = first.value;
-          sentAnyDelta = true;
-          send({ type: "delta", text: first.value });
-
-          try {
-            while (true) {
-              if (requestSignal.aborted) break;
-              const next = await iterator.next();
-              if (next.done) break;
-              const delta = next.value;
-              if (!delta) continue;
-              fullText += delta;
-              sentAnyDelta = true;
-              send({ type: "delta", text: delta });
-            }
-          } catch (error) {
+        try {
+          while (true) {
             if (requestSignal.aborted) break;
+            const next = await iterator.next();
+            if (next.done) break;
+            const delta = next.value;
+            if (!delta) continue;
+            fullText += delta;
+            sentAnyDelta = true;
+            send({ type: "delta", text: delta });
+          }
+        } catch (error) {
+          if (!requestSignal.aborted) {
             send({
               type: "error",
               error: error instanceof Error ? `流式回复中断：${error.message.slice(0, 120)}` : "流式回复中断。",
               partialText: fullText,
             });
-            return;
           }
-
-          if (requestSignal.aborted) break;
-          const trimmed = fullText.trim();
-          if (!trimmed) {
-            lastError = "模型没有返回有效文本。";
-            continue;
-          }
-          send({ type: "done", text: trimmed, model: endpoint.model, fallback: endpoint.fallback });
           return;
         }
 
-        if (!requestSignal.aborted) {
-          // 尚未发出过 delta 时，浏览器端还可以降级到非流式 /llm-chat 再试一次。
-          send({ type: "error", error: sentAnyDelta ? "流式回复中断，请重试。" : "主模型和备用模型的流式接口暂时都无法连接。", canFallback: !sentAnyDelta });
+        if (requestSignal.aborted) return;
+        const trimmed = fullText.trim();
+        if (!trimmed) {
+          send({ type: "error", error: "当前语音模型没有返回有效文本。" });
+          return;
         }
+        send({ type: "done", text: trimmed, model: endpoint.model, fallback: false });
       } catch (error) {
         if (!requestSignal.aborted) {
           send({ type: "error", error: error instanceof Error ? error.message : "流式对话失败。" });
@@ -622,16 +594,11 @@ async function synthesizeWithTencent(cfg: VoiceConfig, text: string, voiceType: 
   return { ok: false, error: lastError, retryable: true };
 }
 
-function selectEndpoints(cfg: VoiceConfig, model: VoiceModel): Endpoint[] {
-  const candidates: Endpoint[] = [
-    { baseUrl: cfg.llmBaseUrl, apiKey: cfg.llmApiKey, model: cfg.llmModel, fallback: false, key: "company" },
-    { baseUrl: cfg.fallbackBaseUrl, apiKey: cfg.fallbackApiKey, model: cfg.fallbackModel, fallback: true, key: "free" },
-  ];
-  const allEndpoints = candidates.filter((endpoint) => Boolean(endpoint.baseUrl && endpoint.apiKey));
-
-  return model === "auto"
-    ? allEndpoints
-    : allEndpoints.filter((endpoint) => endpoint.key === model);
+function selectEndpoints(cfg: VoiceConfig): Endpoint[] {
+  // 只返回当前功能配置的一个模型；不存在主备或跨厂商切换。
+  return cfg.llmBaseUrl && cfg.llmApiKey && cfg.llmModel
+    ? [{ baseUrl: cfg.llmBaseUrl, apiKey: cfg.llmApiKey, model: cfg.llmModel, fallback: false }]
+    : [];
 }
 
 async function maybeWebSearch(

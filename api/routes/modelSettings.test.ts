@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  saveModelSetting: vi.fn(),
-  loadModelSettings: vi.fn(),
-  saveState: vi.fn(),
+  saveFeatureConfig: vi.fn(),
+  loadModelSettings: vi.fn(async () => undefined),
+  getFeatureConfig: vi.fn(() => null),
 }));
-const { saveModelSetting, loadModelSettings, saveState } = mocks;
+const { saveFeatureConfig, loadModelSettings, getFeatureConfig } = mocks;
 const state = {
   items: [],
   config: {
@@ -23,13 +23,12 @@ const state = {
 };
 
 vi.mock("../lib/modelSettingsStore", () => ({
-  getModelOverride: vi.fn(() => ""),
+  getFeatureConfig: mocks.getFeatureConfig,
   loadModelSettings: mocks.loadModelSettings,
-  saveModelSetting: mocks.saveModelSetting,
+  saveFeatureConfig: mocks.saveFeatureConfig,
 }));
 vi.mock("../lib/notepadStore", () => ({
   loadState: vi.fn(async () => state),
-  saveState: mocks.saveState,
   withNotepadLock: async <T>(fn: () => Promise<T>) => fn(),
 }));
 vi.mock("./ai", () => ({
@@ -38,20 +37,12 @@ vi.mock("./ai", () => ({
     baseUrl: "https://api.siliconflow.cn/v1",
     model: "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
   })),
-  modelOptions: vi.fn(() => [{
-    id: "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
-    name: "DeepSeek R1 8B",
-    description: "默认",
-  }]),
 }));
 vi.mock("./voice", () => ({
   config: vi.fn(() => ({
     llmBaseUrl: "https://llm.internal.example/v1",
     llmApiKey: "company-secret",
     llmModel: "deepseek-v4-pro",
-    fallbackBaseUrl: "https://api.siliconflow.cn/v1",
-    fallbackApiKey: "server-secret",
-    fallbackModel: "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
     voiceType: 101016,
   })),
   configured: vi.fn(() => ({ asr: true, llm: true, tts: true })),
@@ -59,60 +50,73 @@ vi.mock("./voice", () => ({
 
 import { modelSettingsRoutes } from "./modelSettings";
 
-describe("model settings control center", () => {
+const jsonHeaders = { "Content-Type": "application/json" };
+
+describe("feature-level model settings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    state.config.model = "Qwen/Qwen2.5-7B-Instruct";
+    getFeatureConfig.mockReturnValue(null);
   });
 
-  it("盘点四条 LLM 配置和三条语音服务，且不泄露任何密钥", async () => {
+  it("盘点六个独立功能，不合并项目与模块，也不泄露密钥", async () => {
     const response = await modelSettingsRoutes.request("/");
     expect(response.status).toBe(200);
     const data = await response.json() as {
-      endpoints: Array<{ target: string; provider: string }>;
+      endpoints: Array<{ target: string; module: string; functionName: string }>;
       supportingServices: unknown[];
+      fallbackPolicy: string;
     };
     expect(data.endpoints.map(item => item.target)).toEqual([
-      "resume", "notepad", "voice-company", "voice-fallback",
+      "resume-tailor", "notepad-todo", "notepad-record-title",
+      "progress-project", "progress-module", "voice-chat",
     ]);
+    expect(data.endpoints.find(item => item.target === "progress-project")?.functionName).not.toBe(
+      data.endpoints.find(item => item.target === "progress-module")?.functionName,
+    );
     expect(data.supportingServices).toHaveLength(3);
+    expect(data.fallbackPolicy).toBe("none");
     expect(JSON.stringify(data)).not.toContain("server-secret");
     expect(JSON.stringify(data)).not.toContain("company-secret");
   });
 
-  it("保存简历模型到统一配置存储", async () => {
-    const response = await modelSettingsRoutes.request("/resume", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "Qwen/Qwen3-8B" }),
+  it("保存简历功能的完整配置，空白 Key 保留服务端当前值", async () => {
+    const response = await modelSettingsRoutes.request("/resume-tailor", {
+      method: "PUT", headers: jsonHeaders,
+      body: JSON.stringify({ baseUrl: "https://api.siliconflow.cn/v1", model: "Qwen/Qwen3-8B" }),
     });
     expect(response.status).toBe(200);
-    expect(saveModelSetting).toHaveBeenCalledWith("resume", "Qwen/Qwen3-8B");
+    expect(saveFeatureConfig).toHaveBeenCalledWith("resume-tailor", {
+      baseUrl: "https://api.siliconflow.cn/v1",
+      model: "Qwen/Qwen3-8B",
+      apiKey: "server-secret",
+    });
   });
 
-  it("记事本仍写入原配置，项目看板因此共享同一模型", async () => {
-    const response = await modelSettingsRoutes.request("/notepad", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "Qwen/Qwen3-14B" }),
+  it("模块草稿独立保存新 Key，不写回记事本共享配置", async () => {
+    const response = await modelSettingsRoutes.request("/progress-module", {
+      method: "PUT", headers: jsonHeaders,
+      body: JSON.stringify({ baseUrl: "https://api.siliconflow.cn/v1", model: "Qwen/Qwen3-14B", apiKey: "module-secret" }),
     });
     expect(response.status).toBe(200);
-    expect(state.config.model).toBe("Qwen/Qwen3-14B");
-    expect(saveState).toHaveBeenCalledWith(state);
-    expect(saveModelSetting).not.toHaveBeenCalled();
+    expect(saveFeatureConfig).toHaveBeenCalledWith("progress-module", {
+      baseUrl: "https://api.siliconflow.cn/v1",
+      model: "Qwen/Qwen3-14B",
+      apiKey: "module-secret",
+    });
+    expect(state.config.model).toBe("Qwen/Qwen2.5-7B-Instruct");
+    expect(state.config.api_key).toBe("server-secret");
   });
 
-  it("拒绝未在候选目录中出现的模型", async () => {
-    const response = await modelSettingsRoutes.request("/resume", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "not-allowed/model" }),
+  it("拒绝不在当前接口候选目录中的模型", async () => {
+    const response = await modelSettingsRoutes.request("/resume-tailor", {
+      method: "PUT", headers: jsonHeaders,
+      body: JSON.stringify({ baseUrl: "https://api.siliconflow.cn/v1", model: "not-allowed/model" }),
     });
     expect(response.status).toBe(400);
-    expect(saveModelSetting).not.toHaveBeenCalled();
+    expect(saveFeatureConfig).not.toHaveBeenCalled();
   });
 
-  it("从 OpenAI 兼容目录发现文本模型并过滤嵌入模型", async () => {
+  it("用尚未保存的新地址和新 Key 检测文本模型，并过滤嵌入与转写模型", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
       data: [
         { id: "Qwen/Qwen3-32B" },
@@ -121,20 +125,32 @@ describe("model settings control center", () => {
       ],
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
     try {
-      const response = await modelSettingsRoutes.request("/?live=resume");
+      const response = await modelSettingsRoutes.request("/discover", {
+        method: "POST", headers: jsonHeaders,
+        body: JSON.stringify({ target: "resume-tailor", baseUrl: "https://new-provider.example/v1", apiKey: "replacement-secret" }),
+      });
       expect(response.status).toBe(200);
-      const data = await response.json() as {
-        endpoints: Array<{ target: string; options: Array<{ id: string; source: string }> }>;
-      };
-      const resume = data.endpoints.find(item => item.target === "resume")!;
-      expect(resume.options.some(option => option.id === "Qwen/Qwen3-32B" && option.source === "provider")).toBe(true);
-      expect(resume.options.some(option => option.id.includes("bge") || option.id.includes("SenseVoice"))).toBe(false);
+      const data = await response.json() as { options: Array<{ id: string; source: string }> };
+      expect(data.options.some(option => option.id === "Qwen/Qwen3-32B" && option.source === "provider")).toBe(true);
+      expect(data.options.some(option => option.id.includes("bge") || option.id.includes("SenseVoice"))).toBe(false);
       expect(fetchMock).toHaveBeenCalledWith(
-        "https://api.siliconflow.cn/v1/models",
-        expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer server-secret" }) }),
+        "https://new-provider.example/v1/models",
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer replacement-secret" }) }),
       );
-    } finally {
-      fetchMock.mockRestore();
-    }
+    } finally { fetchMock.mockRestore(); }
+  });
+
+  it("当前接口检测失败时直接报错，不请求第二个模型地址", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("unavailable", { status: 503 }));
+    try {
+      const response = await modelSettingsRoutes.request("/discover", {
+        method: "POST", headers: jsonHeaders,
+        body: JSON.stringify({ target: "voice-chat", baseUrl: "https://llm.internal.example/v1", apiKey: "company-secret" }),
+      });
+      expect(response.status).not.toBe(200);
+      const data = await response.json() as { error: string };
+      expect(data.error).toContain("没有尝试其他模型");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally { fetchMock.mockRestore(); }
   });
 });
