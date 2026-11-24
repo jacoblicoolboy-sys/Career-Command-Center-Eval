@@ -226,6 +226,40 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
 .edit .field{margin-bottom:10px}
 .edit .field > span{font-size:12px}
 
+/* ---------- 分组与拖拽 ---------- */
+.group{list-style:none}
+.group-title{font-weight:600;color:var(--muted)}
+.group-title .count{color:var(--faint);font-weight:400}
+ul.group-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.grip{
+  flex:0 0 auto;width:26px;height:26px;margin-top:2px;padding:0;border:0;background:transparent;
+  color:var(--faint);display:grid;place-items:center;border-radius:8px;
+  touch-action:none;cursor:grab;opacity:.55;transition:.15s;
+}
+.grip:hover{color:var(--accent);opacity:1;background:#f4faf7}
+.grip:active{cursor:grabbing}
+.grip svg{width:18px;height:18px;fill:currentColor}
+.item:hover .grip{opacity:1}
+@media (hover:none){.grip{opacity:.8}}
+.group-drop-hint{
+  display:none;list-style:none;border:1.5px dashed var(--line);border-radius:12px;
+  min-height:46px;color:var(--faint);font-size:13px;place-items:center;background:#fbfbf9;
+}
+body.drag-active .group-drop-hint{display:grid}
+.group.is-drop .group-drop-hint{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.drop-placeholder{list-style:none;height:5px;border-radius:99px;background:var(--accent);margin:2px 0}
+.group.is-drop > .group-title{color:var(--accent)}
+.item.drag-source{visibility:hidden}
+.drag-ghost{
+  position:fixed;top:0;left:0;z-index:80;pointer-events:none;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:0 18px 40px -14px rgba(23,26,24,.4);
+  transform:rotate(1.4deg);opacity:.96;overflow:hidden;
+}
+.drag-ghost .panel,.drag-ghost .chev{display:none}
+body.drag-active{user-select:none;-webkit-user-select:none}
+.done-empty-hint{list-style:none;color:var(--faint);font-size:13px;padding:6px 2px}
+
 /* ---------- 空状态 ---------- */
 .empty{text-align:center;padding:56px 16px;color:var(--faint)}
 .empty svg{width:44px;height:44px;stroke:#cdd3cb;fill:none;stroke-width:1.6;stroke-linecap:round;margin-bottom:14px}
@@ -334,8 +368,8 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
   <div class="toolbar">
     <div class="seg" id="seg">
       <button data-filter="all" class="on">全部</button>
-      <button data-filter="todo">待办</button>
-      <button data-filter="today">今天</button>
+      <button data-filter="now">马上做</button>
+      <button data-filter="waiting">等待</button>
       <button data-filter="done">已完成</button>
     </div>
     <div class="right">
@@ -464,31 +498,29 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     return dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate()) + ' ' + p2(dt.getHours()) + ':' + p2(dt.getMinutes());
   }
 
-  function sortOpen(a, b) {
-    var da = parseDue(a.due), db = parseDue(b.due);
-    if (da && db) return da - db;
-    if (da) return -1;
-    if (db) return 1;
-    return String(b.created || '').localeCompare(String(a.created || ''));
-  }
-
-  /* ============ 过滤 ============ */
-  function isTodayOrOverdue(it) {
-    var dt = parseDue(it.due);
-    if (!dt) return false;
-    if (dt < new Date()) return true;
-    return dt.toDateString() === new Date().toDateString();
+  /* ============ 分组与过滤 ============ */
+  function bucketOf(it) {
+    return it.bucket === 'waiting' ? 'waiting' : 'now';
   }
 
   function visibleItems() {
     var todos = state.items.filter(function (i) { return i.kind !== 'note'; });
     var f = state.filter;
     if (f === 'done') return todos.filter(function (i) { return i.done; });
-    if (f === 'todo') return todos.filter(function (i) { return !i.done; });
-    if (f === 'today') {
-      return todos.filter(function (i) { return !i.done && isTodayOrOverdue(i); });
-    }
+    var open = todos.filter(function (i) { return !i.done; });
+    if (f === 'now') return open.filter(function (i) { return bucketOf(i) === 'now'; });
+    if (f === 'waiting') return open.filter(function (i) { return bucketOf(i) === 'waiting'; });
     return todos.slice();
+  }
+
+  function openTodos(bucket) {
+    return state.items.filter(function (i) {
+      return i.kind !== 'note' && !i.done && bucketOf(i) === bucket;
+    });
+  }
+  function doneTodos() {
+    return state.items.filter(function (i) { return i.kind !== 'note' && i.done; })
+      .sort(function (a, b) { return String(b.done_at || '').localeCompare(String(a.done_at || '')); });
   }
 
   /* ============ 渲染 ============ */
@@ -498,49 +530,76 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     $('#aiState').textContent = on ? 'AI 已就绪' : (state.cfg.has_key ? '本地模式' : 'AI 未配置');
   }
 
+  function groupHtml(group, items, opts) {
+    var head = opts.head === false
+      ? '<div class="group-head sr">' + esc(opts.title) + '</div>'
+      : '<div class="group-head group-title">' + esc(opts.title)
+        + '<span class="count"> ' + items.length + '</span>'
+        + (opts.clear ? '<button class="link" type="button" data-act="clear-done">清除已完成</button>' : '')
+        + '</div>';
+    var body;
+    if (items.length) {
+      body = items.map(cardHtml).join('');
+    } else if (group === 'done') {
+      body = '<li class="done-empty-hint">' + esc(opts.emptyHint || '完成后的事项会沉到这里') + '</li>';
+    } else {
+      body = '<li class="group-drop-hint">拖事项到这里</li>';
+    }
+    return '<li class="group" data-group="' + group + '">'
+      + head + '<ul class="list group-list">' + body + '</ul></li>';
+  }
+
   function render() {
     if (state.board === 'note') { renderNotes(); return; }
     var all = state.items.filter(function (i) { return i.kind !== 'note'; });
-    var openCnt = all.filter(function (i) { return !i.done; }).length;
-    var overCnt = all.filter(function (i) { return !i.done && parseDue(i.due) && parseDue(i.due) < new Date(); }).length;
-    var todayCnt = all.filter(function (i) { return !i.done && isTodayOrOverdue(i); }).length;
+    var nowList = openTodos('now');
+    var waitingList = openTodos('waiting');
+    var doneList = doneTodos();
+    var openCnt = nowList.length + waitingList.length;
+    var overCnt = all.filter(function (i) {
+      return !i.done && parseDue(i.due) && parseDue(i.due) < new Date();
+    }).length;
 
     var sub = '说一句，我就帮你记下';
     if (openCnt) {
-      sub = openCnt + ' 件待办';
+      sub = openCnt + ' 件待办 · 马上做 ' + nowList.length + ' · 等待 ' + waitingList.length;
       if (overCnt) sub += ' · ' + overCnt + ' 件已逾期';
-      if (todayCnt) sub += ' · 今天 ' + todayCnt + ' 件';
     } else if (all.length) {
       sub = '全部做完了，清爽';
     }
     $('#subLine').textContent = sub;
 
     var shown = visibleItems();
-    var openList = shown.filter(function (i) { return !i.done; }).sort(sortOpen);
-    var doneList = shown.filter(function (i) { return i.done; })
-      .sort(function (a, b) { return String(b.done_at || '').localeCompare(String(a.done_at || '')); });
-
-    var html = openList.map(cardHtml).join('');
-    if (doneList.length) {
-      html += '<div class="group-head"><span>已完成 ' + doneList.length + ' 项</span>'
-        + '<button class="link" type="button" data-act="clear-done">清除已完成</button></div>';
-      html += doneList.map(cardHtml).join('');
-    }
-    $('#list').innerHTML = html;
-
     var empty = $('#empty');
     empty.classList.toggle('hidden', shown.length > 0);
     if (!shown.length) {
       var map = {
         all: ['还没有待办', '可直接输入内容，或使用下方语音录入'],
-        todo: ['没有未完成的事', '新的待办会显示在这里'],
-        today: ['今天没有安排', '有新安排时可直接记录'],
+        now: ['马上做还是空的', '新的待办默认会排进这里'],
+        waiting: ['等待区还是空的', '把暂时不做的事拖到这里'],
         done: ['还没有完成的事项', '完成后的事项会沉到这里']
       };
       var t = map[state.filter] || map.all;
       $('#emptyText').textContent = t[0];
       $('#emptyHint').textContent = t[1];
+      $('#list').innerHTML = '';
+      return;
     }
+
+    var f = state.filter;
+    var html = '';
+    if (f === 'all') {
+      html += groupHtml('now', nowList, { title: '马上做' });
+      html += groupHtml('waiting', waitingList, { title: '等待' });
+      html += groupHtml('done', doneList, { title: '已完成', clear: true });
+    } else if (f === 'now') {
+      html += groupHtml('now', nowList, { title: '马上做', head: false });
+    } else if (f === 'waiting') {
+      html += groupHtml('waiting', waitingList, { title: '等待', head: false });
+    } else {
+      html += groupHtml('done', doneList, { title: '已完成', clear: true });
+    }
+    $('#list').innerHTML = html;
   }
 
   /* ---------- 记录板块 ---------- */
@@ -651,6 +710,9 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       + '      <span class="chip ' + d.cls + '">' + esc(d.text) + '</span></div>'
       + (it.brief ? '    <div class="brief">' + esc(it.brief) + '</div>' : '')
       + '  </div>'
+      + (it.done ? '' : '  <button class="grip" type="button" data-act="grip" aria-label="拖动调整顺序" title="拖动调整顺序（长按卡片也可拖动）">'
+      + '    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>'
+      + '  </button>')
       + '  <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>'
       + '</div>'
       + '<div class="panel"><div class="panel-in"><div class="panel-body">'
@@ -1233,7 +1295,8 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     try {
       var r = await api('POST', '/api/ai', { text: text });
       var added = r.items || [];
-      state.items = state.items.concat(added);
+      // 新待办落到「马上做」组顶部，与服务端 unshift 顺序一致
+      state.items = added.concat(state.items);
       state.fresh = new Set(added.map(function (i) { return i.id; }));
       added.forEach(function (i) { state.open.add(i.id); });
       if (state.filter === 'done') { state.filter = 'all'; syncSeg(); }
@@ -1306,6 +1369,218 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       toast(state.cfg.has_key ? '已保存，AI 可以用了' : '已保存，还差 API Key');
     } catch (err) {
       toast('保存失败：' + err.message);
+    }
+  }
+
+  /* ============ 拖拽排序（pointer 事件，鼠标/触屏通用） ============ */
+  var drag = {
+    active: false,
+    id: null,
+    pointerId: null,
+    startX: 0, startY: 0,
+    ghost: null,
+    sourceLi: null,
+    pressTimer: null,
+    longPress: false,
+    endAt: 0,
+    targetGroup: null,
+    beforeId: null
+  };
+
+  function isFormControl(el) {
+    return !!el.closest('button,input,textarea,a,select,form');
+  }
+
+  function bindDrag() {
+    var list = $('#list');
+
+    list.addEventListener('contextmenu', function (e) {
+      if (drag.active || e.target.closest('.grip')) e.preventDefault();
+    });
+
+    list.addEventListener('pointerdown', function (e) {
+      if (drag.active) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      var row = e.target.closest('.row');
+      if (!row) return;
+      var li = row.closest('.item');
+      if (!li || li.classList.contains('is-done')) return;
+      var id = li.dataset.id;
+
+      if (e.target.closest('.grip')) {
+        // 拖动手柄：立刻开始拖拽
+        e.preventDefault();
+        startDrag(e, li, id, false);
+        return;
+      }
+      if (isFormControl(e.target)) return;
+
+      // 卡片本体：长按 240ms 进入拖拽；期间移动则视为滚动/滑动，放弃
+      drag.pointerId = e.pointerId;
+      drag.startX = e.clientX;
+      drag.startY = e.clientY;
+      var downEvent = e;
+      var downLi = li;
+      drag.pressTimer = setTimeout(function () {
+        drag.pressTimer = null;
+        startDrag(downEvent, downLi, id, true);
+      }, 240);
+    });
+
+    list.addEventListener('pointermove', function (e) {
+      if (drag.pressTimer && !drag.active) {
+        if (Math.abs(e.clientX - drag.startX) > 8 || Math.abs(e.clientY - drag.startY) > 8) {
+          clearTimeout(drag.pressTimer);
+          drag.pressTimer = null;
+        }
+        return;
+      }
+      if (!drag.active || e.pointerId !== drag.pointerId) return;
+      e.preventDefault();
+      moveGhost(e);
+    });
+
+    list.addEventListener('pointerup', function (e) {
+      if (drag.pressTimer) { clearTimeout(drag.pressTimer); drag.pressTimer = null; return; }
+      if (drag.active && e.pointerId === drag.pointerId) {
+        e.preventDefault();
+        endDrag(false);
+      }
+    });
+
+    list.addEventListener('pointercancel', function () {
+      if (drag.pressTimer) { clearTimeout(drag.pressTimer); drag.pressTimer = null; }
+      if (drag.active) endDrag(true);
+    });
+  }
+
+  function startDrag(e, li, id, fromLongPress) {
+    drag.active = true;
+    drag.id = id;
+    drag.pointerId = e.pointerId;
+    drag.sourceLi = li;
+    drag.startX = e.clientX;
+    drag.startY = e.clientY;
+    drag.longPress = !!fromLongPress;
+    drag.targetGroup = null;
+    drag.beforeId = null;
+
+    var rect = li.getBoundingClientRect();
+    var ghost = li.cloneNode(true);
+    ghost.classList.add('drag-ghost');
+    ghost.style.width = rect.width + 'px';
+    ghost.style.height = rect.height + 'px';
+    ghost.style.left = rect.left + 'px';
+    ghost.style.top = rect.top + 'px';
+    document.body.appendChild(ghost);
+    drag.ghost = ghost;
+
+    li.classList.add('drag-source');
+    document.body.classList.add('drag-active');
+    try { $('#list').setPointerCapture(e.pointerId); } catch (err) {}
+  }
+
+  function clearDrop() {
+    document.querySelectorAll('.group.is-drop').forEach(function (x) { x.classList.remove('is-drop'); });
+    document.querySelectorAll('.drop-placeholder').forEach(function (x) { x.remove(); });
+    drag.beforeId = null;
+  }
+
+  function moveGhost(e) {
+    var dx = e.clientX - drag.startX;
+    var dy = e.clientY - drag.startY;
+    var rect = drag.sourceLi.getBoundingClientRect();
+    drag.ghost.style.top = (rect.top + dy) + 'px';
+    drag.ghost.style.left = (rect.left + dx) + 'px';
+
+    drag.ghost.style.display = 'none';
+    var hit = document.elementFromPoint(e.clientX, e.clientY);
+    drag.ghost.style.display = '';
+    if (!hit) { clearDrop(); drag.targetGroup = null; return; }
+
+    var group = hit.closest('.group');
+    if (!group || group.dataset.group === 'done') {
+      clearDrop();
+      drag.targetGroup = null;
+      return;
+    }
+    var groupName = group.dataset.group;
+    drag.targetGroup = groupName;
+
+    var groupList = group.querySelector('.group-list');
+    var items = Array.prototype.slice.call(groupList.querySelectorAll('.item:not(.drag-source)'));
+    var beforeId = null;
+    for (var i = 0; i < items.length; i++) {
+      var r = items[i].getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) {
+        beforeId = items[i].dataset.id;
+        break;
+      }
+    }
+    drag.beforeId = beforeId;
+
+    document.querySelectorAll('.group.is-drop').forEach(function (x) { x.classList.remove('is-drop'); });
+    var placeholder = document.createElement('li');
+    placeholder.className = 'drop-placeholder';
+    if (beforeId) {
+      groupList.insertBefore(placeholder, groupList.querySelector('.item[data-id="' + beforeId + '"]'));
+    } else {
+      groupList.appendChild(placeholder);
+    }
+    group.classList.add('is-drop');
+  }
+
+  function endDrag(cancelled) {
+    var targetGroup = drag.targetGroup;
+    var beforeId = drag.beforeId;
+    var id = drag.id;
+
+    clearDrop();
+    if (drag.ghost) drag.ghost.remove();
+    if (drag.sourceLi) drag.sourceLi.classList.remove('drag-source');
+    document.body.classList.remove('drag-active');
+    try { $('#list').releasePointerCapture(drag.pointerId); } catch (err) {}
+
+    drag.active = false;
+    drag.ghost = null;
+    drag.sourceLi = null;
+    drag.targetGroup = null;
+    drag.beforeId = null;
+    drag.endAt = Date.now();
+
+    if (cancelled || !targetGroup) { render(); return; }
+
+    var idx = state.items.findIndex(function (x) { return x.id === id; });
+    if (idx < 0) { render(); return; }
+    var it = state.items[idx];
+    it.bucket = targetGroup;
+    state.items.splice(idx, 1);
+
+    var insertAt;
+    if (beforeId) {
+      insertAt = state.items.findIndex(function (x) { return x.id === beforeId; });
+      if (insertAt < 0) insertAt = state.items.length;
+    } else {
+      // 落到目标组末尾：定位该组最后一项之后
+      insertAt = state.items.length;
+      for (var i = 0; i < state.items.length; i++) {
+        var x = state.items[i];
+        if (x.kind !== 'note' && !x.done && bucketOf(x) === targetGroup) insertAt = i + 1;
+      }
+    }
+    state.items.splice(insertAt, 0, it);
+    render();
+    saveOrder();
+  }
+
+  async function saveOrder() {
+    var order = state.items
+      .filter(function (x) { return x.kind !== 'note' && !x.done; })
+      .map(function (x) { return { id: x.id, bucket: bucketOf(x) }; });
+    try {
+      await api('POST', '/api/items/order', { order: order });
+    } catch (err) {
+      toast('顺序保存失败：' + err.message);
     }
   }
 
@@ -1403,6 +1678,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
 
     $('#btnMic').addEventListener('click', toggleMic);
     bindHoldMic();
+    bindDrag();
     $('#btnClear').addEventListener('click', function () {
       var input = $('#aiInput');
       input.value = '';
@@ -1487,7 +1763,8 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
         e.target.reset();
         $('#manualForm').classList.add('hidden');
         if (r.item) {
-          state.items.push(r.item);
+          if (isNote) state.items.push(r.item);
+          else state.items.unshift(r.item);
           state.fresh = new Set([r.item.id]);
           render();
           setTimeout(function () { state.fresh.clear(); render(); }, 2400);
@@ -1522,12 +1799,16 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
 
     /* 列表：点击 */
     $('#list').addEventListener('click', async function (e) {
+      // 拖拽刚结束时浏览器补的 click 直接吞掉，避免误展开/误勾选
+      if (Date.now() - drag.endAt < 350) return;
       var hit = e.target.closest('[data-act]');
       if (!hit) return;
       var li = hit.closest('.item');
       var id = li && li.dataset.id;
       var act = hit.dataset.act;
       var it = state.items.find(function (x) { return x.id === id; });
+
+      if (act === 'grip') return;
 
       if (act === 'toggle') {
         if (state.editing === id) return;

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>演示 · 待办马上做/等待分组与拖拽</title>
+<style>
+:root{
+  --bg:#f2f3ef;--card:#ffffff;--ink:#171a18;--muted:#6f7773;--faint:#9aa19d;
+  --line:#e5e7e2;--line-2:#eff0ec;--accent:#0f6f5a;--accent-soft:#e9f3ee;
+  --danger:#b4432c;--danger-soft:#fbeee9;--radius:14px;
+  --shadow:0 1px 2px rgba(23,26,24,.05), 0 10px 26px -18px rgba(23,26,24,.35);
+}
+*{box-sizing:border-box}
+body{margin:0;padding:0 16px 72px;background:var(--bg);color:var(--ink);
+  font-family:"Segoe UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-size:15px;line-height:1.55}
+.wrap{max-width:740px;margin:0 auto}
+button{font-family:inherit;font-size:inherit;cursor:pointer}
+input,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
+.hidden{display:none !important}
+.demo-banner{background:var(--accent-soft);border:1px solid #cfe4da;color:#0c5a4a;border-radius:12px;padding:10px 14px;font-size:13px;margin-top:16px;line-height:1.7}
+.demo-banner b{font-weight:600}
+h1{font-size:20px;margin:18px 0 0}
+.sub{font-size:12.5px;color:var(--muted);margin-top:3px}
+.composer{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-top:16px}
+#aiInput{width:100%;border:0;outline:0;resize:vertical;min-height:60px;background:transparent;line-height:1.65;font-size:16px}
+#aiInput::placeholder{color:var(--faint)}
+.c-bar{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line-2);padding-top:12px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px;transition:.15s;white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.send{margin-left:auto;padding:9px 18px;font-weight:600}
+.toolbar{display:flex;align-items:center;gap:10px;margin:22px 0 12px;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--muted);border-radius:999px;padding:6px 13px;font-size:13.5px;transition:.15s}
+.seg button.on{background:var(--accent);color:#fff}
+.group{list-style:none}
+.group-head{display:flex;align-items:center;gap:10px;margin:20px 2px 8px;color:var(--faint);font-size:12.5px}
+.group-head::after{content:"";flex:1;height:1px;background:var(--line)}
+.group-title{font-weight:600;color:var(--muted)}
+.group-title .count{color:var(--faint);font-weight:400}
+ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+ul.group-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 1px 2px rgba(23,26,24,.04)}
+.row{display:flex;align-items:flex-start;gap:12px;padding:13px 14px;cursor:pointer;min-height:56px}
+.check{flex:0 0 auto;width:26px;height:26px;margin-top:1px;border-radius:50%;border:1.5px solid #cfd4cd;background:transparent;display:grid;place-items:center;padding:0;transition:.15s;position:relative}
+.check svg{width:15px;height:15px;stroke:#fff;stroke-width:2.6;fill:none;stroke-linecap:round;opacity:0;transition:.15s;transform:scale(.7)}
+.check.on{background:var(--accent);border-color:var(--accent)}
+.check.on svg{opacity:1;transform:scale(1)}
+.main{flex:1;min-width:0}
+.title{font-size:15.5px;font-weight:600}
+.brief{font-size:13px;color:var(--muted);margin-top:3px}
+.grip{flex:0 0 auto;width:26px;height:26px;margin-top:2px;padding:0;border:0;background:transparent;color:var(--faint);display:grid;place-items:center;border-radius:8px;touch-action:none;cursor:grab;opacity:.55;transition:.15s}
+.grip:hover{color:var(--accent);opacity:1;background:#f4faf7}
+.grip:active{cursor:grabbing}
+.grip svg{width:18px;height:18px;fill:currentColor}
+.item:hover .grip{opacity:1}
+@media (hover:none){.grip{opacity:.8}}
+.group-drop-hint{display:none;list-style:none;border:1.5px dashed var(--line);border-radius:12px;min-height:46px;color:var(--faint);font-size:13px;place-items:center;background:#fbfbf9}
+body.drag-active .group-drop-hint{display:grid}
+.group.is-drop .group-drop-hint{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.drop-placeholder{list-style:none;height:5px;border-radius:99px;background:var(--accent);margin:2px 0}
+.group.is-drop > .group-head{color:var(--accent)}
+.item.drag-source{visibility:hidden}
+.drag-ghost{position:fixed;top:0;left:0;z-index:80;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 18px 40px -14px rgba(23,26,24,.4);transform:rotate(1.4deg);opacity:.96;overflow:hidden}
+body.drag-active{user-select:none;-webkit-user-select:none}
+.item.is-done .title{color:var(--faint);text-decoration:line-through}
+.item.is-done .brief{color:var(--faint)}
+.empty{text-align:center;padding:40px 16px;color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>待办分组演示</h1>
+  <div class="sub">全部视图首屏同屏展示马上做 / 等待 / 已完成，支持拖拽</div>
+  <div class="demo-banner">
+    <b>模拟边界：</b>本页为纯前端演示，数据为内置模拟数据，刷新即还原；分组、拖拽排序、完成勾选全部在浏览器本地运行。
+    真实页面中拖拽落位后会调用 <code>POST /api/items/order</code> 把顺序与分组持久化到服务端，新待办默认进入「马上做」。
+  </div>
+
+  <div class="composer">
+    <textarea id="aiInput" placeholder="输入一条待办，点「记一下」会进马上做（演示）"></textarea>
+    <div class="c-bar">
+      <button class="btn primary send" id="btnSend" type="button">记一下</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="seg" id="seg">
+      <button data-filter="all" class="on">全部</button>
+      <button data-filter="now">马上做</button>
+      <button data-filter="waiting">等待</button>
+      <button data-filter="done">已完成</button>
+    </div>
+  </div>
+
+  <ul class="list" id="list"></ul>
+  <div class="empty hidden" id="empty">这个分组暂时没有事项</div>
+</div>
+
+<script>
+(function () {
+  var seq = 100;
+  function nowMinute() {
+    var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function $(s) { return document.querySelector(s); }
+
+  var state = {
+    filter: 'all',
+    items: [
+      { id: 't1', title: '整理本周 AI 项目周报', brief: '汇总 SDK 接入与测试进展', done: false, done_at: '', created: nowMinute(), bucket: 'now' },
+      { id: 't2', title: '回复猎头的岗位推荐', brief: '', done: false, done_at: '', created: nowMinute(), bucket: 'now' },
+      { id: 't3', title: '更新作品集网站案例', brief: '补充两个全栈项目', done: false, done_at: '', created: nowMinute(), bucket: 'waiting' },
+      { id: 't4', title: '预约车辆保养', brief: '', done: false, done_at: '', created: nowMinute(), bucket: 'waiting' },
+      { id: 't5', title: '提交季度复盘文档', brief: '', done: true, done_at: nowMinute(), created: nowMinute(), bucket: 'now' }
+    ]
+  };
+
+  function bucketOf(it) { return it.bucket === 'waiting' ? 'waiting' : 'now'; }
+  function openTodos(bucket) {
+    return state.items.filter(function (i) { return !i.done && bucketOf(i) === bucket; });
+  }
+  function doneTodos() {
+    return state.items.filter(function (i) { return i.done; })
+      .sort(function (a, b) { return String(b.done_at || '').localeCompare(String(a.done_at || '')); });
+  }
+
+  function cardHtml(it) {
+    var cls = 'item' + (it.done ? ' is-done' : '');
+    return '<li class="' + cls + '" data-id="' + it.id + '">'
+      + '<div class="row" data-act="toggle">'
+      + '  <button class="check ' + (it.done ? 'on' : '') + '" type="button" data-act="done" aria-label="切换完成">'
+      + '    <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'
+      + '  <div class="main"><span class="title">' + esc(it.title) + '</span>'
+      + (it.brief ? '<div class="brief">' + esc(it.brief) + '</div>' : '') + '</div>'
+      + (it.done ? '' : '  <button class="grip" type="button" data-act="grip" aria-label="拖动调整顺序">'
+      + '    <svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg></button>')
+      + '</div></li>';
+  }
+
+  function groupHtml(group, items, opts) {
+    var head = opts.head === false
+      ? '<div class="group-head">' + esc(opts.title) + '</div>'
+      : '<div class="group-head group-title">' + esc(opts.title) + '<span class="count"> ' + items.length + '</span></div>';
+    var body = items.length ? items.map(cardHtml).join('') : '<li class="group-drop-hint">拖事项到这里</li>';
+    return '<li class="group" data-group="' + group + '">' + head
+      + '<ul class="group-list">' + body + '</ul></li>';
+  }
+
+  function render() {
+    var nowList = openTodos('now'), waitingList = openTodos('waiting'), doneList = doneTodos();
+    var f = state.filter, html = '', shown = 0;
+    if (f === 'all') {
+      html += groupHtml('now', nowList, { title: '马上做' });
+      html += groupHtml('waiting', waitingList, { title: '等待' });
+      html += groupHtml('done', doneList, { title: '已完成' });
+      shown = state.items.length;
+    } else if (f === 'now') {
+      html += groupHtml('now', nowList, { title: '马上做', head: false });
+      shown = nowList.length;
+    } else if (f === 'waiting') {
+      html += groupHtml('waiting', waitingList, { title: '等待', head: false });
+      shown = waitingList.length;
+    } else {
+      html += groupHtml('done', doneList, { title: '已完成', head: false });
+      shown = doneList.length;
+    }
+    $('#list').innerHTML = html;
+    $('#empty').classList.toggle('hidden', shown > 0);
+  }
+
+  /* ---------- 拖拽 ---------- */
+  var drag = { active: false, id: null, pointerId: null, startX: 0, startY: 0, ghost: null, sourceLi: null, endAt: 0, targetGroup: null, beforeId: null };
+  function isFormControl(el) { return !!el.closest('button,input,textarea,a,select,form'); }
+
+  function bindDrag() {
+    var list = $('#list');
+    list.addEventListener('contextmenu', function (e) {
+      if (drag.active || e.target.closest('.grip')) e.preventDefault();
+    });
+    list.addEventListener('pointerdown', function (e) {
+      if (drag.active) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      var row = e.target.closest('.row');
+      if (!row) return;
+      var li = row.closest('.item');
+      if (!li || li.classList.contains('is-done')) return;
+      var id = li.dataset.id;
+      if (e.target.closest('.grip')) { e.preventDefault(); startDrag(e, li, id); return; }
+      if (isFormControl(e.target)) return;
+      var downEvent = e, downLi = li, timer;
+      drag.pointerId = e.pointerId; drag.startX = e.clientX; drag.startY = e.clientY;
+      timer = setTimeout(function () { startDrag(downEvent, downLi, id); }, 240);
+      drag._timer = timer;
+    });
+    list.addEventListener('pointermove', function (e) {
+      if (drag._timer && !drag.active) {
+        if (Math.abs(e.clientX - drag.startX) > 8 || Math.abs(e.clientY - drag.startY) > 8) {
+          clearTimeout(drag._timer); drag._timer = null;
+        }
+        return;
+      }
+      if (!drag.active || e.pointerId !== drag.pointerId) return;
+      e.preventDefault();
+      moveGhost(e);
+    });
+    list.addEventListener('pointerup', function (e) {
+      if (drag._timer) { clearTimeout(drag._timer); drag._timer = null; return; }
+      if (drag.active && e.pointerId === drag.pointerId) { e.preventDefault(); endDrag(false); }
+    });
+    list.addEventListener('pointercancel', function () {
+      if (drag._timer) { clearTimeout(drag._timer); drag._timer = null; }
+      if (drag.active) endDrag(true);
+    });
+  }
+
+  function startDrag(e, li, id) {
+    drag.active = true; drag.id = id; drag.pointerId = e.pointerId; drag.sourceLi = li;
+    drag.startX = e.clientX; drag.startY = e.clientY; drag.targetGroup = null; drag.beforeId = null;
+    var rect = li.getBoundingClientRect();
+    var ghost = li.cloneNode(true);
+    ghost.classList.add('drag-ghost');
+    ghost.style.width = rect.width + 'px';
+    ghost.style.left = rect.left + 'px';
+    ghost.style.top = rect.top + 'px';
+    document.body.appendChild(ghost);
+    drag.ghost = ghost;
+    li.classList.add('drag-source');
+    document.body.classList.add('drag-active');
+    try { $('#list').setPointerCapture(e.pointerId); } catch (err) {}
+  }
+  function clearDrop() {
+    document.querySelectorAll('.group.is-drop').forEach(function (x) { x.classList.remove('is-drop'); });
+    document.querySelectorAll('.drop-placeholder').forEach(function (x) { x.remove(); });
+    drag.beforeId = null;
+  }
+  function moveGhost(e) {
+    var rect = drag.sourceLi.getBoundingClientRect();
+    drag.ghost.style.top = (rect.top + e.clientY - drag.startY) + 'px';
+    drag.ghost.style.left = (rect.left + e.clientX - drag.startX) + 'px';
+    drag.ghost.style.display = 'none';
+    var hit = document.elementFromPoint(e.clientX, e.clientY);
+    drag.ghost.style.display = '';
+    if (!hit) { clearDrop(); drag.targetGroup = null; return; }
+    var group = hit.closest('.group');
+    if (!group || group.dataset.group === 'done') { clearDrop(); drag.targetGroup = null; return; }
+    drag.targetGroup = group.dataset.group;
+    var groupList = group.querySelector('.group-list');
+    var items = Array.prototype.slice.call(groupList.querySelectorAll('.item:not(.drag-source)'));
+    var beforeId = null;
+    for (var i = 0; i < items.length; i++) {
+      var r = items[i].getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) { beforeId = items[i].dataset.id; break; }
+    }
+    drag.beforeId = beforeId;
+    document.querySelectorAll('.group.is-drop').forEach(function (x) { x.classList.remove('is-drop'); });
+    var placeholder = document.createElement('li');
+    placeholder.className = 'drop-placeholder';
+    if (beforeId) groupList.insertBefore(placeholder, groupList.querySelector('.item[data-id="' + beforeId + '"]'));
+    else groupList.appendChild(placeholder);
+    group.classList.add('is-drop');
+  }
+  function endDrag(cancelled) {
+    var targetGroup = drag.targetGroup, beforeId = drag.beforeId, id = drag.id;
+    clearDrop();
+    if (drag.ghost) drag.ghost.remove();
+    if (drag.sourceLi) drag.sourceLi.classList.remove('drag-source');
+    document.body.classList.remove('drag-active');
+    try { $('#list').releasePointerCapture(drag.pointerId); } catch (err) {}
+    drag.active = false; drag.ghost = null; drag.sourceLi = null; drag.targetGroup = null; drag.beforeId = null;
+    drag.endAt = Date.now();
+    if (cancelled || !targetGroup) { render(); return; }
+    var idx = state.items.findIndex(function (x) { return x.id === id; });
+    if (idx < 0) { render(); return; }
+    var it = state.items[idx];
+    it.bucket = targetGroup;
+    state.items.splice(idx, 1);
+    var insertAt;
+    if (beforeId) {
+      insertAt = state.items.findIndex(function (x) { return x.id === beforeId; });
+      if (insertAt < 0) insertAt = state.items.length;
+    } else {
+      insertAt = state.items.length;
+      for (var i = 0; i < state.items.length; i++) {
+        var x = state.items[i];
+        if (!x.done && bucketOf(x) === targetGroup) insertAt = i + 1;
+      }
+    }
+    state.items.splice(insertAt, 0, it);
+    render();
+  }
+
+  /* ---------- 事件 ---------- */
+  $('#seg').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-filter]');
+    if (!b) return;
+    state.filter = b.dataset.filter;
+    document.querySelectorAll('#seg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    render();
+  });
+  $('#list').addEventListener('click', function (e) {
+    if (Date.now() - drag.endAt < 350) return;
+    var hit = e.target.closest('[data-act]');
+    if (!hit) return;
+    var li = hit.closest('.item'), id = li.dataset.id, act = hit.dataset.act;
+    var it = state.items.find(function (x) { return x.id === id; });
+    if (act === 'grip') return;
+    if (act === 'done') {
+      it.done = !it.done;
+      it.done_at = it.done ? nowMinute() : '';
+      if (!it.done) it.bucket = 'now';
+      render();
+    }
+  });
+  $('#btnSend').addEventListener('click', function () {
+    var text = $('#aiInput').value.trim();
+    if (!text) return;
+    state.items.unshift({ id: 'd' + (++seq), title: text, brief: '', done: false, done_at: '', created: nowMinute(), bucket: 'now' });
+    $('#aiInput').value = '';
+    render();
+  });
+
+  bindDrag();
+  render();
+})();
+</script>
+</body>
+</html>

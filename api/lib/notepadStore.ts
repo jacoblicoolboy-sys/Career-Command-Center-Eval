@@ -32,6 +32,8 @@ export type LegacyItem = {
   kind: "todo" | "note";
   /** 旧数据可能没有此字段；新事项目前支持“健康”标签。 */
   tags?: string[];
+  /** 待办分组：now=马上做，waiting=等待；老数据缺省时按马上做处理。已完成事项不依赖该字段。 */
+  bucket?: "now" | "waiting";
 };
 
 export type LegacyConfig = {
