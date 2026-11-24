@@ -62,6 +62,7 @@ function buildItem(input: {
   kind?: unknown;
   tags?: unknown;
   autoHealth?: boolean;
+  bucket?: unknown;
 }): LegacyItem {
   const title = String(input.title ?? "").replace(/\s+/g, " ").trim();
   const brief = String(input.brief ?? "").trim().slice(0, 120);
@@ -70,6 +71,7 @@ function buildItem(input: {
   if (input.autoHealth !== false && tags.length === 0) {
     tags.push(...healthTagsForText(title, brief, detail));
   }
+  const kind = input.kind === "note" ? "note" : "todo";
   return {
     id: makeId(),
     title: title.slice(0, 60) || "未命名事项",
@@ -80,9 +82,18 @@ function buildItem(input: {
     done_at: "",
     created: nowMinute(),
     source: input.source || "manual",
-    kind: input.kind === "note" ? "note" : "todo",
+    kind,
     tags,
+    // 新待办默认进「马上做」；记录（note）不使用该字段。
+    bucket: kind === "todo" ? normalizeBucket(input.bucket) ?? "now" : undefined,
   };
+}
+
+function normalizeBucket(value: unknown): "now" | "waiting" | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const raw = String(value).trim().toLowerCase();
+  if (raw === "now" || raw === "waiting") return raw;
+  return undefined;
 }
 
 function maskKey(key: string): string {
@@ -675,10 +686,16 @@ notepadLegacyRoutes.post("/items", async (c) => {
     kind: body.kind || "todo",
     tags: body.tags,
     autoHealth: !("tags" in body),
+    bucket: body.bucket,
   });
   const created = await withNotepadLock(async () => {
     const state = await loadState();
-    state.items.push(item);
+    if (item.kind === "todo") {
+      // 新待办插到最前，落在「马上做」组顶部；记录仍追加到末尾。
+      state.items.unshift(item);
+    } else {
+      state.items.push(item);
+    }
     await saveState(state);
     return item;
   });
@@ -696,6 +713,39 @@ notepadLegacyRoutes.post("/items/clear-done", async (c) => {
     return done;
   });
   return c.json({ removed });
+});
+
+/**
+ * 拖拽落位：前端把「马上做 / 等待」两个组的全部未完成待办按当前顺序回传，
+ * 每项带最新 bucket。服务端更新分组并按回传顺序重排，其余项（已完成、记录）
+ * 保持原有相对顺序跟在后面。
+ */
+notepadLegacyRoutes.post("/items/order", async (c) => {
+  const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
+  if ("__error" in body) return c.json({ error: body.__error }, 400);
+  if (!Array.isArray(body.order)) return c.json({ error: "order 不是数组" }, 400);
+  const result = await withNotepadLock(async () => {
+    const state = await loadState();
+    const byId = new Map(state.items.map((it) => [it.id, it]));
+    const moved: LegacyItem[] = [];
+    for (const entry of (body.order as unknown[]).slice(0, 1000)) {
+      if (!entry || typeof entry !== "object") continue;
+      const raw = entry as Record<string, unknown>;
+      const id = String(raw.id || "").trim();
+      const item = byId.get(id);
+      if (!item || item.kind !== "todo" || item.done) continue;
+      item.bucket = normalizeBucket(raw.bucket) ?? "now";
+      moved.push(item);
+    }
+    if (moved.length > 0) {
+      const movedIds = new Set(moved.map((it) => it.id));
+      const rest = state.items.filter((it) => !movedIds.has(it.id));
+      state.items = [...moved, ...rest];
+      await saveState(state);
+    }
+    return { items: state.items };
+  });
+  return c.json(result);
 });
 
 /**
@@ -740,6 +790,7 @@ notepadLegacyRoutes.post("/items/import", async (c) => {
         source: ["manual", "voice", "ai", "local", "import"].includes(String(raw.source)) ? String(raw.source) : "manual",
         kind: raw.kind === "note" ? "note" : "todo",
         tags: normalizeTags(raw.tags),
+        bucket: raw.kind === "note" ? undefined : normalizeBucket(raw.bucket) ?? "now",
       });
       existing.add(id);
       imported += 1;
@@ -766,9 +817,15 @@ notepadLegacyRoutes.patch("/items/:id", async (c) => {
     if ("detail" in body) item.detail = String(body.detail ?? "").trim().slice(0, 3000);
     if ("due" in body) item.due = normalizeDue(body.due);
     if ("tags" in body) item.tags = normalizeTags(body.tags);
+    if ("bucket" in body) {
+      const bucket = normalizeBucket(body.bucket);
+      if (bucket) item.bucket = bucket;
+    }
     if ("done" in body) {
       item.done = Boolean(body.done);
       item.done_at = item.done ? nowMinute() : "";
+      // 取消完成回到待办时，默认回到「马上做」（除非本次请求同时指定了分组）。
+      if (!item.done) item.bucket = normalizeBucket(body.bucket) ?? "now";
     }
     await saveState(state);
     return item;
@@ -848,7 +905,8 @@ notepadLegacyRoutes.post("/ai", async (c) => {
           : `AI 调用失败（${err}），已用本地规则记下。`;
       }
     }
-    state.items.push(...items);
+    // AI 新待办同样落到「马上做」组顶部，保持数组顺序与界面一致。
+    state.items.unshift(...items);
     await saveState(state);
     return { reply, items, mode, notice };
   });
