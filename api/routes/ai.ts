@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { getModelOverride, loadModelSettings } from "../lib/modelSettingsStore";
 
 const DEFAULT_BASE_URL = "https://api.siliconflow.cn/v1";
 const DEFAULT_MODEL = "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B";
@@ -86,7 +87,7 @@ const cache = new Map<string, CacheEntry>();
 
 export const aiRoutes = new Hono();
 
-export function modelOptions(): AiModelOption[] {
+function configuredModelOptions(): AiModelOption[] {
   const fallback = [{ ...DEFAULT_MODEL_OPTION, id: process.env.AI_MODEL || DEFAULT_MODEL }];
   const raw = process.env.AI_MODELS_JSON;
   if (!raw) return fallback;
@@ -116,9 +117,25 @@ export function modelOptions(): AiModelOption[] {
   }
 }
 
+/** 环境变量提供基础白名单，模型控制台保存的当前模型会自动并入白名单。 */
+export function modelOptions(): AiModelOption[] {
+  const options = configuredModelOptions();
+  const selected = getModelOverride("resume");
+  if (selected && !options.some(option => option.id === selected)) {
+    options.unshift({
+      ...DEFAULT_MODEL_OPTION,
+      id: selected,
+      name: selected.split("/").pop() || selected,
+      description: "由「模型与 API」面板保存的当前模型。",
+    });
+  }
+  return options;
+}
+
 export function aiConfig(requestedModel?: string) {
   const options = modelOptions();
-  const option = options.find((item) => item.id === requestedModel) || options[0];
+  const effectiveRequest = requestedModel || getModelOverride("resume");
+  const option = options.find((item) => item.id === effectiveRequest) || options[0];
   if (requestedModel && option.id !== requestedModel) {
     throw Object.assign(new Error("这个模型尚未在网站服务端开放，请从列表中选择。"), { status: 400 });
   }
@@ -265,7 +282,7 @@ function extractJson(text: string): unknown {
 
 function cacheKey(input: z.infer<typeof requestSchema>) {
   return createHash("sha256")
-    .update(JSON.stringify([input.resumeText, input.jobText, input.role || "", input.company || "", input.model || modelOptions()[0]?.id || DEFAULT_MODEL]))
+    .update(JSON.stringify([input.resumeText, input.jobText, input.role || "", input.company || "", input.model || getModelOverride("resume") || modelOptions()[0]?.id || DEFAULT_MODEL]))
     .digest("hex");
 }
 
@@ -361,6 +378,7 @@ async function callModel(input: z.infer<typeof requestSchema>) {
 }
 
 aiRoutes.post("/resume", bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ error: "请求内容过大。" }, 413) }), async (c) => {
+  await loadModelSettings().catch(() => undefined);
   const ip = clientIp(c);
   const gate = allowRequest(ip);
   if (!gate.allowed) {
@@ -392,9 +410,10 @@ aiRoutes.post("/resume", bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json
   }
 });
 
-aiRoutes.get("/models", (c) => {
+aiRoutes.get("/models", async (c) => {
+  await loadModelSettings().catch(() => undefined);
   const options = modelOptions();
-  const defaultModel = options[0]?.id || DEFAULT_MODEL;
+  const defaultModel = aiConfig().model;
   return c.json({
     defaultModel,
     models: options.map((option) => {
@@ -412,7 +431,8 @@ aiRoutes.get("/models", (c) => {
   });
 });
 
-aiRoutes.get("/status", (c) => {
+aiRoutes.get("/status", async (c) => {
+  await loadModelSettings().catch(() => undefined);
   const { apiKey, baseUrl, model } = aiConfig();
   return c.json({
     configured: Boolean(apiKey),

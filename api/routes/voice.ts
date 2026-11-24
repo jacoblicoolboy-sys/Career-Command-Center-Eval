@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { getModelOverride, loadModelSettings } from "../lib/modelSettingsStore";
 
 const DEFAULT_VOICE_TYPE = 101016;
 const ASR_HOST = "asr.cloud.tencent.com";
@@ -69,7 +70,7 @@ function clampNumber(value: string | undefined, fallback: number, min: number, m
   return Math.min(max, Math.max(min, Math.floor(parsed)));
 }
 
-function config(): VoiceConfig {
+export function config(): VoiceConfig {
   return {
     appId: process.env.TENCENT_VOICE_APP_ID || "",
     secretId: process.env.TENCENT_SECRET_ID || "",
@@ -77,10 +78,10 @@ function config(): VoiceConfig {
     voiceType: Number(process.env.TENCENT_VOICE_TYPE) || DEFAULT_VOICE_TYPE,
     llmBaseUrl: (process.env.VOICE_LLM_BASE_URL || "").replace(/\/+$/, ""),
     llmApiKey: process.env.VOICE_LLM_API_KEY || "",
-    llmModel: process.env.VOICE_LLM_MODEL || "deepseek-v4-pro",
+    llmModel: getModelOverride("voice-company") || process.env.VOICE_LLM_MODEL || "deepseek-v4-pro",
     fallbackBaseUrl: (process.env.VOICE_LLM_FALLBACK_BASE_URL || process.env.AI_BASE_URL || "https://api.siliconflow.cn/v1").replace(/\/+$/, ""),
     fallbackApiKey: process.env.VOICE_LLM_FALLBACK_API_KEY || process.env.SILICONFLOW_API_KEY || process.env.AI_API_KEY || "",
-    fallbackModel: process.env.VOICE_LLM_FALLBACK_MODEL || process.env.AI_MODEL || "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
+    fallbackModel: getModelOverride("voice-fallback") || process.env.VOICE_LLM_FALLBACK_MODEL || process.env.AI_MODEL || "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
     searchTimeoutMs: clampNumber(process.env.VOICE_SEARCH_TIMEOUT_MS, 5000, 1200, 15_000),
     // 腾讯云一次性合成接口对文本长度较敏感；服务端兜底切短，浏览器端会按首句更激进地切分。
     ttsChunkChars: clampNumber(process.env.VOICE_TTS_CHUNK_CHARS, 100, 40, 140),
@@ -88,7 +89,7 @@ function config(): VoiceConfig {
   };
 }
 
-function configured(cfg: VoiceConfig = config()) {
+export function configured(cfg: VoiceConfig = config()) {
   return {
     asr: Boolean(cfg.appId && cfg.secretId && cfg.secretKey),
     llm: Boolean((cfg.llmBaseUrl && cfg.llmApiKey) || (cfg.fallbackBaseUrl && cfg.fallbackApiKey)),
@@ -116,7 +117,8 @@ export function getMockFlags(cfg: VoiceConfig = config()): MockFlags {
   };
 }
 
-voiceRoutes.get("/status", (c) => {
+voiceRoutes.get("/status", async (c) => {
+  await loadModelSettings().catch(() => undefined);
   const cfg = config();
   const mock = getMockFlags(cfg);
   return c.json({
@@ -169,6 +171,7 @@ voiceRoutes.get("/asr-sign", (c) => {
 });
 
 voiceRoutes.post("/llm-chat", bodyCap, async (c) => {
+  await loadModelSettings().catch(() => undefined);
   const cfg = config();
   const parsed = chatSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
@@ -214,6 +217,7 @@ voiceRoutes.post("/llm-chat", bodyCap, async (c) => {
 });
 
 voiceRoutes.post("/llm-stream", bodyCap, async (c) => {
+  await loadModelSettings().catch(() => undefined);
   const cfg = config();
   const parsed = chatSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {

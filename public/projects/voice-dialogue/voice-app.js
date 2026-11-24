@@ -2182,6 +2182,14 @@
     renderState();
     addChatMsg("assistant", "你好，我是语音助手。点击「开始对话」并允许麦克风；也可以点「模拟一句」先体验状态机、分句播报和打断。");
     loadVoiceStatus();
+    if ("BroadcastChannel" in window) {
+      var modelChannel = new BroadcastChannel("career-model-settings");
+      modelChannel.addEventListener("message", function (event) {
+        if (event.data && (event.data.target === "voice-company" || event.data.target === "voice-fallback")) {
+          loadVoiceStatus();
+        }
+      });
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
