@@ -18,21 +18,6 @@ module.exports = {
         warn: "#b45309",
         crit: "#dc2626",
         dim: "#5b6b85",
-        // 项目进度看板专用配色（沙盘作战图）：暖纸底 + 松绿主色 + 赭石/橄榄/砖红状态色。
-        // 只在 board-* 前缀下使用，其他板块仍走上面的站点令牌，互不影响。
-        board: {
-          ink: "#ede4d3",
-          panel: "#fbf7ed",
-          panel2: "#e4d8c0",
-          line: "#d3c2a3",
-          live: "#1b6b5a",
-          safe: "#4c6b2f",
-          warn: "#9a6414",
-          crit: "#a3382b",
-          dim: "#77674f",
-          text: "#211b12",
-          strong: "#3e3325",
-        },
         slate: {
           100: "#12141f",
           200: "#232c42",
