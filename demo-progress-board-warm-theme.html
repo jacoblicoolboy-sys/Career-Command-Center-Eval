@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>项目进度看板 · 沙盘配色 · 演示</title>
+<style>
+  /* 真实页面取色来自 tailwind.config.js 的 board 色组；这里用同名变量复刻，数值一致 */
+  :root{
+    --ink:#ede4d3; --panel:#fbf7ed; --panel2:#e4d8c0; --line:#d3c2a3;
+    --live:#1b6b5a; --safe:#4c6b2f; --warn:#9a6414; --crit:#a3382b;
+    --dim:#77674f; --head:#211b12; --body:#3e3325;
+    --live-a10:rgba(27,107,90,.10); --live-a15:rgba(27,107,90,.15); --live-a30:rgba(27,107,90,.30);
+    --safe-a10:rgba(76,107,47,.10); --safe-a15:rgba(76,107,47,.15); --safe-a30:rgba(76,107,47,.30);
+    --warn-a05:rgba(154,100,20,.05); --warn-a10:rgba(154,100,20,.10); --warn-a30:rgba(154,100,20,.30);
+    --crit-a05:rgba(163,56,43,.05); --crit-a10:rgba(163,56,43,.10); --crit-a30:rgba(163,56,43,.30);
+    --dim-a10:rgba(119,103,79,.10); --dim-a30:rgba(119,103,79,.30);
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:"JetBrains Mono","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    --shadow:0 1px 2px 0 rgba(33,27,18,.06);
+  }
+  /* 旧配色（演示对比用，真实页面已不再使用） */
+  :root.old{
+    --ink:#f5f6f9; --panel:#ffffff; --panel2:#eef1f7; --line:#e0e5f0;
+    --live:#0891b2; --safe:#059669; --warn:#b45309; --crit:#dc2626;
+    --dim:#5b6b85; --head:#12141f; --body:#232c42;
+    --live-a10:rgba(8,145,178,.10); --live-a15:rgba(8,145,178,.15); --live-a30:rgba(8,145,178,.30);
+    --safe-a10:rgba(5,150,105,.10); --safe-a15:rgba(5,150,105,.15); --safe-a30:rgba(5,150,105,.30);
+    --warn-a05:rgba(180,83,9,.05); --warn-a10:rgba(180,83,9,.10); --warn-a30:rgba(180,83,9,.30);
+    --crit-a05:rgba(220,38,38,.05); --crit-a10:rgba(220,38,38,.10); --crit-a30:rgba(220,38,38,.30);
+    --dim-a10:rgba(91,107,133,.10); --dim-a30:rgba(91,107,133,.30);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:var(--body);font-family:var(--sans);font-size:16px;line-height:1.5}
+  .mono{font-family:var(--mono)}
+  .wrap{max-width:1152px;margin:0 auto;padding:24px 16px 64px}
+  .demo-note{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;
+    font-family:var(--mono);font-size:11px;color:var(--dim);border:1px solid var(--line);
+    background:var(--panel);border-radius:6px;padding:8px 12px;margin-bottom:24px}
+  .demo-note b{color:var(--head);font-weight:600}
+  .swatch{display:inline-flex;gap:6px;margin-left:6px}
+  .swatch i{width:12px;height:12px;border-radius:2px;display:block}
+
+  /* 顶部标题栏 */
+  .head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;
+    border-bottom:1px solid var(--line);padding-bottom:20px}
+  .label-tech{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
+  h1{margin:8px 0 0;font-size:26px;font-weight:600;line-height:1.2;letter-spacing:-.01em;color:var(--head)}
+  .subdesc{margin:4px 0 0;font-size:14px;color:var(--dim)}
+  .pill{display:inline-flex;align-items:center;gap:6px;margin-top:12px;border:1px solid var(--line);
+    background:var(--panel);border-radius:999px;padding:4px 10px;font-family:var(--mono);font-size:11px;color:var(--safe)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--safe);animation:pulse 1.5s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.8)}}
+  .acts{display:flex;flex-wrap:wrap;gap:8px}
+  .btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:6px;
+    border:1px solid var(--line);background:var(--panel);color:var(--body);font-family:var(--mono);font-size:13px;
+    cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+  .btn:hover{background:var(--panel2)}
+  .btn.primary{border-color:var(--live);background:var(--live);color:#fbf7ed}
+  .btn.primary:hover{filter:brightness(1.08)}
+  .btn.ghost{border-color:transparent;background:transparent}
+  .btn.sm{height:32px;padding:0 10px;font-size:11px}
+  .btn.icon{width:32px;height:32px;padding:0;justify-content:center}
+
+  /* 归档筛选 */
+  .filter{display:flex;width:max-content;align-items:center;height:36px;border:1px solid var(--line);background:var(--panel);
+    border-radius:6px;padding:3px;margin:24px 0 16px}
+  .fbtn{height:100%;padding:0 12px;border:0;background:transparent;border-radius:4px;cursor:pointer;
+    font-family:var(--mono);font-size:12px;color:var(--dim);transition:background .15s,color .15s}
+  .fbtn:hover{color:var(--body)}
+  .fbtn.on-live{background:var(--live-a15);color:var(--live)}
+  .fbtn.on-safe{background:var(--safe-a15);color:var(--safe)}
+
+  /* 项目 tab */
+  .tabs{display:inline-flex;align-items:center;height:36px;max-width:100%;overflow-x:auto;
+    border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:3px;margin-bottom:16px}
+  .tab{flex-shrink:0;height:100%;padding:0 12px;border:1px solid transparent;background:transparent;border-radius:4px;
+    cursor:pointer;font-family:var(--mono);font-size:12px;letter-spacing:.02em;color:var(--dim);white-space:nowrap}
+  .tab.on{border-color:var(--live-a30);background:var(--live-a10);color:var(--live)}
+
+  /* 卡片 */
+  .card{border:1px solid var(--line);background:var(--panel);border-radius:6px;box-shadow:var(--shadow);overflow:hidden}
+  .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
+    border-bottom:1px solid var(--line);padding:20px 24px}
+  .ptitle{margin:0;font-size:18px;font-weight:600;color:var(--head)}
+  .pdesc{margin:4px 0 0;font-size:13px;color:var(--dim)}
+  .badge{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--safe-a30);background:var(--safe-a10);
+    color:var(--safe);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:11px;letter-spacing:.02em}
+  .stats{display:grid;grid-template-columns:repeat(2,1fr)}
+  @media(min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}}
+  .stat{padding:20px 24px}
+  @media(min-width:640px){.stat+.stat{border-left:1px solid var(--line)}}
+  .stat .v{font-family:var(--mono);font-size:24px;font-weight:600;letter-spacing:-.01em;color:var(--head)}
+  .stat .v.live{color:var(--live)} .stat .v.safe{color:var(--safe)}
+  .stat .v small{font-size:14px;font-weight:400;color:var(--dim);margin-left:2px}
+  .stat .k{margin-top:4px}
+  .totalbar{padding:0 24px 20px}
+  .track{height:6px;border-radius:4px;background:var(--panel2);overflow:hidden}
+  .fill{height:100%;border-radius:4px;transition:width .5s}
+  .fill.live{background:var(--live)}
+
+  /* 模块区 */
+  .sectitle{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:24px 0 16px}
+  h2{margin:4px 0 0;font-size:18px;font-weight:600;color:var(--head)}
+  .mods{display:flex;flex-direction:column;gap:16px}
+  .mod{border:1px solid var(--line);background:var(--panel);border-radius:6px;box-shadow:var(--shadow);overflow:hidden}
+  .mod .top{height:2px;width:100%}
+  .top.live{background:var(--live)} .top.safe{background:var(--safe)}
+  .top.warn{background:var(--warn)} .top.dim{background:var(--dim)}
+  .mod-head{display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:16px 24px;cursor:pointer;user-select:none;transition:background .15s}
+  .mod-head:hover{background:var(--panel2)}
+  .mod-head-left{display:flex;align-items:center;gap:8px;min-width:0}
+  .chev{width:16px;height:16px;flex-shrink:0;color:var(--dim);transition:transform .2s}
+  .chev.open{transform:rotate(90deg)}
+  .mname{margin:0;font-size:16px;font-weight:600;line-height:1.3;color:var(--head)}
+  .chip{border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:11px;letter-spacing:.02em;white-space:nowrap}
+  .chip.live{border:1px solid var(--live-a30);background:var(--live-a10);color:var(--live)}
+  .chip.safe{border:1px solid var(--safe-a30);background:var(--safe-a10);color:var(--safe)}
+  .chip.warn{border:1px solid var(--warn-a30);background:var(--warn-a10);color:var(--warn)}
+  .chip.dim{border:1px solid var(--dim-a30);background:var(--dim-a10);color:var(--dim)}
+  .mod-tools{display:flex;gap:4px;flex-shrink:0}
+  .icon-btn{width:32px;height:32px;border:0;background:transparent;border-radius:6px;cursor:pointer;
+    display:grid;place-items:center;color:var(--body);transition:background .15s}
+  .icon-btn:hover{background:var(--panel2)}
+  .icon-btn.ok:hover{background:var(--safe-a10)}
+  .icon-btn.del:hover{background:var(--crit-a10)}
+  .progress-line{display:flex;align-items:center;gap:8px;padding:0 24px 12px;font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .progress-line b{color:var(--body);font-weight:600}
+  .bar{padding:0 24px 0}
+  .mod-body{display:none;padding:4px 24px 20px}
+  .mod.open .mod-body{display:block}
+  .row{display:flex;gap:10px;align-items:flex-start;padding:8px 0}
+  .row svg{width:14px;height:14px;flex-shrink:0;margin-top:5px}
+  .row .rk{margin-bottom:2px}
+  .row .rv{font-size:14px;line-height:1.6;color:var(--body)}
+  .hr{height:1px;background:var(--line);margin:4px 0}
+  .ico-live{color:var(--live)} .ico-warn{color:var(--warn)} .ico-safe{color:var(--safe)} .ico-dim{color:var(--dim)}
+
+  /* 归档分组 */
+  .archive{border:1px solid var(--line);background:rgba(228,216,192,.30);border-radius:6px;margin-top:16px}
+  :root.old .archive{background:rgba(238,241,247,.30)}
+  .arch-head{display:flex;align-items:center;justify-content:space-between;width:100%;
+    padding:12px 24px;border:0;background:transparent;cursor:pointer;font-family:var(--mono);font-size:12px;color:var(--dim)}
+  .arch-head span{display:flex;align-items:center;gap:8px}
+  .arch-body{display:none;padding:0 16px 16px;flex-direction:column;gap:12px}
+  .arch-body.show{display:flex}
+
+  .foot{display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:16px;margin-top:24px}
+  .btn.danger{background:#dc2626;border-color:#dc2626;color:#fff;font-size:12px}
+  :root:not(.old) .btn.danger{background:var(--crit);border-color:var(--crit)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="demo-note">
+    <span>
+      <b>演示说明</b>：本文件只演示「项目进度看板」的沙盘配色改动，数据为模拟数据。
+      真实页面的取色来自 <span class="mono">tailwind.config.js</span> 的 <span class="mono">board</span> 色组。
+      <span class="swatch">
+        <i style="background:#ede4d3"></i><i style="background:#fbf7ed"></i><i style="background:#d3c2a3"></i>
+        <i style="background:#1b6b5a"></i><i style="background:#4c6b2f"></i><i style="background:#9a6414"></i><i style="background:#a3382b"></i>
+      </span>
+    </span>
+    <button class="btn sm" id="toggleOld">切换旧配色对比（仅演示用）</button>
+  </div>
+
+  <div class="head">
+    <div>
+      <div class="label-tech">Project Ops · 项目进度</div>
+      <h1>项目进度看板</h1>
+      <p class="subdesc">管理所有项目与子模块的迭代进度、阶段目标</p>
+      <p class="pill"><span class="dot"></span>云端同步 · 同一链接跨设备共享</p>
+    </div>
+    <div class="acts">
+      <button class="btn">🎙 语音录入</button>
+      <button class="btn primary">＋ 新增项目</button>
+    </div>
+  </div>
+
+  <div class="filter">
+    <button class="fbtn on-live" data-view="active">进行中 · 2</button>
+    <button class="fbtn" data-view="archived">已完成归档 · 1</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on">职业作战指挥台</button>
+    <button class="tab">小红书电商</button>
+    <button class="tab">健身计划</button>
+  </div>
+
+  <!-- 项目概览 -->
+  <div class="card" id="activeProject">
+    <div class="card-head">
+      <div>
+        <h2 class="ptitle" style="font-size:18px">职业作战指挥台</h2>
+        <p class="pdesc">一站式求职与职业成长作战平台</p>
+      </div>
+      <button class="btn sm" style="border-color:var(--safe-a30);background:var(--safe-a10);color:var(--safe)">✓ 完成并归档</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="v">5</div><div class="k label-tech">模块总数</div></div>
+      <div class="stat"><div class="v live">2</div><div class="k label-tech">开发中</div></div>
+      <div class="stat"><div class="v safe">1</div><div class="k label-tech">已完成</div></div>
+      <div class="stat"><div class="v">34<small>%</small></div><div class="k label-tech">整体进度</div></div>
+    </div>
+    <div class="totalbar"><div class="track"><div class="fill live" style="width:34%"></div></div></div>
+  </div>
+
+  <div class="sectitle">
+    <div>
+      <div class="label-tech">Modules</div>
+      <h2>模块列表</h2>
+    </div>
+    <div class="acts">
+      <button class="btn sm">🎙 语音录入</button>
+      <button class="btn sm">＋ 新增模块</button>
+    </div>
+  </div>
+
+  <div class="mods" id="moduleList">
+    <!-- 开发中 -->
+    <div class="mod open">
+      <div class="top live"></div>
+      <div class="mod-head">
+        <div class="mod-head-left">
+          <span class="chev open">›</span>
+          <h3 class="mname">简历搜寻模块</h3>
+          <span class="chip live">开发中</span>
+        </div>
+        <div class="mod-tools">
+          <button class="icon-btn ok" title="标记完成">✓</button>
+          <button class="icon-btn" title="编辑">✎</button>
+          <button class="icon-btn del" title="删除">🗑</button>
+        </div>
+      </div>
+      <div class="progress-line">PROGRESS <b>035%</b></div>
+      <div class="bar"><div class="track"><div class="fill live" style="width:35%"></div></div></div>
+      <div class="mod-body">
+        <div class="row"><span class="ico-live">▤</span><div><div class="rk label-tech">详情</div><div class="rv">聚合多平台岗位信息，先做基础筛选与去重。</div></div></div>
+        <div class="hr"></div>
+        <div class="row"><span class="ico-live">◎</span><div><div class="rk label-tech">当前目标</div><div class="rv">完成职位聚合与基础筛选功能</div></div></div>
+        <div class="hr"></div>
+        <div class="row"><span class="ico-warn">›</span><div><div class="rk label-tech">下一阶段</div><div class="rv">接入多平台数据源，优化匹配算法</div></div></div>
+        <div class="hr"></div>
+        <div class="row"><span class="ico-safe">⚑</span><div><div class="rk label-tech">长远目标</div><div class="rv">AI智能岗位推荐 + 投递进度全链路追踪</div></div></div>
+      </div>
+    </div>
+
+    <!-- 测试中 -->
+    <div class="mod">
+      <div class="top warn"></div>
+      <div class="mod-head">
+        <div class="mod-head-left">
+          <span class="chev">›</span>
+          <h3 class="mname">贷款统计</h3>
+          <span class="chip warn">测试中</span>
+        </div>
+        <div class="mod-tools">
+          <button class="icon-btn ok" title="标记完成">✓</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 待启动 -->
+    <div class="mod">
+      <div class="top dim"></div>
+      <div class="mod-head">
+        <div class="mod-head-left">
+          <span class="chev">›</span>
+          <h3 class="mname">小红书媒体平台</h3>
+          <span class="chip dim">待启动</span>
+        </div>
+        <div class="mod-tools">
+          <button class="icon-btn ok" title="标记完成">✓</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 已完成归档分组 -->
+    <div class="archive">
+      <button class="arch-head" id="archToggle">
+        <span><span class="chev" id="archChev">›</span>✓ 已完成模块 · 1</span>
+        <span id="archHint">展开</span>
+      </button>
+      <div class="arch-body" id="archBody">
+        <div class="mod">
+          <div class="top safe"></div>
+          <div class="mod-head">
+            <div class="mod-head-left">
+              <span class="chev">›</span>
+              <h3 class="mname">版本迭代记录</h3>
+              <span class="chip safe">已完成</span>
+            </div>
+            <div class="mod-tools">
+              <button class="icon-btn" title="恢复">↺</button>
+              <button class="icon-btn del" title="删除">🗑</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <button class="btn danger">🗑 删除当前项目</button>
+  </div>
+</div>
+
+<script>
+  // 模块卡片：默认只有第一张展开，其余点击才独立展开（与真实页面一致：不联动）
+  document.querySelectorAll('.mod').forEach(function (mod) {
+    var head = mod.querySelector('.mod-head');
+    if (!head) return;
+    head.addEventListener('click', function (e) {
+      if (e.target.closest('.mod-tools')) return;
+      var chev = mod.querySelector('.chev');
+      mod.classList.toggle('open');
+      if (chev) chev.classList.toggle('open');
+    });
+  });
+
+  // 已完成模块归档分组默认收起
+  var archToggle = document.getElementById('archToggle');
+  archToggle.addEventListener('click', function () {
+    var body = document.getElementById('archBody');
+    var shown = body.classList.toggle('show');
+    document.getElementById('archChev').classList.toggle('open', shown);
+    document.getElementById('archHint').textContent = shown ? '收起' : '展开';
+  });
+
+  // 进行中 / 已完成归档 筛选
+  document.querySelectorAll('.fbtn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.fbtn').forEach(function (b) { b.classList.remove('on-live', 'on-safe'); });
+      btn.classList.add(btn.dataset.view === 'archived' ? 'on-safe' : 'on-live');
+    });
+  });
+
+  // 项目 tab 切换
+  document.querySelectorAll('.tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('on'); });
+      tab.classList.add('on');
+    });
+  });
+
+  // 演示用：新旧配色对比开关（真实页面没有这个按钮）
+  document.getElementById('toggleOld').addEventListener('click', function (e) {
+    document.documentElement.classList.toggle('old');
+    e.target.textContent = document.documentElement.classList.contains('old')
+      ? '切回新配色（仅演示用）'
+      : '切换旧配色对比（仅演示用）';
+  });
+</script>
+</body>
+</html>

@@ -84,6 +84,23 @@
   }
 }
 
+/* 项目进度看板专属主题（沙盘作战图）。
+   只在本模块根节点和弹窗上加 .pb-theme：覆盖 shadcn 主色与标签色，
+   不修改 :root 上的站点令牌，其他板块外观完全不受影响。 */
+.pb-theme {
+  --primary: 167 60% 26%;
+  --primary-foreground: 42 40% 97%;
+  --ring: 167 60% 26%;
+  --border: 36 26% 73%;
+  --input: 36 26% 73%;
+  --accent: 36 30% 88%;
+  --accent-foreground: 167 60% 26%;
+}
+
+.pb-theme .label-tech {
+  color: theme("colors.board.dim");
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
