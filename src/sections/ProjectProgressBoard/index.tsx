@@ -7,6 +7,7 @@ import {
   Flag,
   ChevronRight,
   BookOpen,
+  FileText,
   Cloud,
   LoaderCircle,
   AlertCircle,
@@ -14,6 +15,7 @@ import {
   CheckCircle2,
   Archive,
   RotateCcw,
+  Wand2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -28,6 +30,8 @@ import { Separator } from "@/components/ui/separator";
 import { trpc } from "@/providers/trpc";
 import {
   projectListSchema,
+  isModuleTitleTooLong,
+  splitModuleTitleAndDetail,
   type ModuleStatus,
   type ProjectDraft,
   type ProjectItem,
@@ -66,6 +70,7 @@ const defaultProjects: ProjectItem[] = [
       {
         id: "mod-default-1",
         name: "简历搜寻模块",
+        description: "",
         status: "developing",
         progress: 35,
         currentGoal: "完成职位聚合与基础筛选功能",
@@ -76,6 +81,7 @@ const defaultProjects: ProjectItem[] = [
       {
         id: "mod-default-2",
         name: "简历生成平台",
+        description: "",
         status: "todo",
         progress: 0,
         currentGoal: "搭建简历表单与模板渲染框架",
@@ -86,6 +92,7 @@ const defaultProjects: ProjectItem[] = [
       {
         id: "mod-default-3",
         name: "小红书媒体平台",
+        description: "",
         status: "todo",
         progress: 0,
         currentGoal: "梳理内容创作与发布流程",
@@ -96,6 +103,7 @@ const defaultProjects: ProjectItem[] = [
       {
         id: "mod-default-4",
         name: "记事本模块",
+        description: "",
         status: "todo",
         progress: 0,
         currentGoal: "基础笔记增删改查",
@@ -194,8 +202,11 @@ export default function ProjectProgressBoard() {
   const [editingModule, setEditingModule] = useState<ProjectModule | null>(null);
 
   const [projectForm, setProjectForm] = useState({ projectName: "", description: "" });
+  // 长标题整理提示：检测到标题超过 10 字的模块时展示，可一键整理或忽略（仅本次会话）。
+  const [longTitleNoticeDismissed, setLongTitleNoticeDismissed] = useState(false);
   const [moduleForm, setModuleForm] = useState<Omit<ProjectModule, "id">>({
     name: "",
+    description: "",
     status: "todo",
     progress: 0,
     currentGoal: "",
@@ -279,6 +290,31 @@ export default function ProjectProgressBoard() {
           activeProject.modules.length
       )
     : 0;
+
+  // 标题超过 10 字的模块数量；语音录入和手动编辑都建议短标题 + 详情。
+  const longTitleModuleCount = projects.reduce(
+    (sum, p) => sum + p.modules.filter((m) => isModuleTitleTooLong(m.name)).length,
+    0
+  );
+
+  // 一键整理长标题：原标题完整收进详情（排在已有详情前面），标题替换为 10 字以内短标题。
+  const tidyLongModuleTitles = async () => {
+    if (saving || longTitleModuleCount === 0) return;
+    const confirmed = confirm(
+      `将把 ${longTitleModuleCount} 个超长标题的模块原标题完整移入「详情」，并换成 10 字以内的短标题。确定整理？`
+    );
+    if (!confirmed) return;
+    const next = projects.map((p) => ({
+      ...p,
+      modules: p.modules.map((m) => {
+        const { name, description } = splitModuleTitleAndDetail(m.name, m.description);
+        return name === m.name && description === m.description
+          ? m
+          : { ...m, name, description };
+      }),
+    }));
+    if (await commitProjects(next)) setLongTitleNoticeDismissed(true);
+  };
 
   // ========== 项目操作 ==========
   const openNewProject = () => {
@@ -381,6 +417,7 @@ export default function ProjectProgressBoard() {
     setEditingModule(null);
     setModuleForm({
       name: "",
+      description: "",
       status: "todo",
       progress: 0,
       currentGoal: "",
@@ -396,6 +433,7 @@ export default function ProjectProgressBoard() {
     setEditingModule(null);
     setModuleForm({
       name: draft.name,
+      description: draft.description,
       status: draft.status,
       progress: draft.progress,
       currentGoal: draft.currentGoal,
@@ -414,6 +452,7 @@ export default function ProjectProgressBoard() {
     setEditingModule(mod);
     setModuleForm({
       name: mod.name,
+      description: mod.description,
       status: mod.status,
       progress: mod.progress,
       currentGoal: mod.currentGoal,
@@ -593,6 +632,18 @@ export default function ProjectProgressBoard() {
         </CardHeader>
         {isExpanded && (
         <CardContent className="space-y-3 px-6 pb-5 pt-1">
+          {mod.description && (
+            <div className="flex items-start gap-2.5">
+              <FileText className="mt-1 size-3.5 shrink-0 text-live" />
+              <div className="min-w-0 flex-1">
+                <div className="label-tech">详情</div>
+                <div className="mt-0.5 whitespace-pre-wrap text-sm leading-6 text-slate-200">
+                  {mod.description}
+                </div>
+              </div>
+            </div>
+          )}
+          {mod.description && <Separator className="bg-line" />}
           <div className="flex items-start gap-2.5">
             <Target className="mt-1 size-3.5 shrink-0 text-live" />
             <div className="min-w-0 flex-1">
@@ -714,6 +765,30 @@ export default function ProjectProgressBoard() {
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0" />
             {syncError}
+          </div>
+        )}
+
+        {/* 长标题整理提示：原标题收进详情，标题换成 10 字以内短标题 */}
+        {longTitleModuleCount > 0 && !longTitleNoticeDismissed && !syncError && (
+          <div className="flex flex-wrap items-center gap-3 rounded-sm border border-warn/30 bg-warn/5 p-3 text-sm text-warn">
+            <Wand2 className="size-4 shrink-0" />
+            <span className="min-w-40 flex-1 leading-6">
+              检测到 {longTitleModuleCount} 个模块标题超过 10 个字，可一键整理：原标题完整收进「详情」，标题换成短标题。
+            </span>
+            <div className="flex shrink-0 gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="border-warn/30 bg-panel text-warn hover:bg-warn/10 hover:text-warn"
+                onClick={tidyLongModuleTitles}
+                disabled={saving}
+              >
+                一键整理
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setLongTitleNoticeDismissed(true)}>
+                忽略
+              </Button>
+            </div>
           </div>
         )}
 
@@ -1083,6 +1158,18 @@ export default function ProjectProgressBoard() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="label-tech">详情</label>
+              <Textarea
+                value={moduleForm.description}
+                onChange={(e) =>
+                  setModuleForm((m) => ({ ...m, description: e.target.value }))
+                }
+                rows={3}
+                placeholder="模块的详细说明、背景、做法等；展开模块卡片时展示"
+              />
             </div>
 
             <div className="space-y-2">

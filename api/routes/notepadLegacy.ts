@@ -23,6 +23,7 @@ import { isPresetRecommendationContent } from "../lib/notepadPresets";
 import {
   projectDraftSchema,
   projectModuleDraftSchema,
+  splitModuleTitleAndDetail,
   type ModuleStatus,
   type ProjectDraft,
   type ProjectModuleDraft,
@@ -366,8 +367,14 @@ function normalizeProjectModule(raw: unknown, index: number): ProjectDraft["modu
   if (status === "done") progress = 100;
   const finalStatus = progress >= 100 ? "done" : status;
 
+  const rawName = projectString(obj.name ?? obj.moduleName ?? obj.title, 500) || `模块 ${index + 1}`;
+  const rawDescription = projectString(obj.description ?? obj.desc ?? obj.detail ?? obj.summary, 5000);
+  // 看板约定标题不超过 10 个字：AI 或兜底规则给的长标题统一收进详情。
+  const { name, description } = splitModuleTitleAndDetail(rawName, rawDescription);
+
   return {
-    name: projectString(obj.name ?? obj.moduleName ?? obj.title, 500) || `模块 ${index + 1}`,
+    name,
+    description,
     status: finalStatus,
     progress,
     currentGoal: projectString(obj.currentGoal ?? obj.current_goal ?? obj.goal ?? obj.current, 5000),
@@ -385,6 +392,7 @@ function localProjectDraft(text: string): ProjectDraft {
     description: projectString(text, 2000),
     modules: [{
       name: "整体进展",
+      description: projectString(text, 2000),
       status: progress >= 100 ? "done" : status,
       progress,
       currentGoal: projectString(text, 1000),
@@ -400,8 +408,11 @@ function localProjectDraft(text: string): ProjectDraft {
 function localModuleDraft(text: string): ProjectModuleDraft {
   const status = inferProjectTextStatus(text);
   const progress = extractPercent(text) ?? defaultProgressForStatus(status);
+  const rawName = localModuleName(text);
+  const { name, description } = splitModuleTitleAndDetail(rawName, projectString(text, 2000));
   return {
-    name: localModuleName(text),
+    name,
+    description,
     status: progress >= 100 ? "done" : status,
     progress,
     currentGoal: projectString(text, 1000),
@@ -428,8 +439,13 @@ function normalizeModuleDraft(raw: unknown, transcript: string): ProjectModuleDr
     : defaultProgressForStatus(status);
   if (status === "done") progress = 100;
 
+  const rawName = projectString(inner.name ?? inner.moduleName ?? inner.title, 500) || localModuleName(transcript);
+  const rawDescription = projectString(inner.description ?? inner.desc ?? inner.detail ?? inner.summary, 5000);
+  const { name, description } = splitModuleTitleAndDetail(rawName, rawDescription);
+
   const draft = {
-    name: projectString(inner.name ?? inner.moduleName ?? inner.title, 500) || localModuleName(transcript),
+    name,
+    description,
     status: progress >= 100 ? "done" : status,
     progress,
     currentGoal: projectString(inner.currentGoal ?? inner.current_goal ?? inner.goal ?? inner.current, 5000),
@@ -457,13 +473,13 @@ async function parseModuleDraft(
   const system = [
     "你是项目进度看板的模块录入助手。把用户口述的一个模块（子任务）整理成结构化模块条目。",
     "只输出一个 JSON 对象，不要 Markdown、代码块或解释：",
-    '{"name":"模块名称","status":"todo|developing|testing|done|paused","progress":0,"currentGoal":"当前目标","nextGoal":"下一阶段目标","longTermGoal":"长期目标","remark":"风险、依赖、备注"}',
+    '{"name":"模块名称","description":"详情","status":"todo|developing|testing|done|paused","progress":0,"currentGoal":"当前目标","nextGoal":"下一阶段目标","longTermGoal":"长期目标","remark":"风险、依赖、备注"}',
     "规则：",
     "1. status 只能使用这五个英文枚举；提到完成、上线、验收通过时用 done 且 progress=100；测试/验收中用 testing；开发/进行中用 developing；暂停/阻塞用 paused；未开始用 todo。",
     "2. progress 是 0-100 整数；若口述明确给出百分比则采用，否则按状态给合理估计，不要编造精确业务数字。",
     "3. 只生成一个模块；不要把它拆成多个模块，也不要生成项目名称。",
-    "4. 备注保留时间点、风险、依赖、负责人等关键信息；没有提到的目标字段输出空字符串，不要编造。",
-    "5. 模块名称简洁明确。",
+    "4. name 是不超过 10 个字的短标题；口述中的背景、做法、细节全部整理进 description，不要丢失关键信息。",
+    "5. 备注保留时间点、风险、依赖、负责人等关键信息；没有提到的目标字段输出空字符串，不要编造。",
   ].join("\n");
 
   try {
@@ -530,13 +546,14 @@ async function parseProjectDraft(
   const system = [
     "你是项目进度看板的结构化录入助手。把用户口述的一段项目进展整理成结构化项目条目。",
     "只输出一个 JSON 对象，不要 Markdown、代码块或解释：",
-    '{"projectName":"项目名称","description":"一句话项目描述","modules":[{"name":"模块名称","status":"todo|developing|testing|done|paused","progress":0,"currentGoal":"当前目标","nextGoal":"下一阶段目标","longTermGoal":"长期目标","remark":"风险、依赖、备注"}]}',
+    '{"projectName":"项目名称","description":"一句话项目描述","modules":[{"name":"模块名称","description":"详情","status":"todo|developing|testing|done|paused","progress":0,"currentGoal":"当前目标","nextGoal":"下一阶段目标","longTermGoal":"长期目标","remark":"风险、依赖、备注"}]}',
     "规则：",
     "1. 状态只能使用这五个英文枚举；提到完成、上线、验收通过时用 done 且 progress=100；测试/验收中用 testing；开发/进行中用 developing；暂停/阻塞用 paused；未开始用 todo。",
     "2. progress 是 0-100 整数；若口述明确给出百分比则采用，否则按状态给合理估计，不要编造精确业务数字。",
     "3. 若整段只描述一个项目或一件事，生成一个模块即可，模块名可写“整体进展”。",
-    "4. 备注保留时间点、风险、依赖、负责人等关键信息；没有提到的目标字段输出空字符串，不要编造。",
-    "5. 项目名称简洁明确，描述不超过 200 字。",
+    "4. 每个模块的 name 是不超过 10 个字的短标题；口述中的背景、做法、细节全部整理进该模块的 description，不要丢失关键信息。",
+    "5. 备注保留时间点、风险、依赖、负责人等关键信息；没有提到的目标字段输出空字符串，不要编造。",
+    "6. 项目名称简洁明确，描述不超过 200 字。",
   ].join("\n");
 
   try {
