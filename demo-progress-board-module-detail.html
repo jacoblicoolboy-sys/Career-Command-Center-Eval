@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>demo - 项目进度看板：模块标题 + 详情</title>
+<style>
+  /* 与站点一致的简化设计令牌（见 tailwind.config.js） */
+  :root {
+    --ink: #f5f6f9; --panel: #ffffff; --panel2: #eef1f7; --line: #e0e5f0;
+    --live: #0891b2; --safe: #059669; --warn: #b45309; --crit: #dc2626; --dim: #5b6b85;
+    --s100: #12141f; --s200: #232c42;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--ink); color: var(--s100);
+    font-family: "JetBrains Mono", "PingFang SC", "Microsoft YaHei", monospace;
+    font-size: 14px; line-height: 1.6; padding: 32px 16px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .label-tech {
+    font-family: "JetBrains Mono", monospace; font-size: 11px; letter-spacing: .08em;
+    color: var(--dim); text-transform: uppercase;
+  }
+  h1 { font-size: 22px; margin-top: 6px; }
+  .muted { color: var(--dim); font-size: 13px; }
+  .demo-note {
+    border: 1px dashed var(--line); background: var(--panel); border-radius: 6px;
+    padding: 12px 14px; font-size: 12px; color: var(--dim);
+  }
+  .demo-note b { color: var(--warn); }
+
+  /* 长标题整理横幅（模拟） */
+  .banner {
+    display: none; align-items: center; gap: 12px; flex-wrap: wrap;
+    border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent);
+    background: color-mix(in srgb, var(--warn) 5%, var(--panel));
+    color: var(--warn); border-radius: 4px; padding: 12px 14px; font-size: 13px;
+  }
+  .banner.show { display: flex; }
+  .banner .grow { flex: 1; min-width: 220px; }
+  button {
+    font-family: inherit; cursor: pointer; border-radius: 4px; font-size: 12px;
+    padding: 6px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--s100);
+  }
+  button:hover { background: var(--panel2); }
+  button.primary { background: var(--s100); color: #fff; border-color: var(--s100); }
+  button.warn-btn { border-color: color-mix(in srgb, var(--warn) 30%, transparent); color: var(--warn); }
+
+  /* 模块卡片（模拟真实组件结构与样式） */
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    overflow: hidden; box-shadow: 0 1px 2px rgba(18,20,31,.06);
+  }
+  .bar { height: 2px; background: var(--live); }
+  .card-head { padding: 16px 24px; cursor: pointer; user-select: none; }
+  .card-head:hover { background: color-mix(in srgb, var(--panel2) 40%, var(--panel)); }
+  .head-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .chev { transition: transform .2s; color: var(--dim); flex-shrink: 0; font-size: 12px; }
+  .card.expanded .chev { transform: rotate(90deg); }
+  .card-title { font-size: 16px; font-weight: 600; color: var(--s100); }
+  .badge {
+    flex-shrink: 0; font-size: 11px; padding: 1px 6px; border-radius: 3px;
+    border: 1px solid color-mix(in srgb, var(--live) 30%, transparent);
+    background: color-mix(in srgb, var(--live) 10%, var(--panel)); color: var(--live);
+  }
+  .progress-line { margin-top: 8px; font-size: 11px; color: var(--dim); font-family: monospace; }
+  .progress-track { height: 6px; border-radius: 3px; background: var(--panel2); margin-top: 4px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--live); border-radius: 3px; transition: width .5s; }
+  .card-body { display: none; padding: 4px 24px 20px; }
+  .card.expanded .card-body { display: block; }
+  .detail-block { display: flex; gap: 10px; padding: 8px 0; }
+  .detail-block .icon { color: var(--live); flex-shrink: 0; margin-top: 3px; }
+  .detail-text { font-size: 14px; color: var(--s200); white-space: pre-wrap; }
+  hr.sep { border: none; border-top: 1px solid var(--line); margin: 4px 0; }
+  .goal { padding: 6px 0; font-size: 14px; color: var(--s200); }
+
+  /* 模块编辑弹窗（模拟） */
+  .dialog-mask {
+    display: none; position: fixed; inset: 0; background: rgba(18,20,31,.45);
+    align-items: center; justify-content: center; padding: 16px; z-index: 10;
+  }
+  .dialog-mask.show { display: flex; }
+  .dialog {
+    background: var(--panel); border-radius: 8px; max-width: 520px; width: 100%;
+    padding: 20px 24px; display: flex; flex-direction: column; gap: 14px;
+    max-height: 85vh; overflow-y: auto;
+  }
+  .dialog h3 { font-size: 16px; }
+  .field label { display: block; margin-bottom: 4px; }
+  .field input, .field textarea, .field select {
+    width: 100%; border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px;
+    font-family: inherit; font-size: 13px; background: var(--panel); color: var(--s100);
+  }
+  .field textarea { resize: vertical; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .dialog-footer { display: flex; justify-content: flex-end; gap: 8px; }
+  @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="label-tech">Project Ops · demo</div>
+    <h1>项目进度看板：模块「标题 + 详情」</h1>
+    <p class="muted">本页用模拟数据演示 PR 的三处前端改动，可点击交互。</p>
+  </div>
+
+  <div class="demo-note">
+    <b>模拟与真实边界：</b>本页全部为前端静态模拟，数据不写库；真实云同步、语音转写（/api/stt）与 AI 结构生成（/api/ai）需在部署环境验证。点击卡片标题可展开/收起（与真实页面一致，默认收起）。
+  </div>
+
+  <!-- 改动 3：长标题整理横幅 -->
+  <div class="banner show" id="banner">
+    <span>🪄</span>
+    <span class="grow" id="bannerText">检测到 2 个模块标题超过 10 个字，可一键整理：原标题完整收进「详情」，标题换成短标题。</span>
+    <button class="warn-btn" onclick="tidyTitles()">一键整理</button>
+    <button onclick="dismissBanner()">忽略</button>
+  </div>
+
+  <!-- 改动 1+2：卡片展开后显示「详情」；标题为短标题 -->
+  <div id="cards"></div>
+
+  <!-- 改动 1：模块编辑弹窗新增「详情」输入 -->
+  <div class="dialog-mask" id="dialogMask">
+    <div class="dialog">
+      <h3>编辑模块（模拟）</h3>
+      <div class="grid2">
+        <div class="field">
+          <label class="label-tech">模块名称</label>
+          <input id="fName" placeholder="例如：简历生成" />
+        </div>
+        <div class="field">
+          <label class="label-tech">状态</label>
+          <select id="fStatus">
+            <option value="todo">待启动</option>
+            <option value="developing">开发中</option>
+            <option value="testing">测试中</option>
+            <option value="done">已完成</option>
+            <option value="paused">暂停</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label-tech">详情（新增字段）</label>
+        <textarea id="fDesc" rows="3" placeholder="模块的详细说明、背景、做法等；展开模块卡片时展示"></textarea>
+      </div>
+      <div class="field">
+        <label class="label-tech">当前目标</label>
+        <textarea id="fGoal" rows="2"></textarea>
+      </div>
+      <div class="dialog-footer">
+        <button onclick="closeDialog()">取消</button>
+        <button class="primary" onclick="saveDialog()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo-note">
+    语音录入链路改动（本页无法模拟）：对 /api/ai 说「简历解析模块，开发中，进度 40%，正在对接招聘网站字段映射」，AI 会返回 <code>name ≤ 10 字</code> 的短标题 + <code>description</code> 详情全文，弹窗中可修改后填入表单。
+  </div>
+</div>
+
+<script>
+// ===== 模拟数据：含一个长标题模块用于演示「一键整理」=====
+const modules = [
+  {
+    id: "mod-1", name: "简历搜寻", description: "聚合 Boss 直聘、拉勾、猎聘的岗位源，按关键词与薪资区间做初筛。",
+    status: "developing", progress: 40, currentGoal: "完成职位聚合与基础筛选功能",
+  },
+  {
+    id: "mod-2", name: "对接招聘网站字段映射的简历解析模块", description: "",
+    status: "todo", progress: 0, currentGoal: "",
+  },
+  {
+    id: "mod-3", name: "包含 AI 文案生成和定时发布能力的小红书媒体平台", description: "已有详情：排版预览待做。",
+    status: "todo", progress: 0, currentGoal: "梳理内容创作与发布流程",
+  },
+];
+
+const STATUS = {
+  todo: "待启动", developing: "开发中", testing: "测试中", done: "已完成", paused: "暂停",
+};
+const TITLE_LIMIT = 10;
+
+// 与 contracts/progressBoard.ts 中一致的纯本地整理规则
+function isTooLong(name) { return [...name.trim()].length > TITLE_LIMIT; }
+function summarize(text) {
+  const chars = [...text.trim()];
+  if (chars.length <= TITLE_LIMIT) return chars.join("");
+  const win = chars.slice(0, TITLE_LIMIT + 4);
+  let cut = -1;
+  for (let i = 5; i < win.length; i++) {
+    if (/[，。、；：,.:;!！？?\/\s|·]/.test(win[i])) { cut = i; break; }
+  }
+  const t = (cut >= 5 ? win.slice(0, cut) : chars.slice(0, TITLE_LIMIT)).join("");
+  return t.replace(/^(一个|这个|那个|帮我|给我|新的)+/, "").replace(/[，。、；：,.:;!！？?\/\s|·]+$/, "").trim()
+    || chars.slice(0, TITLE_LIMIT).join("");
+}
+function splitTitle(name, desc) {
+  const n = name.trim();
+  if (!isTooLong(n)) return { name: n, description: desc };
+  const full = n.replace(/[，。、；：,.:;!！？?]+$/, "");
+  return { name: summarize(full), description: desc.trim() ? full + "\n" + desc.trim() : full };
+}
+
+const expanded = {};
+let editingId = null;
+
+function render() {
+  const box = document.getElementById("cards");
+  box.innerHTML = "";
+  modules.forEach((m) => {
+    const card = document.createElement("div");
+    card.className = "card" + (expanded[m.id] ? " expanded" : "");
+    card.innerHTML = `
+      <div class="bar"></div>
+      <div class="card-head" onclick="toggle('${m.id}')">
+        <div class="head-row">
+          <div class="title-wrap">
+            <span class="chev">▶</span>
+            <span class="card-title">${escapeHtml(m.name)}</span>
+            <span class="badge">${STATUS[m.status]}</span>
+          </div>
+          <button onclick="event.stopPropagation(); openDialog('${m.id}')">编辑</button>
+        </div>
+        ${expanded[m.id] ? `
+        <div class="progress-line">PROGRESS <span style="color:var(--s200)">${String(m.progress).padStart(3, "0")}%</span></div>
+        <div class="progress-track"><div class="progress-fill" style="width:${m.progress}%"></div></div>` : ""}
+      </div>
+      ${expanded[m.id] ? `
+      <div class="card-body">
+        ${m.description ? `
+        <div class="detail-block">
+          <span class="icon">▤</span>
+          <div><div class="label-tech">详情</div><div class="detail-text">${escapeHtml(m.description)}</div></div>
+        </div>
+        <hr class="sep" />` : ""}
+        <div class="detail-block">
+          <span class="icon">◎</span>
+          <div><div class="label-tech">当前目标</div><div class="goal">${escapeHtml(m.currentGoal || "—")}</div></div>
+        </div>
+      </div>` : ""}
+    `;
+    box.appendChild(card);
+  });
+  updateBanner();
+}
+
+function updateBanner() {
+  const count = modules.filter((m) => isTooLong(m.name)).length;
+  document.getElementById("bannerText").textContent =
+    `检测到 ${count} 个模块标题超过 10 个字，可一键整理：原标题完整收进「详情」，标题换成短标题。`;
+  document.getElementById("banner").classList.toggle("show", count > 0);
+}
+
+function toggle(id) { expanded[id] = !expanded[id]; render(); }
+function dismissBanner() { document.getElementById("banner").classList.remove("show"); }
+function tidyTitles() {
+  modules.forEach((m) => Object.assign(m, splitTitle(m.name, m.description)));
+  render();
+}
+
+function openDialog(id) {
+  editingId = id;
+  const m = modules.find((x) => x.id === id);
+  document.getElementById("fName").value = m.name;
+  document.getElementById("fStatus").value = m.status;
+  document.getElementById("fDesc").value = m.description;
+  document.getElementById("fGoal").value = m.currentGoal;
+  document.getElementById("dialogMask").classList.add("show");
+}
+function closeDialog() { document.getElementById("dialogMask").classList.remove("show"); editingId = null; }
+function saveDialog() {
+  const m = modules.find((x) => x.id === editingId);
+  m.name = document.getElementById("fName").value.trim() || m.name;
+  m.status = document.getElementById("fStatus").value;
+  m.description = document.getElementById("fDesc").value;
+  m.currentGoal = document.getElementById("fGoal").value;
+  closeDialog(); render();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+render();
+</script>
+</body>
+</html>

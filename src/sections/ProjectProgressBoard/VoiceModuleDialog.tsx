@@ -251,6 +251,7 @@ export default function VoiceModuleDialog({
     if (!draft) return;
     const normalized: ProjectModuleDraft = {
       name: draft.name.trim() || "未命名模块",
+      description: draft.description.trim(),
       status: draft.status,
       progress: draft.progress,
       currentGoal: draft.currentGoal.trim(),
@@ -394,6 +395,16 @@ export default function VoiceModuleDialog({
                 value={draft.progress}
                 onChange={(event) => setDraft({ ...draft, progress: Number(event.target.value) })}
                 className="w-full accent-[#0891b2]"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="label-tech">详情（口述内容的完整整理，展开卡片时展示）</label>
+              <Textarea
+                value={draft.description}
+                onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+                rows={3}
+                placeholder="模块的详细说明、背景、做法等"
               />
             </div>
 

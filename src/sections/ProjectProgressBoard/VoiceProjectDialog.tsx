@@ -73,6 +73,7 @@ async function postJSON<T>(url: string, body: unknown): Promise<T> {
 function emptyModule(): ProjectModuleDraft {
   return {
     name: "",
+    description: "",
     status: "todo",
     progress: 0,
     currentGoal: "",
@@ -299,6 +300,7 @@ export default function VoiceProjectDialog({
         .map((module) => ({
           ...module,
           name: module.name.trim() || "未命名模块",
+          description: module.description.trim(),
           currentGoal: module.currentGoal.trim(),
           nextGoal: module.nextGoal.trim(),
           longTermGoal: module.longTermGoal.trim(),
@@ -486,6 +488,12 @@ export default function VoiceProjectDialog({
                     </Button>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
+                    <Textarea
+                      rows={2}
+                      value={module.description}
+                      onChange={(event) => updateModule(index, { description: event.target.value })}
+                      placeholder="详情：模块的详细说明、背景、做法等"
+                    />
                     <Textarea
                       rows={2}
                       value={module.currentGoal}
