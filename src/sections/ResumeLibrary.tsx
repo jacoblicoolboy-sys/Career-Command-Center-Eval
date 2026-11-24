@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { SectionHeader, Tag } from "@/components/chrome";
 import { Button } from "@/components/ui/button";
+import PdfPreview from "@/components/PdfPreview";
 import {
   Dialog,
   DialogContent,
@@ -483,7 +484,7 @@ export default function ResumeLibrary() {
                   </div>
                 )}
                 {!preview.loading && !preview.error && preview.url && preview.file.kind === "pdf" && (
-                  <iframe src={preview.url} title={preview.file.name} className="h-[68dvh] min-h-80 w-full bg-white" />
+                  <PdfPreview url={preview.url} title={preview.file.name} />
                 )}
                 {!preview.loading && !preview.error && preview.url && preview.file.kind !== "pdf" && (
                   <div className="flex min-h-64 items-center justify-center p-3">

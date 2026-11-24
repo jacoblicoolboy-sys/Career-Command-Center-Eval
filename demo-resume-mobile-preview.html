@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>简历库 · 移动端 PDF 预览修复 · 演示</title>
+<style>
+  :root{
+    --ink:#f5f6f9; --panel:#ffffff; --panel2:#eef1f7; --line:#e0e5f0;
+    --live:#0891b2; --safe:#059669; --crit:#dc2626; --dim:#5b6b85; --head:#12141f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:#232c42;font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;padding:24px 12px 64px}
+  .page{max-width:960px;margin:0 auto}
+  .demo-note{font-size:12px;line-height:1.7;color:var(--dim);border:1px solid var(--line);background:var(--panel);
+    border-radius:8px;padding:12px 14px;margin-bottom:20px}
+  .demo-note b{color:var(--head)}
+  .stage{display:flex;flex-wrap:wrap;gap:28px;justify-content:center;align-items:flex-start}
+  .phone{width:375px;max-width:100%;border:1px solid var(--line);border-radius:18px;background:var(--panel);
+    box-shadow:0 8px 30px rgba(18,20,31,.10);overflow:hidden}
+  .phone-bar{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line);
+    font-size:12px;color:var(--dim)}
+  .phone-title{padding:14px 16px 6px;font-size:15px;font-weight:600;color:var(--head);word-break:break-all}
+  .phone-sub{padding:0 16px 12px;font-size:12px;color:var(--dim)}
+  .preview{height:560px;overflow:auto;background:var(--panel2);padding:8px}
+  .preview .page-wrap{background:#fff;margin:0 auto 8px}
+  .preview canvas{display:block}
+  .status{display:flex;align-items:center;gap:8px;justify-content:center;height:100%;color:var(--dim);font-size:13px}
+  .spin{width:18px;height:18px;border:2px solid var(--live);border-top-color:transparent;border-radius:50%;animation:rot 1s linear infinite}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  .phone-foot{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+  .btn{flex:1;height:40px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-size:13px;cursor:pointer}
+  .btn.primary{background:var(--live);border-color:var(--live);color:#fff}
+  .legend{width:300px;max-width:100%;font-size:13px;line-height:1.8}
+  .legend h3{margin:0 0 8px;font-size:15px;color:var(--head)}
+  .legend ul{margin:0;padding-left:18px}
+  .tag{display:inline-block;border:1px solid rgba(5,150,105,.3);background:rgba(5,150,105,.1);color:var(--safe);
+    border-radius:4px;padding:1px 7px;font-size:11px;margin-right:6px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="demo-note">
+    <b>演示说明</b>：本文件演示「简历库」移动端 PDF 预览修复——用 pdfjs 把 PDF 逐页渲染到 canvas，不再依赖 iframe（移动端 WebView 不支持 iframe 内 PDF，会预览失败并自动下载）。
+    PDF 为内置模拟数据（2 页），pdfjs 运行时从 CDN 加载；真实代码中 worker 由 Vite 打包为本地静态资源，不依赖 CDN。
+  </div>
+
+  <div class="stage">
+    <div class="phone">
+      <div class="phone-bar"><span>9:41</span><span>简历库 · 预览</span><span>●●●</span></div>
+      <div class="phone-title">Jacob_Li_Resume_2026.pdf</div>
+      <div class="phone-sub">原文件预览 · 模拟数据，不会发生自动下载</div>
+      <div class="preview" id="preview">
+        <div class="status"><span class="spin"></span>正在读取原件…</div>
+      </div>
+      <div class="phone-foot">
+        <a class="btn" id="openNew" href="data:application/pdf;base64,JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUiA2IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA1NSA+PgpzdHJlYW0KQlQgL0YxIDIyIFRmIDcyIDcyMCBUZCAoSmFjb2IgTGkgLSBSZXN1bWUgUGFnZSAxKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago2IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNjEyIDc5Ml0gL0NvbnRlbnRzIDcgMCBSIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDUgMCBSID4+ID4+ID4+CmVuZG9iago3IDAgb2JqCjw8IC9MZW5ndGggNTUgPj4Kc3RyZWFtCkJUIC9GMSAyMiBUZiA3MiA3MjAgVGQgKFBhZ2UgMiAtIFdvcmsgRXhwZXJpZW5jZSkgVGogRVQKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgOAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTIxIDAwMDAwIG4gCjAwMDAwMDAyNDcgMDAwMDAgbiAKMDAwMDAwMDM1MiAwMDAwMCBuIAowMDAwMDAwNDIyIDAwMDAwIG4gCjAwMDAwMDA1NDggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA4IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo2NTMKJSVFT0Y=" target="_blank" rel="noreferrer" style="text-align:center;line-height:38px;text-decoration:none">新窗口打开</a>
+        <button class="btn primary" id="downloadBtn">下载原件</button>
+      </div>
+    </div>
+
+    <div class="legend">
+      <h3>修复要点</h3>
+      <ul>
+        <li><span class="tag">根因</span>移动端 WebView 无内置 PDF 查看器，iframe 加载 PDF 会失败，浏览器转而触发下载。</li>
+        <li><span class="tag">方案</span>引入已在依赖中的 pdfjs-dist，逐页渲染到 canvas，按容器宽度自适应、按设备像素比保证清晰。</li>
+        <li><span class="tag">边界</span>渲染过程不发生任何导航；只有显式点击「下载原件」才会下载。</li>
+        <li><span class="tag">兼容</span>桌面端同样走 canvas 渲染，行为与移动端一致；图片类预览仍用原 img 方案。</li>
+        <li><span class="tag">模拟边界</span>本页 PDF 为程序生成的模拟文件，不包含任何真实简历内容。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  // 与仓库锁定版本一致（4.10.38）；真实应用里 worker 走 Vite 打包产物，这里演示用 CDN。
+  const pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+
+  const container = document.getElementById("preview");
+  const dataUri = "data:application/pdf;base64,JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUiA2IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA1NSA+PgpzdHJlYW0KQlQgL0YxIDIyIFRmIDcyIDcyMCBUZCAoSmFjb2IgTGkgLSBSZXN1bWUgUGFnZSAxKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago2IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNjEyIDc5Ml0gL0NvbnRlbnRzIDcgMCBSIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDUgMCBSID4+ID4+ID4+CmVuZG9iago3IDAgb2JqCjw8IC9MZW5ndGggNTUgPj4Kc3RyZWFtCkJUIC9GMSAyMiBUZiA3MiA3MjAgVGQgKFBhZ2UgMiAtIFdvcmsgRXhwZXJpZW5jZSkgVGogRVQKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgOAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTIxIDAwMDAwIG4gCjAwMDAwMDAyNDcgMDAwMDAgbiAKMDAwMDAwMDM1MiAwMDAwMCBuIAowMDAwMDAwNDIyIDAwMDAwIG4gCjAwMDAwMDA1NDggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA4IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo2NTMKJSVFT0Y=";
+  const response = await fetch(dataUri);
+  const buffer = await response.arrayBuffer();
+  const doc = await pdfjs.getDocument({ data: buffer }).promise;
+  container.innerHTML = "";
+
+  function renderAll() {
+    container.innerHTML = "";
+    const width = container.clientWidth - 16;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    (async () => {
+      for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
+        const page = await doc.getPage(pageNumber);
+        const base = page.getViewport({ scale: 1 });
+        const scale = width / base.width;
+        const viewport = page.getViewport({ scale: scale * dpr });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        canvas.style.width = Math.floor(width) + "px";
+        canvas.style.height = Math.floor(base.height * scale) + "px";
+        const ctx = canvas.getContext("2d");
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const wrap = document.createElement("div");
+        wrap.className = "page-wrap";
+        wrap.style.width = canvas.style.width;
+        wrap.appendChild(canvas);
+        container.appendChild(wrap);
+      }
+    })();
+  }
+  renderAll();
+
+  // 显式下载：只有点这个按钮才触发，模拟真实交互边界
+  document.getElementById("downloadBtn").addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = dataUri;
+    a.download = "Jacob_Li_Resume_2026.pdf";
+    a.click();
+  });
+</script>
+</body>
+</html>
