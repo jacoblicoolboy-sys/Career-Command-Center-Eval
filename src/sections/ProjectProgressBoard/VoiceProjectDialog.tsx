@@ -327,10 +327,10 @@ export default function VoiceProjectDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      <DialogContent className="pb-theme max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Mic className="size-4 text-live" />
+            <Mic className="size-4 text-board-live" />
             语音录入项目
           </DialogTitle>
           <DialogDescription>
@@ -340,7 +340,7 @@ export default function VoiceProjectDialog({
 
         {stage !== "editing" || !draft ? (
           <div className="space-y-4 py-2">
-            <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-panel2/40 p-4">
+            <div className="flex flex-wrap items-center gap-3 rounded-md border border-board-line bg-board-panel2/40 p-4">
               {stage === "recording" ? (
                 <Button type="button" variant="destructive" onClick={stopRecording}>
                   <Square className="mr-1.5 size-4" />
@@ -361,9 +361,9 @@ export default function VoiceProjectDialog({
                 </Button>
               )}
               {stage === "recording" && (
-                <span className="font-mono text-xs text-crit">● REC {mm}:{ss}</span>
+                <span className="font-mono text-xs text-board-crit">● REC {mm}:{ss}</span>
               )}
-              <span className="text-xs leading-5 text-dim">
+              <span className="text-xs leading-5 text-board-dim">
                 口述示例：「新增一个求职助手项目，目前岗位聚合模块开发中，进度 40%，正在对接招聘网站；测试模块下周开始，备注需要处理动态页面。」
               </span>
             </div>
@@ -380,7 +380,7 @@ export default function VoiceProjectDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  className="border-line bg-panel"
+                  className="border-board-line bg-board-panel"
                   disabled={busy || !transcript.trim()}
                   onClick={() => parseProjectText(transcript)}
                 >
@@ -391,7 +391,7 @@ export default function VoiceProjectDialog({
             </div>
 
             {error && (
-              <div role="alert" className="flex items-start gap-2 rounded-sm border border-crit/30 bg-crit/5 p-3 text-sm text-crit">
+              <div role="alert" className="flex items-start gap-2 rounded-sm border border-board-crit/30 bg-board-crit/5 p-3 text-sm text-board-crit">
                 <CircleAlert className="mt-0.5 size-4 shrink-0" />
                 {error}
               </div>
@@ -400,7 +400,7 @@ export default function VoiceProjectDialog({
         ) : (
           <div className="space-y-5 py-2">
             {aiNotice && (
-              <div className="rounded-sm border border-warn/30 bg-warn/5 p-3 text-xs leading-5 text-warn">
+              <div className="rounded-sm border border-board-warn/30 bg-board-warn/5 p-3 text-xs leading-5 text-board-warn">
                 {aiNotice}
               </div>
             )}
@@ -427,20 +427,20 @@ export default function VoiceProjectDialog({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="label-tech">模块 / 进展条目（可修改）</div>
-                <Button type="button" size="sm" variant="outline" className="border-line bg-panel" onClick={addModule}>
+                <Button type="button" size="sm" variant="outline" className="border-board-line bg-board-panel" onClick={addModule}>
                   <Plus className="mr-1 size-3.5" />
                   添加模块
                 </Button>
               </div>
 
               {draft.modules.length === 0 && (
-                <div className="rounded-md border border-dashed border-line p-4 text-center text-xs text-dim">
+                <div className="rounded-md border border-dashed border-board-line p-4 text-center text-xs text-board-dim">
                   暂无模块，可点击「添加模块」补充状态、进度和备注。
                 </div>
               )}
 
               {draft.modules.map((module, index) => (
-                <div key={index} className="space-y-3 rounded-md border border-line bg-panel2/30 p-4">
+                <div key={index} className="space-y-3 rounded-md border border-board-line bg-board-panel2/30 p-4">
                   <div className="flex items-start gap-3">
                     <div className="grid flex-1 gap-3 sm:grid-cols-[1fr_150px_130px]">
                       <Input
@@ -463,28 +463,28 @@ export default function VoiceProjectDialog({
                           ))}
                         </SelectContent>
                       </Select>
-                      <div className="flex items-center gap-2 px-1 font-mono text-xs text-dim">
+                      <div className="flex items-center gap-2 px-1 font-mono text-xs text-board-dim">
                         <input
                           type="range"
                           min={0}
                           max={100}
                           value={module.progress}
                           onChange={(event) => updateModule(index, { progress: Number(event.target.value) })}
-                          className="w-full accent-[#0891b2]"
+                          className="w-full accent-[#1b6b5a]"
                           aria-label={`${module.name || "模块"}进度`}
                         />
-                        <span className="w-9 text-right text-slate-200">{module.progress}%</span>
+                        <span className="w-9 text-right text-board-strong">{module.progress}%</span>
                       </div>
                     </div>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="size-8 shrink-0 hover:bg-crit/10"
+                      className="size-8 shrink-0 hover:bg-board-crit/10"
                       onClick={() => removeModule(index)}
                       aria-label="删除模块"
                     >
-                      <Trash2 className="size-3.5 text-crit" />
+                      <Trash2 className="size-3.5 text-board-crit" />
                     </Button>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -524,7 +524,7 @@ export default function VoiceProjectDialog({
             </div>
 
             {error && (
-              <div role="alert" className="flex items-start gap-2 rounded-sm border border-crit/30 bg-crit/5 p-3 text-sm text-crit">
+              <div role="alert" className="flex items-start gap-2 rounded-sm border border-board-crit/30 bg-board-crit/5 p-3 text-sm text-board-crit">
                 <CircleAlert className="mt-0.5 size-4 shrink-0" />
                 {error}
               </div>

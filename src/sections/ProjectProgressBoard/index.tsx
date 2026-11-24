@@ -48,11 +48,11 @@ const STATUS_CONFIG: Record<
   ModuleStatus,
   { label: string; chip: string; bar: string }
 > = {
-  todo: { label: "待启动", chip: "border-dim/30 bg-dim/10 text-dim", bar: "bg-dim" },
-  developing: { label: "开发中", chip: "border-live/30 bg-live/10 text-live", bar: "bg-live" },
-  testing: { label: "测试中", chip: "border-warn/30 bg-warn/10 text-warn", bar: "bg-warn" },
-  done: { label: "已完成", chip: "border-safe/30 bg-safe/10 text-safe", bar: "bg-safe" },
-  paused: { label: "暂停", chip: "border-crit/30 bg-crit/10 text-crit", bar: "bg-crit" },
+  todo: { label: "待启动", chip: "border-board-dim/30 bg-board-dim/10 text-board-dim", bar: "bg-board-dim" },
+  developing: { label: "开发中", chip: "border-board-live/30 bg-board-live/10 text-board-live", bar: "bg-board-live" },
+  testing: { label: "测试中", chip: "border-board-warn/30 bg-board-warn/10 text-board-warn", bar: "bg-board-warn" },
+  done: { label: "已完成", chip: "border-board-safe/30 bg-board-safe/10 text-board-safe", bar: "bg-board-safe" },
+  paused: { label: "暂停", chip: "border-board-crit/30 bg-board-crit/10 text-board-crit", bar: "bg-board-crit" },
 };
 
 const STORAGE_KEY = "project_progress_board_v1";
@@ -119,7 +119,7 @@ const defaultProjects: ProjectItem[] = [
 function StatusBar({ value, tone }: { value: number; tone: string }) {
   const safeValue = Math.min(100, Math.max(0, Number.isFinite(value) ? value : 0));
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-sm bg-panel2">
+    <div className="h-1.5 w-full overflow-hidden rounded-sm bg-board-panel2">
       <div
         className={`h-full rounded-sm transition-all duration-500 ${tone}`}
         style={{ width: `${safeValue}%` }}
@@ -534,7 +534,7 @@ export default function ProjectProgressBoard() {
     return (
       <Card
         key={mod.id}
-        className="gap-0 overflow-hidden rounded-md border-line bg-panel py-0 shadow-xs"
+        className="gap-0 overflow-hidden rounded-md border-board-line bg-board-panel py-0 shadow-xs"
       >
         <div className={`h-[2px] w-full ${cfg.bar}`} />
         <CardHeader
@@ -542,7 +542,7 @@ export default function ProjectProgressBoard() {
           tabIndex={0}
           aria-expanded={isExpanded}
           aria-label={`${isExpanded ? "收起" : "展开"}模块 ${mod.name}`}
-          className={`cursor-pointer select-none px-6 pt-4 ${isExpanded ? "pb-3" : "pb-4 hover:bg-panel2/40"}`}
+          className={`cursor-pointer select-none px-6 pt-4 ${isExpanded ? "pb-3" : "pb-4 hover:bg-board-panel2/40"}`}
           onClick={() => toggleModuleExpanded(mod.id)}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
@@ -554,10 +554,10 @@ export default function ProjectProgressBoard() {
           <div className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-2">
               <ChevronRight
-                className={`size-4 shrink-0 text-dim transition-transform duration-200 ${isExpanded ? "rotate-90" : ""}`}
+                className={`size-4 shrink-0 text-board-dim transition-transform duration-200 ${isExpanded ? "rotate-90" : ""}`}
                 aria-hidden
               />
-              <CardTitle className="line-clamp-2 min-w-0 text-base leading-snug text-slate-100">
+              <CardTitle className="line-clamp-2 min-w-0 text-base leading-snug text-board-text">
                 {mod.name}
               </CardTitle>
               <Badge
@@ -575,12 +575,12 @@ export default function ProjectProgressBoard() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-8 hover:bg-safe/10"
+                  className="size-8 hover:bg-board-safe/10"
                   onClick={() => completeModule(mod.id)}
                   aria-label={`标记模块 ${mod.name} 为已完成`}
                   title="标记完成"
                 >
-                  <CheckCircle2 className="size-3.5 text-safe" />
+                  <CheckCircle2 className="size-3.5 text-board-safe" />
                 </Button>
               )}
               {isExpanded && (
@@ -588,7 +588,7 @@ export default function ProjectProgressBoard() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-8 hover:bg-panel2"
+                    className="size-8 hover:bg-board-panel2"
                     onClick={() => openEditModule(mod)}
                     aria-label={`编辑模块 ${mod.name}`}
                   >
@@ -598,21 +598,21 @@ export default function ProjectProgressBoard() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-8 hover:bg-safe/10"
+                      className="size-8 hover:bg-board-safe/10"
                       onClick={() => restoreModule(mod.id)}
                       aria-label={`恢复模块 ${mod.name}`}
                     >
-                      <RotateCcw className="size-3.5 text-safe" />
+                      <RotateCcw className="size-3.5 text-board-safe" />
                     </Button>
                   )}
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-8 hover:bg-crit/10"
+                    className="size-8 hover:bg-board-crit/10"
                     onClick={() => deleteModule(mod.id)}
                     aria-label={`删除模块 ${mod.name}`}
                   >
-                    <Trash2 className="size-3.5 text-crit" />
+                    <Trash2 className="size-3.5 text-board-crit" />
                   </Button>
                 </>
               )}
@@ -620,9 +620,9 @@ export default function ProjectProgressBoard() {
           </div>
           {isExpanded && (
             <div className="space-y-2" onClick={event => event.stopPropagation()}>
-              <div className="flex items-center gap-2 font-mono text-[11px] text-dim">
+              <div className="flex items-center gap-2 font-mono text-[11px] text-board-dim">
                 <span>PROGRESS</span>
-                <span className="text-slate-200">
+                <span className="text-board-strong">
                   {String(mod.progress).padStart(3, "0")}%
                 </span>
               </div>
@@ -634,53 +634,53 @@ export default function ProjectProgressBoard() {
         <CardContent className="space-y-3 px-6 pb-5 pt-1">
           {mod.description && (
             <div className="flex items-start gap-2.5">
-              <FileText className="mt-1 size-3.5 shrink-0 text-live" />
+              <FileText className="mt-1 size-3.5 shrink-0 text-board-live" />
               <div className="min-w-0 flex-1">
                 <div className="label-tech">详情</div>
-                <div className="mt-0.5 whitespace-pre-wrap text-sm leading-6 text-slate-200">
+                <div className="mt-0.5 whitespace-pre-wrap text-sm leading-6 text-board-strong">
                   {mod.description}
                 </div>
               </div>
             </div>
           )}
-          {mod.description && <Separator className="bg-line" />}
+          {mod.description && <Separator className="bg-board-line" />}
           <div className="flex items-start gap-2.5">
-            <Target className="mt-1 size-3.5 shrink-0 text-live" />
+            <Target className="mt-1 size-3.5 shrink-0 text-board-live" />
             <div className="min-w-0 flex-1">
               <div className="label-tech">当前目标</div>
-              <div className="mt-0.5 text-sm leading-6 text-slate-200">
+              <div className="mt-0.5 text-sm leading-6 text-board-strong">
                 {mod.currentGoal || "—"}
               </div>
             </div>
           </div>
-          <Separator className="bg-line" />
+          <Separator className="bg-board-line" />
           <div className="flex items-start gap-2.5">
-            <ChevronRight className="mt-1 size-3.5 shrink-0 text-warn" />
+            <ChevronRight className="mt-1 size-3.5 shrink-0 text-board-warn" />
             <div className="min-w-0 flex-1">
               <div className="label-tech">下一阶段</div>
-              <div className="mt-0.5 text-sm leading-6 text-slate-200">
+              <div className="mt-0.5 text-sm leading-6 text-board-strong">
                 {mod.nextGoal || "—"}
               </div>
             </div>
           </div>
-          <Separator className="bg-line" />
+          <Separator className="bg-board-line" />
           <div className="flex items-start gap-2.5">
-            <Flag className="mt-1 size-3.5 shrink-0 text-safe" />
+            <Flag className="mt-1 size-3.5 shrink-0 text-board-safe" />
             <div className="min-w-0 flex-1">
               <div className="label-tech">长远目标</div>
-              <div className="mt-0.5 text-sm leading-6 text-slate-200">
+              <div className="mt-0.5 text-sm leading-6 text-board-strong">
                 {mod.longTermGoal || "—"}
               </div>
             </div>
           </div>
           {mod.remark && (
             <>
-              <Separator className="bg-line" />
+              <Separator className="bg-board-line" />
               <div className="flex items-start gap-2.5">
-                <BookOpen className="mt-1 size-3.5 shrink-0 text-dim" />
+                <BookOpen className="mt-1 size-3.5 shrink-0 text-board-dim" />
                 <div className="min-w-0 flex-1">
                   <div className="label-tech">备注</div>
-                  <div className="mt-0.5 text-sm leading-6 text-slate-200">
+                  <div className="mt-0.5 text-sm leading-6 text-board-strong">
                     {mod.remark}
                   </div>
                 </div>
@@ -696,8 +696,8 @@ export default function ProjectProgressBoard() {
   // ========== 渲染 ==========
   if (boardQuery.isLoading || (!ready && !syncError && !boardQuery.error)) {
     return (
-      <div className="flex min-h-[60vh] w-full items-center justify-center bg-ink p-6 font-mono text-[13px] text-dim">
-        <LoaderCircle className="mr-2 size-4 animate-spin text-live" />
+      <div className="flex min-h-[60vh] w-full items-center justify-center bg-board-ink p-6 font-mono text-[13px] text-board-dim">
+        <LoaderCircle className="mr-2 size-4 animate-spin text-board-live" />
         正在读取云端看板…
       </div>
     );
@@ -705,15 +705,15 @@ export default function ProjectProgressBoard() {
 
   if (boardQuery.error || (!ready && syncError)) {
     return (
-      <div className="flex min-h-[60vh] w-full items-center justify-center bg-ink p-6">
-        <Card className="w-full max-w-md gap-0 rounded-md border-line bg-panel py-0 shadow-xs">
+      <div className="flex min-h-[60vh] w-full items-center justify-center bg-board-ink p-6">
+        <Card className="w-full max-w-md gap-0 rounded-md border-board-line bg-board-panel py-0 shadow-xs">
           <CardContent className="space-y-4 py-8 text-center">
-            <AlertCircle className="mx-auto size-8 text-warn" />
-            <div className="font-medium text-slate-100">暂时无法读取云端看板</div>
-            <p className="text-sm leading-6 text-dim">
+            <AlertCircle className="mx-auto size-8 text-board-warn" />
+            <div className="font-medium text-board-text">暂时无法读取云端看板</div>
+            <p className="text-sm leading-6 text-board-dim">
               {syncError || "请检查网络后重试，本地记录没有被删除。"}
             </p>
-            <Button variant="outline" className="border-line bg-panel" onClick={() => window.location.reload()}>
+            <Button variant="outline" className="border-board-line bg-board-panel" onClick={() => window.location.reload()}>
               重新加载
             </Button>
           </CardContent>
@@ -723,20 +723,20 @@ export default function ProjectProgressBoard() {
   }
 
   return (
-    <div className="min-h-screen w-full bg-ink p-6">
+    <div className="pb-theme min-h-screen w-full bg-board-ink p-6">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* 顶部标题栏 */}
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-board-line pb-5">
           <div>
             <div className="label-tech">Project Ops · 项目进度</div>
-            <h1 className="mt-2 text-[26px] font-semibold leading-tight tracking-tight text-slate-100">
+            <h1 className="mt-2 text-[26px] font-semibold leading-tight tracking-tight text-board-text">
               项目进度看板
             </h1>
-            <p className="mt-1 text-sm text-dim">
+            <p className="mt-1 text-sm text-board-dim">
               管理所有项目与子模块的迭代进度、阶段目标
             </p>
-            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-panel px-2.5 py-1 font-mono text-[11px] text-safe">
-              <span className="size-1.5 rounded-full bg-safe animate-pulse-dot" />
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-board-line bg-board-panel px-2.5 py-1 font-mono text-[11px] text-board-safe">
+              <span className="size-1.5 rounded-full bg-board-safe animate-pulse-dot" />
               <Cloud className="size-3" />
               {saving ? "正在保存到云端…" : "云端同步 · 同一链接跨设备共享"}
             </p>
@@ -746,7 +746,7 @@ export default function ProjectProgressBoard() {
               variant="outline"
               onClick={() => setVoiceDialogOpen(true)}
               disabled={saving}
-              className="border-line bg-panel font-mono text-[13px]"
+              className="border-board-line bg-board-panel font-mono text-[13px]"
             >
               <Mic className="mr-1.5 size-4" />
               语音录入
@@ -761,7 +761,7 @@ export default function ProjectProgressBoard() {
         {syncError && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-sm border border-crit/30 bg-crit/5 p-3 text-sm text-crit"
+            className="flex items-start gap-2 rounded-sm border border-board-crit/30 bg-board-crit/5 p-3 text-sm text-board-crit"
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0" />
             {syncError}
@@ -770,7 +770,7 @@ export default function ProjectProgressBoard() {
 
         {/* 长标题整理提示：原标题收进详情，标题换成 10 字以内短标题 */}
         {longTitleModuleCount > 0 && !longTitleNoticeDismissed && !syncError && (
-          <div className="flex flex-wrap items-center gap-3 rounded-sm border border-warn/30 bg-warn/5 p-3 text-sm text-warn">
+          <div className="flex flex-wrap items-center gap-3 rounded-sm border border-board-warn/30 bg-board-warn/5 p-3 text-sm text-board-warn">
             <Wand2 className="size-4 shrink-0" />
             <span className="min-w-40 flex-1 leading-6">
               检测到 {longTitleModuleCount} 个模块标题超过 10 个字，可一键整理：原标题完整收进「详情」，标题换成短标题。
@@ -779,7 +779,7 @@ export default function ProjectProgressBoard() {
               <Button
                 size="sm"
                 variant="outline"
-                className="border-warn/30 bg-panel text-warn hover:bg-warn/10 hover:text-warn"
+                className="border-board-warn/30 bg-board-panel text-board-warn hover:bg-board-warn/10 hover:text-board-warn"
                 onClick={tidyLongModuleTitles}
                 disabled={saving}
               >
@@ -794,12 +794,12 @@ export default function ProjectProgressBoard() {
 
         {/* 项目归档筛选 */}
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex h-9 items-center rounded-md border border-line bg-panel p-[3px]">
+          <div className="inline-flex h-9 items-center rounded-md border border-board-line bg-board-panel p-[3px]">
             <button
               type="button"
               onClick={() => setProjectView("active")}
               className={`h-full rounded-sm px-3 font-mono text-[12px] transition-colors ${
-                projectView === "active" ? "bg-live/15 text-live" : "text-dim hover:text-slate-200"
+                projectView === "active" ? "bg-board-live/15 text-board-live" : "text-board-dim hover:text-board-strong"
               }`}
               aria-pressed={projectView === "active"}
             >
@@ -809,7 +809,7 @@ export default function ProjectProgressBoard() {
               type="button"
               onClick={() => setProjectView("archived")}
               className={`h-full rounded-sm px-3 font-mono text-[12px] transition-colors ${
-                projectView === "archived" ? "bg-safe/15 text-safe" : "text-dim hover:text-slate-200"
+                projectView === "archived" ? "bg-board-safe/15 text-board-safe" : "text-board-dim hover:text-board-strong"
               }`}
               aria-pressed={projectView === "archived"}
             >
@@ -817,22 +817,22 @@ export default function ProjectProgressBoard() {
             </button>
           </div>
           {projectView === "archived" && (
-            <span className="text-xs text-dim">已完成项目保留在此处，可查看或恢复，不会被自动删除。</span>
+            <span className="text-xs text-board-dim">已完成项目保留在此处，可查看或恢复，不会被自动删除。</span>
           )}
         </div>
 
         {/* 项目 Tab 切换 */}
         {visibleProjects.length > 0 && (
           <Tabs value={activeProjectId} onValueChange={setActiveProjectId}>
-            <TabsList className="mb-4 h-9 max-w-full overflow-x-auto border border-line bg-panel p-[3px] [&>[data-state]]:shrink-0">
+            <TabsList className="mb-4 h-9 max-w-full overflow-x-auto border border-board-line bg-board-panel p-[3px] [&>[data-state]]:shrink-0">
               {visibleProjects.map((p) => (
                 <TabsTrigger
                   key={p.id}
                   value={p.id}
-                  className="max-w-[180px] whitespace-nowrap font-mono text-[12px] tracking-wide data-[state=active]:border-live/30 data-[state=active]:bg-live/10 data-[state=active]:text-live"
+                  className="max-w-[180px] whitespace-nowrap font-mono text-[12px] tracking-wide data-[state=active]:border-board-live/30 data-[state=active]:bg-board-live/10 data-[state=active]:text-board-live"
                 >
                   <span className="flex items-center gap-1.5">
-                    {p.status === "completed" && <CheckCircle2 className="size-3 shrink-0 text-safe" />}
+                    {p.status === "completed" && <CheckCircle2 className="size-3 shrink-0 text-board-safe" />}
                     <span className="truncate">{p.projectName}</span>
                   </span>
                 </TabsTrigger>
@@ -842,14 +842,14 @@ export default function ProjectProgressBoard() {
         )}
 
         {visibleProjects.length === 0 && (
-          <Card className="gap-0 rounded-md border-dashed border-line bg-panel py-0 shadow-none">
+          <Card className="gap-0 rounded-md border-dashed border-board-line bg-board-panel py-0 shadow-none">
             <CardContent className="flex flex-col items-center gap-4 py-14 text-center">
-              <Archive className="size-8 text-dim" />
+              <Archive className="size-8 text-board-dim" />
               <div>
-                <div className="text-sm font-medium text-slate-200">
+                <div className="text-sm font-medium text-board-strong">
                   {projectView === "archived" ? "还没有已完成归档的项目" : "当前没有进行中的项目"}
                 </div>
-                <p className="mt-1 font-mono text-[12px] text-dim">
+                <p className="mt-1 font-mono text-[12px] text-board-dim">
                   {projectView === "archived"
                     ? "在项目详情中点击「完成并归档」后会显示在这里。"
                     : "可以语音口述项目进展，或手动新增项目。"}
@@ -857,7 +857,7 @@ export default function ProjectProgressBoard() {
               </div>
               {projectView === "active" && (
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" className="border-line bg-panel" onClick={() => setVoiceDialogOpen(true)}>
+                  <Button size="sm" variant="outline" className="border-board-line bg-board-panel" onClick={() => setVoiceDialogOpen(true)}>
                     <Mic className="mr-1.5 size-3.5" />
                     语音录入
                   </Button>
@@ -874,29 +874,29 @@ export default function ProjectProgressBoard() {
         {/* 当前项目概览 */}
         {activeProject && (
           <>
-            <Card className="gap-0 overflow-hidden rounded-md border-line bg-panel py-0 shadow-xs">
-              <CardHeader className="border-b border-line px-6 py-5">
+            <Card className="gap-0 overflow-hidden rounded-md border-board-line bg-board-panel py-0 shadow-xs">
+              <CardHeader className="border-b border-board-line px-6 py-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <CardTitle className="break-words text-lg leading-snug text-slate-100">
+                      <CardTitle className="break-words text-lg leading-snug text-board-text">
                         {activeProject.projectName}
                       </CardTitle>
                       {activeProject.status === "completed" && (
                         <Badge
                           variant="outline"
-                          className="rounded-sm border-safe/30 bg-safe/10 px-1.5 py-0 font-mono text-[11px] text-safe"
+                          className="rounded-sm border-board-safe/30 bg-board-safe/10 px-1.5 py-0 font-mono text-[11px] text-board-safe"
                         >
                           <CheckCircle2 className="mr-1 size-3" />
                           已完成归档
                         </Badge>
                       )}
                     </div>
-                    <CardDescription className="mt-1 text-[13px] text-dim">
+                    <CardDescription className="mt-1 text-[13px] text-board-dim">
                       {activeProject.description || "暂无项目描述"}
                     </CardDescription>
                     {activeProject.status === "completed" && activeProject.completedAt && (
-                      <div className="mt-2 font-mono text-[11px] text-dim">
+                      <div className="mt-2 font-mono text-[11px] text-board-dim">
                         完成时间：{new Date(activeProject.completedAt).toLocaleString("zh-CN")}
                       </div>
                     )}
@@ -906,7 +906,7 @@ export default function ProjectProgressBoard() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-8 border-line bg-panel font-mono text-[11px]"
+                        className="h-8 border-board-line bg-board-panel font-mono text-[11px]"
                         onClick={() => setProjectCompleted(activeProject, false)}
                         disabled={saving}
                       >
@@ -917,7 +917,7 @@ export default function ProjectProgressBoard() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-8 border-safe/30 bg-safe/10 font-mono text-[11px] text-safe hover:bg-safe/15 hover:text-safe"
+                        className="h-8 border-board-safe/30 bg-board-safe/10 font-mono text-[11px] text-board-safe hover:bg-board-safe/15 hover:text-board-safe"
                         onClick={() => setProjectCompleted(activeProject, true)}
                         disabled={saving}
                       >
@@ -928,7 +928,7 @@ export default function ProjectProgressBoard() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="hover:bg-panel2"
+                      className="hover:bg-board-panel2"
                       onClick={() => openEditProject(activeProject)}
                       aria-label="编辑项目"
                     >
@@ -938,15 +938,15 @@ export default function ProjectProgressBoard() {
                 </div>
               </CardHeader>
               <CardContent className="px-0">
-                <div className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
+                <div className="grid grid-cols-2 divide-board-line sm:grid-cols-4 sm:divide-x">
                   <div className="px-6 py-5">
-                    <div className="font-mono text-2xl font-semibold tracking-tight text-slate-100">
+                    <div className="font-mono text-2xl font-semibold tracking-tight text-board-text">
                       {activeProject.modules.length}
                     </div>
                     <div className="label-tech mt-1">模块总数</div>
                   </div>
                   <div className="px-6 py-5">
-                    <div className="font-mono text-2xl font-semibold tracking-tight text-live">
+                    <div className="font-mono text-2xl font-semibold tracking-tight text-board-live">
                       {
                         activeProject.modules.filter(
                           (m) => m.status === "developing"
@@ -956,7 +956,7 @@ export default function ProjectProgressBoard() {
                     <div className="label-tech mt-1">开发中</div>
                   </div>
                   <div className="px-6 py-5">
-                    <div className="font-mono text-2xl font-semibold tracking-tight text-safe">
+                    <div className="font-mono text-2xl font-semibold tracking-tight text-board-safe">
                       {
                         activeProject.modules.filter((m) => m.status === "done")
                           .length
@@ -965,15 +965,15 @@ export default function ProjectProgressBoard() {
                     <div className="label-tech mt-1">已完成</div>
                   </div>
                   <div className="px-6 py-5">
-                    <div className="font-mono text-2xl font-semibold tracking-tight text-slate-100">
+                    <div className="font-mono text-2xl font-semibold tracking-tight text-board-text">
                       {totalProgress}
-                      <span className="ml-0.5 text-sm font-normal text-dim">%</span>
+                      <span className="ml-0.5 text-sm font-normal text-board-dim">%</span>
                     </div>
                     <div className="label-tech mt-1">整体进度</div>
                   </div>
                 </div>
                 <div className="px-6 pb-5">
-                  <StatusBar value={totalProgress} tone="bg-live" />
+                  <StatusBar value={totalProgress} tone="bg-board-live" />
                 </div>
               </CardContent>
             </Card>
@@ -982,13 +982,13 @@ export default function ProjectProgressBoard() {
             <div className="flex items-end justify-between">
               <div>
                 <div className="label-tech">Modules</div>
-                <h2 className="mt-1 text-lg font-semibold text-slate-100">模块列表</h2>
+                <h2 className="mt-1 text-lg font-semibold text-board-text">模块列表</h2>
               </div>
               <div className="flex items-center gap-2">
                 <Button
                   size="sm"
                   variant="outline"
-                  className="border-line bg-panel font-mono text-[12px]"
+                  className="border-board-line bg-board-panel font-mono text-[12px]"
                   onClick={() => setVoiceModuleDialogOpen(true)}
                 >
                   <Mic className="mr-1.5 size-3.5" />
@@ -997,7 +997,7 @@ export default function ProjectProgressBoard() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="border-line bg-panel font-mono text-[12px]"
+                  className="border-board-line bg-board-panel font-mono text-[12px]"
                   onClick={openNewModule}
                 >
                   <Plus className="mr-1.5 size-3.5" />
@@ -1009,8 +1009,8 @@ export default function ProjectProgressBoard() {
             {/* 模块卡片列表 */}
             <div className="space-y-4">
               {activeProject.modules.length === 0 ? (
-                <Card className="gap-0 rounded-md border-dashed border-line bg-panel py-0 shadow-none">
-                  <CardContent className="py-10 text-center font-mono text-[12px] text-dim">
+                <Card className="gap-0 rounded-md border-dashed border-board-line bg-board-panel py-0 shadow-none">
+                  <CardContent className="py-10 text-center font-mono text-[12px] text-board-dim">
                     暂无模块，点击右上角新增
                   </CardContent>
                 </Card>
@@ -1023,22 +1023,22 @@ export default function ProjectProgressBoard() {
                       <>
                         {activeModules.map((mod) => renderModuleCard(mod, false))}
                         {doneModules.length > 0 && (
-                          <div className="rounded-md border border-line bg-panel2/30">
+                          <div className="rounded-md border border-board-line bg-board-panel2/30">
                             <button
                               type="button"
                               className="flex w-full items-center justify-between px-6 py-3 text-left"
                               onClick={() => setArchivedModulesExpanded((v) => !v)}
                               aria-expanded={archivedModulesExpanded}
                             >
-                              <span className="flex items-center gap-2 font-mono text-[12px] text-dim">
+                              <span className="flex items-center gap-2 font-mono text-[12px] text-board-dim">
                                 <ChevronRight
                                   className={`size-4 transition-transform duration-200 ${archivedModulesExpanded ? "rotate-90" : ""}`}
                                   aria-hidden
                                 />
-                                <CheckCircle2 className="size-3.5 text-safe" />
+                                <CheckCircle2 className="size-3.5 text-board-safe" />
                                 已完成模块 · {doneModules.length}
                               </span>
-                              <span className="text-xs text-dim">
+                              <span className="text-xs text-board-dim">
                                 {archivedModulesExpanded ? "收起" : "展开"}
                               </span>
                             </button>
@@ -1057,7 +1057,7 @@ export default function ProjectProgressBoard() {
             </div>
 
             {/* 删除项目 */}
-            <div className="flex justify-end border-t border-line pt-4">
+            <div className="flex justify-end border-t border-board-line pt-4">
               <Button
                 variant="destructive"
                 size="sm"
@@ -1074,7 +1074,7 @@ export default function ProjectProgressBoard() {
 
       {/* 项目编辑弹窗 */}
       <Dialog open={projectDialogOpen} onOpenChange={setProjectDialogOpen}>
-        <DialogContent>
+        <DialogContent className="pb-theme">
           <DialogHeader>
             <DialogTitle>
               {editingProject ? "编辑项目" : "新增项目"}
@@ -1117,7 +1117,7 @@ export default function ProjectProgressBoard() {
 
       {/* 模块编辑弹窗 */}
       <Dialog open={moduleDialogOpen} onOpenChange={setModuleDialogOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="pb-theme max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {editingModule ? "编辑模块" : "新增模块"}
@@ -1187,7 +1187,7 @@ export default function ProjectProgressBoard() {
                     progress: Number(e.target.value),
                   }))
                 }
-                className="w-full accent-[#0891b2]"
+                className="w-full accent-[#1b6b5a]"
               />
               {/* 预览条随所选状态换色，与卡片上的进度条同一套取色规则 */}
               <StatusBar value={moduleForm.progress} tone={STATUS_CONFIG[moduleForm.status].bar} />
