@@ -3,6 +3,7 @@ import {
   AudioLines,
   ChartGantt,
   Compass,
+  Cpu,
   FlaskConical,
   FolderArchive,
   Github,
@@ -32,6 +33,7 @@ import Changelog from "@/sections/Changelog";
 import GitHubPanel from "@/sections/GitHubPanel";
 import Jobs from "@/sections/Jobs";
 import LoanStatistics from "@/sections/LoanStatistics";
+import ModelSettings from "@/sections/ModelSettings";
 import Notepad from "@/sections/Notepad";
 import Overview from "@/sections/Overview";
 import ProjectProgressBoard from "@/sections/ProjectProgressBoard";
@@ -55,6 +57,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) 
   loanStatistics: LoanStatistics,
   strategy: Strategy,
   changelog: Changelog,
+  modelSettings: ModelSettings,
   // 兼容旧版导航链接，全部归入求职策略。
   targets: Strategy,
   salary: Strategy,
@@ -77,6 +80,7 @@ const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
   loan: Landmark,
   strategy: Map,
   history: History,
+  cpu: Cpu,
 };
 
 const SECTION_COLORS: Record<SectionTone, { base: string; faint: string; tint: string }> = {
@@ -110,7 +114,7 @@ const DEFAULT_SECTION = "notepad";
 const NAV_GROUPS: Array<{ title: string; ids: string[] }> = [
   { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "changelog"] },
   // loanStatistics 是第二轮新增并要求保留的既有板块；放在“项目与实验”组末尾，不改变第三轮指定的 12 个板块归属。
-  { title: "项目与实验", ids: ["progress-board", "autoLab", "github", "loanStatistics"] },
+  { title: "项目与实验", ids: ["progress-board", "autoLab", "modelSettings", "github", "loanStatistics"] },
   { title: "求职作战", ids: ["situation", "jobs", "resumes", "careerCopilot", "strategy"] },
 ];
 
