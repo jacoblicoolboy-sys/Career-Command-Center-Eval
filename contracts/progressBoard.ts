@@ -15,9 +15,11 @@ export const projectModuleSchema = z.object({
   description: z.string().max(5000).default(""),
   status: moduleStatusSchema,
   progress: z.number().int().min(0).max(100),
-  currentGoal: z.string().max(5000),
-  nextGoal: z.string().max(5000),
-  longTermGoal: z.string().max(5000),
+  // 三个目标字段已从 UI 下线（2026-11），改为可选：
+  // 老云端 JSON 里仍可能带着这些字段，保持可读；新数据不再填写，字段直接缺省。
+  currentGoal: z.string().max(5000).optional(),
+  nextGoal: z.string().max(5000).optional(),
+  longTermGoal: z.string().max(5000).optional(),
   remark: z.string().max(5000),
 });
 

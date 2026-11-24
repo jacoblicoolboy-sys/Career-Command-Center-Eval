@@ -377,9 +377,6 @@ function normalizeProjectModule(raw: unknown, index: number): ProjectDraft["modu
     description,
     status: finalStatus,
     progress,
-    currentGoal: projectString(obj.currentGoal ?? obj.current_goal ?? obj.goal ?? obj.current, 5000),
-    nextGoal: projectString(obj.nextGoal ?? obj.next_goal ?? obj.next, 5000),
-    longTermGoal: projectString(obj.longTermGoal ?? obj.long_term_goal ?? obj.longTerm, 5000),
     remark: projectString(obj.remark ?? obj.note ?? obj.notes ?? obj.comment, 5000),
   };
 }
@@ -395,9 +392,6 @@ function localProjectDraft(text: string): ProjectDraft {
       description: projectString(text, 2000),
       status: progress >= 100 ? "done" : status,
       progress,
-      currentGoal: projectString(text, 1000),
-      nextGoal: "",
-      longTermGoal: "",
       remark: "本地规则根据口述生成，可在确认弹窗中修改。",
     }],
   };
@@ -415,9 +409,6 @@ function localModuleDraft(text: string): ProjectModuleDraft {
     description,
     status: progress >= 100 ? "done" : status,
     progress,
-    currentGoal: projectString(text, 1000),
-    nextGoal: "",
-    longTermGoal: "",
     remark: "本地规则根据口述生成，可在表单中修改。",
   };
 }
@@ -448,9 +439,6 @@ function normalizeModuleDraft(raw: unknown, transcript: string): ProjectModuleDr
     description,
     status: progress >= 100 ? "done" : status,
     progress,
-    currentGoal: projectString(inner.currentGoal ?? inner.current_goal ?? inner.goal ?? inner.current, 5000),
-    nextGoal: projectString(inner.nextGoal ?? inner.next_goal ?? inner.next, 5000),
-    longTermGoal: projectString(inner.longTermGoal ?? inner.long_term_goal ?? inner.longTerm, 5000),
     remark: projectString(inner.remark ?? inner.note ?? inner.notes ?? inner.comment, 5000),
   };
   return projectModuleDraftSchema.parse(draft);
@@ -473,13 +461,14 @@ async function parseModuleDraft(
   const system = [
     "你是项目进度看板的模块录入助手。把用户口述的一个模块（子任务）整理成结构化模块条目。",
     "只输出一个 JSON 对象，不要 Markdown、代码块或解释：",
-    '{"name":"模块名称","description":"详情","status":"todo|developing|testing|done|paused","progress":0,"currentGoal":"当前目标","nextGoal":"下一阶段目标","longTermGoal":"长期目标","remark":"风险、依赖、备注"}',
+    '{"name":"模块名称","description":"详情","status":"todo|developing|testing|done|paused","progress":0,"remark":"风险、依赖、备注"}',
     "规则：",
     "1. status 只能使用这五个英文枚举；提到完成、上线、验收通过时用 done 且 progress=100；测试/验收中用 testing；开发/进行中用 developing；暂停/阻塞用 paused；未开始用 todo。",
-    "2. progress 是 0-100 整数；若口述明确给出百分比则采用，否则按状态给合理估计，不要编造精确业务数字。",
+    "2. progress 是 0-100 整数；仅当口述明确给出百分比时才采用，否则按状态给合理估计，不要编造精确业务数字。",
     "3. 只生成一个模块；不要把它拆成多个模块，也不要生成项目名称。",
     "4. name 是不超过 10 个字的短标题；口述中的背景、做法、细节全部整理进 description，不要丢失关键信息。",
-    "5. 备注保留时间点、风险、依赖、负责人等关键信息；没有提到的目标字段输出空字符串，不要编造。",
+    "5. description 只整理用户口述里已有的内容，做语句通顺和条理化即可；不得添加原文没有的背景、结论、数据或计划。",
+    "6. remark 保留口述中提到的时间点、风险、依赖、负责人等信息；没有提到就输出空字符串，不要编造。",
   ].join("\n");
 
   try {
@@ -546,14 +535,15 @@ async function parseProjectDraft(
   const system = [
     "你是项目进度看板的结构化录入助手。把用户口述的一段项目进展整理成结构化项目条目。",
     "只输出一个 JSON 对象，不要 Markdown、代码块或解释：",
-    '{"projectName":"项目名称","description":"一句话项目描述","modules":[{"name":"模块名称","description":"详情","status":"todo|developing|testing|done|paused","progress":0,"currentGoal":"当前目标","nextGoal":"下一阶段目标","longTermGoal":"长期目标","remark":"风险、依赖、备注"}]}',
+    '{"projectName":"项目名称","description":"一句话项目描述","modules":[{"name":"模块名称","description":"详情","status":"todo|developing|testing|done|paused","progress":0,"remark":"风险、依赖、备注"}]}',
     "规则：",
     "1. 状态只能使用这五个英文枚举；提到完成、上线、验收通过时用 done 且 progress=100；测试/验收中用 testing；开发/进行中用 developing；暂停/阻塞用 paused；未开始用 todo。",
-    "2. progress 是 0-100 整数；若口述明确给出百分比则采用，否则按状态给合理估计，不要编造精确业务数字。",
+    "2. progress 是 0-100 整数；仅当口述明确给出百分比时才采用，否则按状态给合理估计，不要编造精确业务数字。",
     "3. 若整段只描述一个项目或一件事，生成一个模块即可，模块名可写“整体进展”。",
     "4. 每个模块的 name 是不超过 10 个字的短标题；口述中的背景、做法、细节全部整理进该模块的 description，不要丢失关键信息。",
-    "5. 备注保留时间点、风险、依赖、负责人等关键信息；没有提到的目标字段输出空字符串，不要编造。",
-    "6. 项目名称简洁明确，描述不超过 200 字。",
+    "5. description 只整理用户口述里已有的内容，做语句通顺和条理化即可；不得添加原文没有的背景、结论、数据或计划。",
+    "6. remark 保留口述中提到的时间点、风险、依赖、负责人等信息；没有提到就输出空字符串，不要编造。",
+    "7. 项目名称简洁明确，描述不超过 200 字。",
   ].join("\n");
 
   try {
