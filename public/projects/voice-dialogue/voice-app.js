@@ -1186,20 +1186,8 @@
         mode = "local-mock";
         fullText = await consumeLocalMockChat(text, speech, turnId, sessionId, controller.signal);
       } else {
-        try {
-          fullText = await consumeChatStream(speech, turnId, sessionId, controller.signal, vc.metrics);
-          streamOk = true;
-        } catch (err) {
-          if (isAbortError(err) || controller.signal.aborted || !currentTurn(turnId, sessionId)) throw err;
-          if (vc.metrics.firstTokenAt) {
-            throw err;
-          }
-          console.warn("[voice] stream failed, fallback to /llm-chat", err);
-          transition("thinking", "流式接口不可用，降级为整段回复…");
-          mode = "non-stream";
-          fullText = await requestFullChat(controller.signal);
-          vc.metrics.mode = mode;
-        }
+        fullText = await consumeChatStream(speech, turnId, sessionId, controller.signal, vc.metrics);
+        streamOk = true;
       }
 
       if (!currentTurn(turnId, sessionId)) return;
@@ -1270,28 +1258,10 @@
     return vc.localMock && vc.localEnvironment;
   }
 
-  async function requestFullChat(signal) {
-    var response = await fetch(API_BASE + "/llm-chat", {
-      method: "POST",
-      signal: signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(chatRequestBody())
-    });
-    var data = await response.json().catch(function () { return ({}); });
-    if (!response.ok || !data.text) {
-      var err = new Error(data.error || "模型回复失败");
-      err.status = response.status;
-      throw err;
-    }
-    if (data.model) updateModelTitle(data.model, data.fallback, data.mock);
-    return data.text;
-  }
-
   function chatRequestBody() {
     return {
       messages: vc.messages.slice(-24),
-      search: $("searchToggle").checked,
-      model: $("voiceModelSelect").value
+      search: $("searchToggle").checked
     };
   }
 
@@ -1306,13 +1276,11 @@
     if (!response.ok) {
       var errorData = await response.json().catch(function () { return ({}); });
       var httpError = new Error(errorData.error || "流式对话失败（" + response.status + "）");
-      httpError.canFallback = response.status >= 500 || response.status === 404 || response.status === 503;
       httpError.status = response.status;
       throw httpError;
     }
     if (!response.body || !response.body.getReader) {
       var unsupported = new Error("浏览器不支持流式读取");
-      unsupported.canFallback = true;
       throw unsupported;
     }
 
@@ -1358,7 +1326,6 @@
           if (event.text && event.text.length >= fullText.length) fullText = event.text;
         } else if (event.type === "error") {
           var streamError = new Error(event.error || "流式对话失败");
-          streamError.canFallback = !!event.canFallback && !metrics.firstTokenAt;
           streamError.partialText = event.partialText || "";
           throw streamError;
         }
@@ -2000,10 +1967,8 @@
       vc.status = data;
       vc.localMock = false;
       renderServiceStatus(data);
-      var company = select.querySelector('option[value="company"]');
-      if (company && data.model) company.textContent = data.model + " · 内部接口";
-      var free = select.querySelector('option[value="free"]');
-      if (free && data.fallbackModel) free.textContent = shortModel(data.fallbackModel) + " · 免费备用";
+      var configured = select.querySelector('option[value="configured"]');
+      if (configured && data.model) configured.textContent = data.model + " · 当前配置（无备用）";
       select.dataset.voiceType = data.voiceType || "";
       if (data.mock && (data.mock.asr || data.mock.llm || data.mock.tts)) {
         var modes = [];
@@ -2185,7 +2150,7 @@
     if ("BroadcastChannel" in window) {
       var modelChannel = new BroadcastChannel("career-model-settings");
       modelChannel.addEventListener("message", function (event) {
-        if (event.data && (event.data.target === "voice-company" || event.data.target === "voice-fallback")) {
+        if (event.data && event.data.target === "voice-chat") {
           loadVoiceStatus();
         }
       });

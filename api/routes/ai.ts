@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { getModelOverride, loadModelSettings } from "../lib/modelSettingsStore";
+import { getFeatureConfig, loadModelSettings } from "../lib/modelSettingsStore";
 
 const DEFAULT_BASE_URL = "https://api.siliconflow.cn/v1";
 const DEFAULT_MODEL = "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B";
@@ -117,25 +117,32 @@ function configuredModelOptions(): AiModelOption[] {
   }
 }
 
-/** 环境变量提供基础白名单，模型控制台保存的当前模型会自动并入白名单。 */
+/** 面板保存后，此功能只开放当前模型；应用内旧下拉也会同步为这一项。 */
 export function modelOptions(): AiModelOption[] {
-  const options = configuredModelOptions();
-  const selected = getModelOverride("resume");
-  if (selected && !options.some(option => option.id === selected)) {
-    options.unshift({
+  const feature = getFeatureConfig("resume-tailor");
+  if (feature) {
+    return [{
       ...DEFAULT_MODEL_OPTION,
-      id: selected,
-      name: selected.split("/").pop() || selected,
-      description: "由「模型与 API」面板保存的当前模型。",
-    });
+      id: feature.model,
+      name: feature.model.split("/").pop() || feature.model,
+      provider: "模型与 API 面板",
+      description: "此功能由模型面板独立配置，不切换备用模型。",
+      baseUrl: feature.baseUrl,
+    }];
   }
-  return options;
+  return configuredModelOptions();
 }
 
 export function aiConfig(requestedModel?: string) {
-  const options = modelOptions();
-  const effectiveRequest = requestedModel || getModelOverride("resume");
-  const option = options.find((item) => item.id === effectiveRequest) || options[0];
+  const feature = getFeatureConfig("resume-tailor");
+  if (feature) {
+    if (requestedModel && requestedModel !== feature.model) {
+      throw Object.assign(new Error("简历定制模型由「模型与 API」面板统一管理。"), { status: 400 });
+    }
+    return { ...feature, option: modelOptions()[0] };
+  }
+  const options = configuredModelOptions();
+  const option = options.find((item) => item.id === requestedModel) || options[0];
   if (requestedModel && option.id !== requestedModel) {
     throw Object.assign(new Error("这个模型尚未在网站服务端开放，请从列表中选择。"), { status: 400 });
   }
@@ -281,8 +288,9 @@ function extractJson(text: string): unknown {
 }
 
 function cacheKey(input: z.infer<typeof requestSchema>) {
+  const active = aiConfig(input.model);
   return createHash("sha256")
-    .update(JSON.stringify([input.resumeText, input.jobText, input.role || "", input.company || "", input.model || getModelOverride("resume") || modelOptions()[0]?.id || DEFAULT_MODEL]))
+    .update(JSON.stringify([input.resumeText, input.jobText, input.role || "", input.company || "", active.baseUrl, active.model]))
     .digest("hex");
 }
 
