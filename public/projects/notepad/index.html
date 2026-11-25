@@ -232,7 +232,7 @@ ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
 .group-title .count{color:var(--faint);font-weight:400}
 ul.group-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .grip{
-  flex:0 0 auto;width:26px;height:26px;margin-top:2px;padding:0;border:0;background:transparent;
+  flex:0 0 auto;width:26px;height:26px;margin-top:2px;margin-right:2px;padding:0;border:0;background:transparent;
   color:var(--faint);display:grid;place-items:center;border-radius:8px;
   touch-action:none;cursor:grab;opacity:.55;transition:.15s;
 }
@@ -704,15 +704,16 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       + '  <button class="check ' + (it.done ? 'on' : '') + '" type="button" data-act="done" aria-label="' + (it.done ? '标记为未完成' : '标记为已完成') + '">'
       + '    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
       + '  </button>'
+      // 拖动手柄移到左侧（完成勾之后），避免右侧上下滑动时误触
+      + (it.done ? '' : '  <button class="grip" type="button" data-act="grip" aria-label="拖动调整顺序" title="拖动调整顺序（长按卡片也可拖动）">'
+      + '    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>'
+      + '  </button>')
       + '  <div class="main">'
       + '    <div class="l1"><span class="title">' + esc(it.title) + '</span>'
       +      healthChip(it)
       + '      <span class="chip ' + d.cls + '">' + esc(d.text) + '</span></div>'
       + (it.brief ? '    <div class="brief">' + esc(it.brief) + '</div>' : '')
       + '  </div>'
-      + (it.done ? '' : '  <button class="grip" type="button" data-act="grip" aria-label="拖动调整顺序" title="拖动调整顺序（长按卡片也可拖动）">'
-      + '    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>'
-      + '  </button>')
       + '  <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>'
       + '</div>'
       + '<div class="panel"><div class="panel-in"><div class="panel-body">'
@@ -844,6 +845,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     holdActive: false,
     cancelHold: false,
     holdStartY: 0,
+    holdStartTime: 0,
     holdCancelArmed: false,
     voiceTranscript: "", // 最近一次语音转写原文，供「记录」生成标题
     voiceTranscriptAt: 0,
@@ -911,6 +913,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     mic.holdActive = false;
     mic.cancelHold = false;
     mic.holdStartY = 0;
+    mic.holdStartTime = 0;
     mic.holdCancelArmed = false;
     var b = $('#btnMic');
     b.classList.remove('rec');
@@ -1097,12 +1100,12 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       }
       mic.rec = null;
       if (cancelled) {
-        // 上滑取消：丢弃全部音频块，不生成 Blob、不调用 /api/stt、不写记录。
+        // 上滑/防误触取消：丢弃全部音频块，不生成 Blob、不调用 /api/stt、不写记录。
         mic.chunks = [];
         mic.cancelHold = false;
         mic.holdCancelArmed = false;
         micIdle();
-        showReply('已取消录音', '上滑取消不会生成记录或触发识别', false);
+        showReply('已取消录音', '取消不会生成记录或触发识别', false);
         return;
       }
       var blob = new Blob(mic.chunks, { type: type });
@@ -1174,8 +1177,13 @@ body.drag-active{user-select:none;-webkit-user-select:none}
 
   function updateHoldCancelGesture(clientY) {
     if (mic.mode !== 'hold' || !mic.holdActive) return;
-    var deltaY = mic.holdStartY - (Number(clientY) || mic.holdStartY);
-    var armed = deltaY > 56;
+    var deltaY = (Number(clientY) || mic.holdStartY) - mic.holdStartY;
+    // 原逻辑（不动）：按住过程中上滑超过 56px → 取消
+    var slideUpCancel = deltaY < -56;
+    // 新增防误触：按下后 150ms 内马上上下移动超过 12px，判定为误触滚动 → 取消；
+    // 超过这个时间窗后，小幅移动不再触发，避免影响正常长按说话
+    var quickMoveCancel = (Date.now() - mic.holdStartTime) <= 150 && Math.abs(deltaY) > 12;
+    var armed = slideUpCancel || quickMoveCancel;
     if (armed === mic.holdCancelArmed) return;
     mic.holdCancelArmed = armed;
     mic.cancelHold = armed;
@@ -1665,6 +1673,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       if (mic.busy || mic.starting || mic.rec) { toast('请先结束当前录音或转写'); return; }
       mic.holdActive = true;
       mic.holdStartY = e.clientY || 0;
+      mic.holdStartTime = Date.now();
       mic.holdCancelArmed = false;
       mic.cancelHold = false;
       try { btn.setPointerCapture(e.pointerId); } catch (err) {}
