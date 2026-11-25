@@ -1,1 +1,24 @@
-[]
+[
+  {
+    "version": "1.2.2",
+    "date": "2026-11-25",
+    "title": "chore(版本记录/PWA): 自动留痕数据层 + PWA 安装入口",
+    "status": "on-main",
+    "prs": [
+      {
+        "number": 26,
+        "url": "https://github.com/jacoblicoolboy-sys/Career-Command-Center/pull/26",
+        "agent": "豆包",
+        "kind": "chore",
+        "title": "chore(版本记录/PWA): 自动留痕数据层 + PWA 安装入口",
+        "mergedAt": "2026-11-25T10:42:12.000+08:00",
+        "changes": [
+          {
+            "kind": "chore",
+            "text": "chore(版本记录/PWA): 自动留痕数据层 + PWA 安装入口"
+          }
+        ]
+      }
+    ]
+  }
+]
