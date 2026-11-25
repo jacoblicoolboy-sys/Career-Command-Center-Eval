@@ -20,5 +20,27 @@
         ]
       }
     ]
+  },
+  {
+    "version": "1.2.3",
+    "date": "2026-11-25",
+    "title": "fix(记事本): 拖动手柄左移 + 按住说话新增按下初期防误触",
+    "status": "on-main",
+    "prs": [
+      {
+        "number": 25,
+        "url": "https://github.com/jacoblicoolboy-sys/Career-Command-Center/pull/25",
+        "agent": "豆包",
+        "kind": "fix",
+        "title": "fix(记事本): 拖动手柄左移 + 按住说话新增按下初期防误触",
+        "mergedAt": "2026-11-25T10:42:50.000+08:00",
+        "changes": [
+          {
+            "kind": "fix",
+            "text": "fix(记事本): 拖动手柄左移 + 按住说话新增按下初期防误触"
+          }
+        ]
+      }
+    ]
   }
 ]
