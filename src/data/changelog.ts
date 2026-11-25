@@ -1,8 +1,11 @@
 /**
  * ============================================================
  *  版本迭代记录数据层
- *  工作台「版本迭代记录」板块只吃这份数据。每个 PR 合入 main 后，
- *  由接手的 AI 按下面的规则追加一条记录，保证「版本 → PR → AI → 改动」可追溯。
+ *  工作台「版本迭代记录」板块只吃这份数据。
+ *  - 1.2.1 及以前为多 AI 协作初期的手工记录（HAND_RELEASES）
+ *  - 之后每个合入 main 的 PR 由 GitHub Actions 调用
+ *    scripts/update-changelog.mjs 自动写入 changelog-auto.json，
+ *    保证「版本 → PR → AI → 改动 → 时间点」自动留痕、无需手工回填。
  * ============================================================
  *
  *  版本号规则（语义化版本，禁止再用 v1/v2 这种粗粒度编号）：
@@ -12,6 +15,7 @@
  *   - 每个合入 main 的 PR 都必须有版本记录；chore 类也占一个 patch 号，保证 PR 不丢
  *   - 直推 main、没走 PR 的改动，pr.number 写 0，并在 title 注明「直推 main」
  */
+import autoReleases from "./changelog-auto.json";
 
 export type ChangeKind = "feat" | "fix" | "style" | "chore" | "docs" | "refactor";
 
@@ -40,7 +44,7 @@ export interface ReleaseRecord {
 
 const REPO = "https://github.com/jacoblicoolboy-sys/Career-Command-Center";
 
-export const RELEASES: ReleaseRecord[] = [
+export const HAND_RELEASES: ReleaseRecord[] = [
   {
     version: "1.0.0",
     date: "2026-11-20",
@@ -165,6 +169,13 @@ export const RELEASES: ReleaseRecord[] = [
       },
     ],
   },
+];
+
+/* ---------- 手工记录 + 自动记录拼接，板块只消费 RELEASES ---------- */
+
+export const RELEASES: ReleaseRecord[] = [
+  ...HAND_RELEASES,
+  ...(autoReleases as ReleaseRecord[]),
 ];
 
 /* ---------- 汇总统计（顶部摘要条用） ---------- */
