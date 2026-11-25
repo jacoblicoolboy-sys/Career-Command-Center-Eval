@@ -49,7 +49,7 @@ ul.group-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:col
 .main{flex:1;min-width:0}
 .title{font-size:15.5px;font-weight:600}
 .brief{font-size:13px;color:var(--muted);margin-top:3px}
-.grip{flex:0 0 auto;width:26px;height:26px;margin-top:2px;padding:0;border:0;background:transparent;color:var(--faint);display:grid;place-items:center;border-radius:8px;touch-action:none;cursor:grab;opacity:.55;transition:.15s}
+.grip{flex:0 0 auto;width:26px;height:26px;margin-top:2px;margin-right:2px;padding:0;border:0;background:transparent;color:var(--faint);display:grid;place-items:center;border-radius:8px;touch-action:none;cursor:grab;opacity:.55;transition:.15s}
 .grip:hover{color:var(--accent);opacity:1;background:#f4faf7}
 .grip:active{cursor:grabbing}
 .grip svg{width:18px;height:18px;fill:currentColor}
@@ -137,10 +137,10 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       + '<div class="row" data-act="toggle">'
       + '  <button class="check ' + (it.done ? 'on' : '') + '" type="button" data-act="done" aria-label="切换完成">'
       + '    <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'
-      + '  <div class="main"><span class="title">' + esc(it.title) + '</span>'
-      + (it.brief ? '<div class="brief">' + esc(it.brief) + '</div>' : '') + '</div>'
       + (it.done ? '' : '  <button class="grip" type="button" data-act="grip" aria-label="拖动调整顺序">'
       + '    <svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg></button>')
+      + '  <div class="main"><span class="title">' + esc(it.title) + '</span>'
+      + (it.brief ? '<div class="brief">' + esc(it.brief) + '</div>' : '') + '</div>'
       + '</div></li>';
   }
 
