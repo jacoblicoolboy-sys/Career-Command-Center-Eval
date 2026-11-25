@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { SectionHeader, Tag } from "@/components/chrome";
+import PwaInstallButton from "@/components/PwaInstallButton";
 import {
   ALL_PULL_REQUESTS,
   CHANGE_KIND_META,
@@ -93,6 +94,8 @@ export default function Changelog() {
         title="版本迭代记录"
         desc="每个合入主干的 PR 都在这里留痕：版本号、归属 AI、改动内容与时间线，按语义化版本（1.2.1）组织，不再用 v1/v2 的粗粒度编号。"
       />
+
+      <PwaInstallButton />
 
       {/* 摘要统计 */}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
