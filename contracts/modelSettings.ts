@@ -9,6 +9,43 @@ export const MODEL_TARGET_IDS = [
 ] as const;
 export type ModelTarget = typeof MODEL_TARGET_IDS[number];
 
+const CHAT_COMPLETIONS_PATH = "/chat/completions";
+
+function normalizeApiUrl(value: string): string {
+  return value.trim().replace(/\/+$/, "");
+}
+
+function appendApiPath(value: string, path: string): string {
+  const url = new URL(value);
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}${path}`;
+  return url.toString();
+}
+
+/**
+ * 同时接受 API Base URL 与完整对话地址：
+ * - Base URL 只补 /chat/completions，不猜测或插入厂商特定的 /v1。
+ * - 已以 /chat/completions 结尾的地址原样使用，避免重复拼接。
+ */
+export function resolveChatCompletionsUrl(value: string): string {
+  const normalized = normalizeApiUrl(value);
+  const pathname = new URL(normalized).pathname.replace(/\/+$/, "");
+  return pathname.endsWith(CHAT_COMPLETIONS_PATH)
+    ? normalized
+    : appendApiPath(normalized, CHAT_COMPLETIONS_PATH);
+}
+
+/** 模型目录与对话地址共用同一份 Base URL 约定；完整对话地址先去掉接口后缀再补 /models。 */
+export function resolveModelListUrl(value: string): string {
+  const normalized = normalizeApiUrl(value);
+  const url = new URL(normalized);
+  const pathname = url.pathname.replace(/\/+$/, "");
+  if (pathname.endsWith(CHAT_COMPLETIONS_PATH)) {
+    url.pathname = `${pathname.slice(0, -CHAT_COMPLETIONS_PATH.length)}/models`;
+    return url.toString();
+  }
+  return appendApiPath(normalized, "/models");
+}
+
 export interface FeatureApiConfig {
   baseUrl: string;
   model: string;

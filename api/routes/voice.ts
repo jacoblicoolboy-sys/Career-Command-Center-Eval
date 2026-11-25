@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { getFeatureConfig, loadModelSettings } from "../lib/modelSettingsStore";
+import { resolveChatCompletionsUrl } from "@contracts/modelSettings";
 
 const DEFAULT_VOICE_TYPE = 101016;
 const ASR_HOST = "asr.cloud.tencent.com";
@@ -755,7 +756,7 @@ async function* createMockTokenStream(text: string): AsyncGenerator<string> {
 }
 
 function buildChatEndpoint(baseUrl: string) {
-  return baseUrl.endsWith("/v1") ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
+  return resolveChatCompletionsUrl(baseUrl);
 }
 
 function combineAbortSignals(signals: AbortSignal[]): AbortSignal {

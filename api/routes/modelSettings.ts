@@ -6,6 +6,7 @@ import { config as voiceConfig, configured } from "./voice";
 import {
   MODEL_TARGET_IDS,
   SILICONFLOW_MODEL_CANDIDATES,
+  resolveModelListUrl,
   modelShortName,
   type FeatureApiConfig,
   type ModelEndpoint,
@@ -119,7 +120,7 @@ async function discoverModels(baseUrlInput: string, apiKey: string): Promise<Mod
   if (!apiKey.trim()) throw new Error("请先填写 API Key，再检测该接口的模型列表。");
   let response: Response;
   try {
-    response = await fetch(`${baseUrl}/models`, {
+    response = await fetch(resolveModelListUrl(baseUrl), {
       headers: { Authorization: `Bearer ${apiKey.trim()}`, Accept: "application/json" },
       signal: AbortSignal.timeout(20_000),
     });
@@ -161,7 +162,7 @@ async function endpointFor(target: ModelTarget): Promise<ModelEndpoint> {
     configured: Boolean(baseUrl && cfg.apiKey && cfg.model),
     supportsDiscovery: true,
     listSource: hasProvider ? (hasBuiltin ? "接口实时目录 + 代码配置" : "接口实时目录") : "代码配置",
-    listNote: "检测当前填写的 Base URL；只列出文本生成模型，失败会直接报错。",
+    listNote: "支持 Base URL 或完整 /chat/completions 地址；检测对应的 /models 并只列出文本生成模型，失败会直接报错。",
     options: optionsFor(target, cfg),
   };
 }

@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { getFeatureConfig, loadModelSettings } from "../lib/modelSettingsStore";
+import { resolveChatCompletionsUrl } from "@contracts/modelSettings";
 
 const DEFAULT_BASE_URL = "https://api.siliconflow.cn/v1";
 const DEFAULT_MODEL = "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B";
@@ -345,7 +346,7 @@ async function callModel(input: z.infer<typeof requestSchema>) {
     throw Object.assign(new Error("模型服务尚未配置。"), { status: 503 });
   }
 
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const response = await fetch(resolveChatCompletionsUrl(baseUrl), {
     method: "POST",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT),
     headers: {

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveChatCompletionsUrl, resolveModelListUrl } from "@contracts/modelSettings";
 
 const mocks = vi.hoisted(() => ({
   saveFeatureConfig: vi.fn(),
@@ -51,6 +52,24 @@ vi.mock("./voice", () => ({
 import { modelSettingsRoutes } from "./modelSettings";
 
 const jsonHeaders = { "Content-Type": "application/json" };
+
+describe("OpenAI-compatible API URL resolution", () => {
+  it("Base URL 只补对话接口路径，不自动添加 /v1", () => {
+    expect(resolveChatCompletionsUrl("https://qianfan.baidubce.com/v2/tokenplan/personal")).toBe(
+      "https://qianfan.baidubce.com/v2/tokenplan/personal/chat/completions",
+    );
+    expect(resolveChatCompletionsUrl("https://api.siliconflow.cn/v1/")).toBe(
+      "https://api.siliconflow.cn/v1/chat/completions",
+    );
+  });
+
+  it("完整对话地址原样使用，模型目录复用其根地址", () => {
+    const endpoint = "https://api.siliconflow.cn/v1/chat/completions";
+    expect(resolveChatCompletionsUrl(endpoint)).toBe(endpoint);
+    expect(resolveModelListUrl(endpoint)).toBe("https://api.siliconflow.cn/v1/models");
+    expect(resolveModelListUrl("https://api.siliconflow.cn/v1")).toBe("https://api.siliconflow.cn/v1/models");
+  });
+});
 
 describe("feature-level model settings", () => {
   beforeEach(() => {

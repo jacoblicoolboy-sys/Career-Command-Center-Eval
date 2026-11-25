@@ -41,6 +41,19 @@ describe("voice has no model fallback", () => {
     expect(configured(cfg).llm).toBe(true);
   });
 
+  it("千帆等自定义 Base URL 不被擅自插入 /v1", async () => {
+    process.env.VOICE_LLM_BASE_URL = "https://qianfan.baidubce.com/v2/tokenplan/personal";
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("stop after URL assertion"));
+    await voiceRoutes.request("/llm-chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "你好" }] }),
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://qianfan.baidubce.com/v2/tokenplan/personal/chat/completions",
+      expect.anything(),
+    );
+  });
+
   it("当前接口失败只请求一次并直接返回错误", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("company network unreachable"));
     const response = await voiceRoutes.request("/llm-chat", {

@@ -99,8 +99,9 @@ function EndpointCard({ endpoint, onSaved, onNotify }: { endpoint: ModelEndpoint
         </div>
 
         <label className="block">
-          <span className="label-tech mb-2 block">Base URL · 此功能独立使用</span>
+          <span className="label-tech mb-2 block">Base URL / 完整对话地址 · 此功能独立使用</span>
           <input className={INPUT} value={baseUrl} onChange={event => setBaseUrl(event.target.value)} placeholder="https://api.siliconflow.cn/v1" required />
+          <span className="mt-2 block text-[11px] leading-5 text-dim">可填 API 根地址或完整 /chat/completions 地址；只补必要接口路径，不自动添加 /v1。</span>
         </label>
 
         <label className="block">
@@ -177,7 +178,7 @@ export default function ModelSettings() {
 
       <div className="mb-5 rounded-md border border-warn/30 bg-warn/5 p-4 text-sm text-slate-300">
         <p className="flex items-center gap-2 font-semibold text-warn"><ShieldAlert className="size-4" />配置规则</p>
-        <p className="mt-2 text-xs leading-5 text-dim">修改一张卡只影响对应功能。新地址或新 Key 可直接点「检测此 API」，服务端请求它的 <code>/models</code> 并筛选文本模型；检测成功不代表保存，选择模型后还要点「保存此功能」。</p>
+        <p className="mt-2 text-xs leading-5 text-dim">修改一张卡只影响对应功能。地址可填 Base URL 或完整 <code>/chat/completions</code>，程序不会自动添加 <code>/v1</code>。新地址或新 Key 可点「检测此 API」，服务端请求对应的 <code>/models</code> 并筛选文本模型；检测成功不代表保存，选择模型后还要点「保存此功能」。</p>
       </div>
 
       {error && <div className="mb-4 flex items-center gap-3 rounded-md border border-crit/30 bg-crit/5 px-4 py-3 text-xs text-crit"><AlertCircle className="size-4 shrink-0" /><span className="min-w-0 flex-1">{error}</span><button className="cursor-pointer underline" onClick={() => void load()}>重试</button></div>}
