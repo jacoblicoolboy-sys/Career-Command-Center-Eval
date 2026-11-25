@@ -42,5 +42,27 @@
         ]
       }
     ]
+  },
+  {
+    "version": "1.2.4",
+    "date": "2026-11-25",
+    "title": "新增(小红书数据看板): 副驾实验室录入真实数据并新建全量可视化板块",
+    "status": "on-main",
+    "prs": [
+      {
+        "number": 27,
+        "url": "https://github.com/jacoblicoolboy-sys/Career-Command-Center/pull/27",
+        "agent": "豆包",
+        "kind": "chore",
+        "title": "新增(小红书数据看板): 副驾实验室录入真实数据并新建全量可视化板块",
+        "mergedAt": "2026-11-25T11:53:27.000+08:00",
+        "changes": [
+          {
+            "kind": "chore",
+            "text": "新增(小红书数据看板): 副驾实验室录入真实数据并新建全量可视化板块"
+          }
+        ]
+      }
+    ]
   }
 ]
