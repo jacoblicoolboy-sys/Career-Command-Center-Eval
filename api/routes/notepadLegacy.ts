@@ -21,7 +21,7 @@ import { nowMinute, shanghaiNow, pad } from "../lib/notepadLocal";
 import { healthTagsForText, normalizeTags } from "../lib/health";
 import { isPresetRecommendationContent } from "../lib/notepadPresets";
 import { getFeatureConfig, loadModelSettings } from "../lib/modelSettingsStore";
-import type { ModelTarget } from "@contracts/modelSettings";
+import { resolveChatCompletionsUrl, type ModelTarget } from "@contracts/modelSettings";
 import {
   projectDraftSchema,
   projectModuleDraftSchema,
@@ -150,7 +150,7 @@ async function chatCompletion(cfg: LegacyConfig, messages: Array<{ role: string;
 
   let res: Response;
   try {
-    res = await fetch(base + "/chat/completions", {
+    res = await fetch(resolveChatCompletionsUrl(base), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify({ model, messages, temperature: 0.2, stream: false }),
