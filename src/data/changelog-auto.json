@@ -64,5 +64,27 @@
         ]
       }
     ]
+  },
+  {
+    "version": "1.2.5",
+    "date": "2026-11-26",
+    "title": "fix(model-api): 统一对话与模型目录地址解析",
+    "status": "on-main",
+    "prs": [
+      {
+        "number": 28,
+        "url": "https://github.com/jacoblicoolboy-sys/Career-Command-Center/pull/28",
+        "agent": "Kimi",
+        "kind": "fix",
+        "title": "fix(model-api): 统一对话与模型目录地址解析",
+        "mergedAt": "2026-11-26T08:29:20.000+08:00",
+        "changes": [
+          {
+            "kind": "fix",
+            "text": "fix(model-api): 统一对话与模型目录地址解析"
+          }
+        ]
+      }
+    ]
   }
 ]
