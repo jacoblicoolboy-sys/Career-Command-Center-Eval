@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -10,7 +10,10 @@ const DEFAULT_MODEL = "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B";
 const CACHE_TTL = 10 * 60 * 1000;
 const MINUTE_LIMIT = 4;
 const DAY_LIMIT = 40;
-const REQUEST_TIMEOUT = 90_000;
+const MODEL_TIMEOUT = 10 * 60 * 1000;
+const MAX_OUTPUT_TOKENS = 16_000;
+const MAX_MODEL_ATTEMPTS = 2;
+const JOB_TTL = 15 * 60 * 1000;
 
 type AiModelOption = {
   id: string;
@@ -81,10 +84,25 @@ type AiSuccess = {
   rewrite: AiRewrite;
   usage: ProviderUsage;
   fromCache: boolean;
+  attempts: number;
 };
+
+type ResumeInput = z.infer<typeof requestSchema>;
+type ResumeJob = {
+  id: string;
+  status: "processing" | "succeeded" | "failed";
+  attempt: number;
+  createdAt: number;
+  updatedAt: number;
+  result?: AiSuccess;
+  error?: string;
+};
+type ModelError = Error & { status?: number; code?: string; usage?: ProviderUsage };
 
 const buckets = new Map<string, RateBucket>();
 const cache = new Map<string, CacheEntry>();
+const resumeJobs = new Map<string, ResumeJob>();
+const pendingResumeJobs = new Map<string, string>();
 
 export const aiRoutes = new Hono();
 
@@ -340,7 +358,7 @@ function buildPrompt(input: z.infer<typeof requestSchema>) {
   ];
 }
 
-async function callModel(input: z.infer<typeof requestSchema>) {
+async function callModel(input: ResumeInput) {
   const { apiKey, baseUrl, model } = aiConfig(input.model);
   if (!apiKey) {
     throw Object.assign(new Error("模型服务尚未配置。"), { status: 503 });
@@ -348,7 +366,7 @@ async function callModel(input: z.infer<typeof requestSchema>) {
 
   const response = await fetch(resolveChatCompletionsUrl(baseUrl), {
     method: "POST",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+    signal: AbortSignal.timeout(MODEL_TIMEOUT),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
@@ -358,7 +376,7 @@ async function callModel(input: z.infer<typeof requestSchema>) {
       model,
       messages: buildPrompt(input),
       temperature: 0.2,
-      max_tokens: 6000,
+      max_tokens: MAX_OUTPUT_TOKENS,
       stream: false,
       response_format: { type: "json_object" },
     }),
@@ -371,10 +389,10 @@ async function callModel(input: z.infer<typeof requestSchema>) {
 
   const payload = await response.json() as Record<string, unknown>;
   const choices = Array.isArray(payload.choices) ? payload.choices as Record<string, unknown>[] : [];
-  const message = choices[0]?.message && typeof choices[0].message === "object" ? choices[0].message as Record<string, unknown> : {};
+  const choice = choices[0] || {};
+  const message = choice.message && typeof choice.message === "object" ? choice.message as Record<string, unknown> : {};
   const content = typeof message.content === "string" ? message.content : "";
-  if (!content.trim()) throw Object.assign(new Error("模型没有返回内容，请稍后重试。"), { status: 502 });
-
+  const finishReason = typeof choice.finish_reason === "string" ? choice.finish_reason : "unknown";
   const usageRoot = payload.usage && typeof payload.usage === "object" ? payload.usage as Record<string, unknown> : {};
   const usage: ProviderUsage = {
     promptTokens: Number.isFinite(Number(usageRoot.prompt_tokens)) ? Number(usageRoot.prompt_tokens) : undefined,
@@ -382,24 +400,106 @@ async function callModel(input: z.infer<typeof requestSchema>) {
     totalTokens: Number.isFinite(Number(usageRoot.total_tokens)) ? Number(usageRoot.total_tokens) : undefined,
   };
 
-  const normalized = normalizePayload(extractJson(content));
-  return { model, normalized, usage };
+  if (finishReason === "length" || finishReason === "max_tokens") {
+    throw Object.assign(new Error(`模型输出达到 ${MAX_OUTPUT_TOKENS} tokens 上限，结果可能被截断，未交付不完整 JSON。请缩短简历或 JD 后重试。`), {
+      status: 502,
+      code: "OUTPUT_TRUNCATED",
+      usage,
+    });
+  }
+  if (!content.trim()) {
+    throw Object.assign(new Error("模型没有返回正式内容，可能只返回了推理过程。"), {
+      status: 502,
+      code: "EMPTY_CONTENT",
+      usage,
+    });
+  }
+
+  try {
+    const normalized = normalizePayload(extractJson(content));
+    return { model, normalized, usage };
+  } catch {
+    throw Object.assign(new Error(`模型返回了无法解析的 JSON（结束原因：${finishReason}，内容长度：${content.length}）。未交付不完整结果。`), {
+      status: 502,
+      code: "INVALID_JSON",
+      usage,
+    });
+  }
+}
+
+function addUsage(total: ProviderUsage, usage?: ProviderUsage) {
+  if (!usage) return;
+  if (usage.promptTokens !== undefined) total.promptTokens = (total.promptTokens || 0) + usage.promptTokens;
+  if (usage.completionTokens !== undefined) total.completionTokens = (total.completionTokens || 0) + usage.completionTokens;
+  if (usage.totalTokens !== undefined) total.totalTokens = (total.totalTokens || 0) + usage.totalTokens;
+}
+
+async function callModelWithRetry(input: ResumeInput, onAttempt: (attempt: number) => void) {
+  const totalUsage: ProviderUsage = {};
+  for (let attempt = 1; attempt <= MAX_MODEL_ATTEMPTS; attempt += 1) {
+    onAttempt(attempt);
+    try {
+      const result = await callModel(input);
+      addUsage(totalUsage, result.usage);
+      return { ...result, usage: totalUsage, attempts: attempt };
+    } catch (error) {
+      const err = error as ModelError;
+      addUsage(totalUsage, err.usage);
+      const retryable = err.code === "INVALID_JSON" || err.code === "EMPTY_CONTENT";
+      if (!retryable || attempt === MAX_MODEL_ATTEMPTS) throw err;
+    }
+  }
+  throw new Error("模型分析暂时失败，请稍后重试。");
+}
+
+function cleanupResumeJobs() {
+  const now = Date.now();
+  for (const [id, job] of resumeJobs) {
+    if (now - job.updatedAt > JOB_TTL) resumeJobs.delete(id);
+  }
+  for (const [key, id] of pendingResumeJobs) {
+    if (!resumeJobs.has(id)) pendingResumeJobs.delete(key);
+  }
+}
+
+function startResumeJob(key: string, input: ResumeInput) {
+  const now = Date.now();
+  const job: ResumeJob = { id: randomUUID(), status: "processing", attempt: 0, createdAt: now, updatedAt: now };
+  resumeJobs.set(job.id, job);
+  pendingResumeJobs.set(key, job.id);
+
+  void (async () => {
+    try {
+      const { model, normalized, usage, attempts } = await callModelWithRetry(input, (attempt) => {
+        job.attempt = attempt;
+        job.updatedAt = Date.now();
+      });
+      const value: AiSuccess = { model, ...normalized, usage, fromCache: false, attempts };
+      cache.set(key, { at: Date.now(), value });
+      job.status = "succeeded";
+      job.result = value;
+    } catch (error) {
+      const err = error as ModelError;
+      job.status = "failed";
+      job.error = err.message || "模型分析暂时失败，请稍后重试。";
+    } finally {
+      job.updatedAt = Date.now();
+      if (pendingResumeJobs.get(key) === job.id) pendingResumeJobs.delete(key);
+    }
+  })();
+
+  return job;
 }
 
 aiRoutes.post("/resume", bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ error: "请求内容过大。" }, 413) }), async (c) => {
   await loadModelSettings().catch(() => undefined);
-  const ip = clientIp(c);
-  const gate = allowRequest(ip);
-  if (!gate.allowed) {
-    return c.json({ error: "模型请求太频繁，请稍后再试；每天也有生成次数保护。" }, 429);
-  }
-
   const body = await c.req.json().catch(() => null);
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) {
     return c.json({ error: parsed.error.issues[0]?.message || "请求参数不完整。" }, 400);
   }
   const input = parsed.data;
+  cleanupResumeJobs();
 
   const key = cacheKey(input);
   const cached = cache.get(key);
@@ -407,16 +507,31 @@ aiRoutes.post("/resume", bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json
     return c.json({ ...cached.value, fromCache: true } satisfies AiSuccess);
   }
 
-  try {
-    const { model, normalized, usage } = await callModel(input);
-    const value: AiSuccess = { model, ...normalized, usage, fromCache: false };
-    cache.set(key, { at: Date.now(), value });
-    return c.json(value);
-  } catch (error) {
-    const err = error as Error & { status?: number };
-    const status = typeof err.status === "number" && err.status >= 400 && err.status < 600 ? err.status : 502;
-    return c.json({ error: err.message || "模型分析暂时失败，请稍后重试。" }, status as 502);
+  const pendingId = pendingResumeJobs.get(key);
+  const pending = pendingId ? resumeJobs.get(pendingId) : undefined;
+  if (pending?.status === "processing") {
+    return c.json({ jobId: pending.id, status: pending.status, attempt: pending.attempt }, 202);
   }
+
+  const gate = allowRequest(clientIp(c));
+  if (!gate.allowed) {
+    return c.json({ error: "模型请求太频繁，请稍后再试；每天也有生成次数保护。" }, 429);
+  }
+  const job = startResumeJob(key, input);
+  return c.json({ jobId: job.id, status: job.status, attempt: job.attempt }, 202);
+});
+
+aiRoutes.get("/resume-jobs/:id", (c) => {
+  cleanupResumeJobs();
+  const job = resumeJobs.get(c.req.param("id"));
+  if (!job) return c.json({ error: "生成任务不存在或已过期，请重新生成。" }, 404);
+  return c.json({
+    jobId: job.id,
+    status: job.status,
+    attempt: job.attempt,
+    result: job.result,
+    error: job.error,
+  });
 });
 
 aiRoutes.get("/models", async (c) => {
