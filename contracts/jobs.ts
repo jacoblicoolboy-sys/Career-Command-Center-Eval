@@ -97,6 +97,7 @@ export type JobSearchResult = {
   fetchedAt: string;
   cacheExpiresAt: string;
   fromCache?: boolean;
+  source?: "official" | "fixture";
   notice?: string;
   warnings?: string[];
 };

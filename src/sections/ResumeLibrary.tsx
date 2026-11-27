@@ -5,10 +5,12 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  FileCheck2,
   FileImage,
   FileText,
   FileType2,
   FolderOpen,
+  ArrowLeft,
   LoaderCircle,
   Search,
   ShieldCheck,
@@ -29,6 +31,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { RESUME_FILES, RESUME_FOLDER, type ResumeFile } from "@contracts/resumes";
 import { cn } from "@/lib/utils";
+import { getResumeProfile } from "@/data/resumeProfiles";
+import { findJobById } from "@/lib/jobFixtures";
+import { loadJobCache, loadReports } from "@/lib/careerFlowStore";
+import type { SectionProps } from "./types";
 
 type Filter = "all" | "pdf" | "word" | "image";
 type PreviewState = { file: ResumeFile; url: string; error: string; loading: boolean };
@@ -78,7 +84,17 @@ function FileIcon({ file }: { file: ResumeFile }) {
   return <FileText className="size-5" />;
 }
 
-export default function ResumeLibrary() {
+export default function ResumeLibrary({ go, params }: SectionProps) {
+  const initialCareerData = useState(() => ({
+    jobs: loadJobCache(),
+    reports: loadReports(),
+  }))[0];
+  const jobId = params.get("jobId");
+  const [linkedJob] = useState(() =>
+    findJobById(jobId, initialCareerData.jobs.items, initialCareerData.reports.items),
+  );
+  const [selectedResumeId, setSelectedResumeId] = useState("");
+  const [matchError, setMatchError] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [preview, setPreview] = useState<PreviewState | null>(null);
@@ -246,6 +262,31 @@ export default function ResumeLibrary() {
     }
   }
 
+  function backToJob() {
+    const query = new URLSearchParams(params.get("return") || "");
+    if (jobId) query.set("jobId", jobId);
+    go("jobs", query);
+  }
+
+  function confirmResumeMatch() {
+    if (!jobId || !linkedJob) {
+      setMatchError("岗位关联无效或已不存在，请返回机会检索重新选择岗位。");
+      return;
+    }
+    if (!selectedResumeId) {
+      setMatchError("请先选择一份用于匹配的简历。");
+      return;
+    }
+    if (!getResumeProfile(selectedResumeId)) {
+      setMatchError("这份上传简历暂无结构化评测摘要，请选择 8 份评测简历之一；原件不会被修改。");
+      return;
+    }
+    setMatchError("");
+    go("careerCopilot", { jobId, resumeId: selectedResumeId });
+  }
+
+  const selectedResume = allFiles.find(file => file.id === selectedResumeId);
+
   return (
     <div>
       <SectionHeader
@@ -253,6 +294,33 @@ export default function ResumeLibrary() {
         title="简历库"
         desc="近几年简历原件集中归档。保留原始文件名、格式和目录，不做内容改写；后续如何整理由你决定。"
       />
+
+      {jobId && (
+        <section className="mb-5 rounded-lg border border-live/40 bg-live/10 p-4" aria-label="当前匹配岗位">
+          {linkedJob ? (
+            <>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold tracking-wide text-live">正在为此岗位选择简历</p>
+                  <h3 className="mt-1 break-all text-base font-bold text-slate-100">{linkedJob.company} · {linkedJob.title}</h3>
+                  <p className="mt-1 break-all font-mono text-[11px] text-dim">jobId: {jobId}{linkedJob.source === "fixture" ? " · 本地评测 fixture" : ""}</p>
+                  <p className="mt-2 text-xs leading-5 text-dim">可继续搜索、筛选、预览和下载原件。选择简历并确认后，将携带 jobId 与 resumeId 进入求职助手。</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={backToJob} className="shrink-0"><ArrowLeft />返回岗位</Button>
+              </div>
+            </>
+          ) : (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-crit">找不到 jobId 对应的岗位</p>
+                <p className="mt-1 text-xs leading-5 text-dim">岗位可能已从本地缓存清除，或链接参数不完整。简历库原有功能仍可使用，请返回岗位重新选择。</p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => go("jobs")}><ArrowLeft />返回机会检索</Button>
+            </div>
+          )}
+        </section>
+      )}
+      {matchError && <div role="alert" className="mb-4 rounded-md border border-crit/30 bg-crit/10 px-3 py-2 text-sm text-crit">{matchError}</div>}
 
       <div className="panel-card mb-5 p-5 sm:p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -434,7 +502,22 @@ export default function ResumeLibrary() {
                       </div>
                     </div>
                   </div>
-                  <div className="mt-3 flex gap-2 pl-8 sm:justify-end">
+                  <div className="mt-3 flex flex-wrap gap-2 pl-8 sm:justify-end">
+                    {jobId && linkedJob && (
+                      getResumeProfile(file.id) ? (
+                        <Button
+                          variant={selectedResumeId === file.id ? "default" : "secondary"}
+                          size="sm"
+                          className="min-h-11 flex-1 sm:flex-none"
+                          aria-pressed={selectedResumeId === file.id}
+                          onClick={() => { setSelectedResumeId(file.id); setMatchError(""); }}
+                        >
+                          <FileCheck2 />{selectedResumeId === file.id ? "已选择此简历" : "选择用于匹配"}
+                        </Button>
+                      ) : (
+                        <span className="self-center text-[11px] leading-5 text-warn">上传文件暂无结构化摘要，不能用于本次确定性评分</span>
+                      )
+                    )}
                     {canPreview(file) && (
                       <Button variant="outline" size="sm" onClick={() => openPreview(file)} className="min-h-11 flex-1 sm:flex-none">
                         <ExternalLink />预览
@@ -463,6 +546,18 @@ export default function ResumeLibrary() {
           </div>
         )}
       </div>
+
+      {jobId && linkedJob && (
+        <div className="sticky bottom-4 z-20 mt-4 flex flex-col gap-3 rounded-lg border border-live/40 bg-[#102a32]/95 p-4 shadow-xl backdrop-blur sm:flex-row sm:items-center sm:justify-between" role="region" aria-label="确认简历匹配">
+          <div className="min-w-0 text-xs leading-5 text-dim">
+            <p className="font-semibold text-slate-100">{selectedResume ? `已选择：${selectedResume.name}` : "尚未选择简历"}</p>
+            <p>仅使用评测结构化摘要生成报告，不修改、覆盖或重命名任何简历原件。</p>
+          </div>
+          <Button onClick={confirmResumeMatch} disabled={!selectedResumeId} className="shrink-0">
+            <FileCheck2 />确认用于此岗位匹配
+          </Button>
+        </div>
+      )}
 
       <Dialog open={Boolean(preview)} onOpenChange={open => { if (!open) closePreview(); }}>
         <DialogContent className="flex max-h-[92dvh] flex-col overflow-hidden sm:max-w-5xl">
