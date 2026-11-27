@@ -1,0 +1,46 @@
+name: changelog-record
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: changelog-record
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: record-merged-pr
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.merged == true
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Write PR payload
+        env:
+          PR_JSON: ${{ toJson(github.event.pull_request) }}
+        run: printf '%s' "$PR_JSON" > /tmp/pr.json
+
+      - name: Update changelog data
+        run: node scripts/update-changelog.mjs /tmp/pr.json
+
+      - name: Commit changelog
+        run: |
+          if [ -z "$(git status --porcelain src/data/changelog-auto.json)" ]; then
+            echo "No changelog changes, skip commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/changelog-auto.json
+          git commit -m "chore(changelog): 自动记录 PR #${{ github.event.pull_request.number }} 合入"
+          git push

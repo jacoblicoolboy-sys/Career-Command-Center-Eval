@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f2d25">
+  <meta name="description" content="职引 Career Copilot —— 从简历定制、岗位匹配到面试策略的一站式求职助手。">
+  <title>职引 Career Copilot · 求职助手</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f2d25'/%3E%3Cpath d='M32 12l4.8 14.2L51 31l-14.2 4.8L32 50l-4.8-14.2L13 31l14.2-4.8L32 12z' fill='%23dcff70'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css?v=20261124-pc-font">
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/><path d="M8 9h8M8 13h5"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 17L17 7M7 7h10v10"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-location" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.2l2.6 2.6L16.5 9"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.7L2.5 18a2 2 0 0 0 1.8 3h15.4a2 2 0 0 0 1.8-3L13.7 3.7a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16zM5 2l.6 1.4L7 4l-1.4.6L5 6l-.6-1.4L3 4l1.4-.6L5 2z"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 20h16"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.2A10 10 0 0 1 12 6c6.5 0 10 6 10 6a16 16 0 0 1-3 3.6M6.6 6.6C3.6 8.5 2 12 2 12s3.5 6 10 6a10 10 0 0 0 4.1-.9M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-lightbulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M8.5 15.5a6 6 0 1 1 7 0c-.9.7-1.5 1.5-1.5 2.5h-4c0-1-.6-1.8-1.5-2.5z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.5-2L20 12M4 12l2.4 5a7 7 0 0 0 11.5-2"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4V8z"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 8l4 4-4 4M8 12h10"/></symbol>
+    <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v17M15 9h4a1 1 0 0 1 1 1v11M8 7h3M8 11h3M8 15h3M2 21h20"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol>
+  </svg>
+
+  <!-- Login -->
+  <section class="login-screen" id="loginScreen">
+    <div class="login-story">
+      <a class="brand brand--light" href="#" aria-label="职引 Career Copilot">
+        <span class="brand-mark"><svg class="icon"><use href="#i-sparkles"></use></svg></span>
+        <span class="brand-copy"><strong>职引</strong><small>CAREER COPILOT</small></span>
+      </a>
+
+      <div class="story-copy">
+        <span class="eyebrow eyebrow--light"><i></i> YOUR CAREER, REHEARSED</span>
+        <h1>让每一次投递，<br><em>都有准备的胜算。</em></h1>
+        <p>读懂岗位、重写简历、预演面试。把零散的求职动作，收进一个清晰的作战工作台。</p>
+      </div>
+
+      <div class="story-board" aria-hidden="true">
+        <div class="story-card story-card--main">
+          <div class="story-card-head">
+            <span>AI 匹配报告</span>
+            <span class="mini-live"><i></i> LIVE</span>
+          </div>
+          <div class="story-role">
+            <div class="company-glyph">B</div>
+            <div><strong>AI 产品经理</strong><span>云帆科技 · 北京</span></div>
+          </div>
+          <div class="story-score-row">
+            <div class="story-score">88<span>/100</span></div>
+            <div class="story-bars">
+              <span style="--w:96%"></span>
+              <span style="--w:91%"></span>
+              <span style="--w:86%"></span>
+            </div>
+          </div>
+          <div class="story-tags"><span>AI Agent</span><span>游戏场景</span><span>数据驱动</span></div>
+        </div>
+        <div class="story-float story-float--top">
+          <span class="float-icon"><svg class="icon"><use href="#i-sparkles"></use></svg></span>
+          <span><small>简历已优化</small><strong>6 处</strong></span>
+        </div>
+        <div class="story-float story-float--bottom">
+          <span class="story-check"><svg class="icon"><use href="#i-check"></use></svg></span>
+          <span><small>面试准备度</small><strong>68%</strong></span>
+        </div>
+      </div>
+
+      <div class="story-footer">
+        <span>01 — 简历定制</span><span>02 — 匹配分析</span><span>03 — 面试演练</span>
+      </div>
+    </div>
+
+    <div class="login-panel">
+      <div class="login-mobile-brand">
+        <span class="brand-mark"><svg class="icon"><use href="#i-sparkles"></use></svg></span>
+        <span class="brand-copy"><strong>职引</strong><small>CAREER COPILOT</small></span>
+      </div>
+      <div class="login-form-wrap">
+        <span class="eyebrow"><i></i> WELCOME BACK</span>
+        <h2>登录你的求职工作台</h2>
+        <p class="login-subtitle">下一份好 Offer，从一次有准备的登录开始。</p>
+
+        <form id="loginForm">
+          <div class="login-options">
+            <span class="secure-note"><svg class="icon"><use href="#i-lock"></use></svg> 无需账号密码 · 本地演示环境</span>
+          </div>
+          <button class="btn btn-primary login-submit" type="submit" id="loginSubmit">
+            <span class="button-label">进入工作台</span>
+            <svg class="icon"><use href="#i-arrow-right"></use></svg>
+            <span class="button-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <p class="login-legal">点击进入职引求职助手，无需填写任何账号信息。<br>本原型仅在本地处理数据，准备清单会保存在当前浏览器。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Application -->
+  <div class="app-shell is-hidden" id="appShell">
+    <aside class="sidebar">
+      <a class="brand brand--light sidebar-brand" href="#dashboard" data-route="dashboard">
+        <span class="brand-mark"><svg class="icon"><use href="#i-sparkles"></use></svg></span>
+        <span class="brand-copy"><strong>职引</strong><small>CAREER COPILOT</small></span>
+      </a>
+
+      <div class="sidebar-label"><span>求职作战室</span><span class="live-dot"><i></i> LIVE</span></div>
+      <nav class="sidebar-nav" aria-label="主导航">
+        <button class="nav-item is-active" data-route="dashboard">
+          <svg class="icon"><use href="#i-grid"></use></svg><span>仪表盘</span>
+        </button>
+        <button class="nav-item" data-route="resume">
+          <svg class="icon"><use href="#i-file"></use></svg><span>简历定制</span><span class="ai-badge ai-badge--compact"><svg class="icon"><use href="#i-sparkles"></use></svg>AI</span>
+        </button>
+        <button class="nav-item" data-route="interview">
+          <svg class="icon"><use href="#i-message"></use></svg><span>面试策略</span><span class="nav-count" id="interviewNavCount">18</span>
+        </button>
+        <button class="nav-item" data-route="pitch">
+          <svg class="icon"><use href="#i-mic"></use></svg><span>开场白</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-job-card">
+        <div class="sidebar-job-top"><span>当前目标</span><span class="score-mini" id="sideScore">88</span></div>
+        <div class="sidebar-company"><span class="company-glyph company-glyph--small" id="sideCompanyGlyph">B</span><span><strong id="sideRole">AI 产品经理（游戏方向）</strong><small id="sideCompany">云帆科技 · 北京</small></span></div>
+        <button class="sidebar-job-action" data-route="resume">查看岗位详情 <svg class="icon"><use href="#i-arrow-right"></use></svg></button>
+      </div>
+
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-profile">
+        <div class="avatar avatar--small">张</div>
+        <div class="sidebar-profile-copy"><strong>张明</strong><span>AI 产品经理</span></div>
+      </div>
+      <p class="sidebar-note">演示原型 · 数据仅保存在本地</p>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumb"><span>工作台</span><i>/</i><strong id="topbarTitle">仪表盘</strong></div>
+        <div class="topbar-actions">
+          <span class="engine-status"><i></i> AI 引擎在线</span>
+          <span class="topbar-date" id="todayLabel"></span>
+          <button class="icon-button notification-button" type="button" id="notificationBtn" aria-label="通知">
+            <svg class="icon"><use href="#i-bell"></use></svg><span class="notification-dot"></span>
+          </button>
+          <div class="avatar">张</div>
+        </div>
+      </header>
+
+      <div class="content-scroll" id="contentScroll">
+        <!-- Dashboard -->
+        <section class="page is-active" data-page="dashboard" id="dashboardPage">
+          <div class="page-heading dashboard-heading">
+            <div>
+              <span class="eyebrow"><i></i> 2026 CAREER SEASON</span>
+              <h1>你好，张明。<span class="heading-mark">今天也稳稳推进。</span></h1>
+              <p>你的 AI 求职作战包已更新，优先完成下面 3 个动作，离目标更近一步。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn-secondary" data-route="interview"><svg class="icon"><use href="#i-mic"></use></svg>模拟面试</button>
+              <button class="btn btn-primary" data-route="resume">继续优化简历<svg class="icon"><use href="#i-arrow-right"></use></svg></button>
+            </div>
+          </div>
+
+          <div class="hero-grid">
+            <section class="target-hero" aria-labelledby="heroRole">
+              <div class="target-hero-top">
+                <span class="dark-pill"><svg class="icon"><use href="#i-target"></use></svg> 第一目标岗位</span>
+                <span class="pursuing-pill"><i></i> 推进中</span>
+              </div>
+              <div class="target-hero-copy">
+                <h2 id="heroRole">AI 产品经理（游戏方向）</h2>
+                <div class="target-company-row">
+                  <span class="company-glyph company-glyph--large" id="heroCompanyGlyph">B</span>
+                  <span><strong id="heroCompany">云帆科技</strong><small><svg class="icon"><use href="#i-location"></use></svg> <span id="heroCompanyMeta">北京 · 互联网</span></small></span>
+                </div>
+              </div>
+              <div class="target-meta-row">
+                <span><svg class="icon"><use href="#i-briefcase"></use></svg> 25–40K · 15薪</span>
+                <span><svg class="icon"><use href="#i-clock"></use></svg> 刚刚更新</span>
+                <span><svg class="icon"><use href="#i-file"></use></svg> 定制版本 <span id="heroVersionText">V3.2</span></span>
+              </div>
+              <div class="target-hero-footer">
+                <button class="btn btn-lime" data-route="resume">查看定制简历<svg class="icon"><use href="#i-arrow-up-right"></use></svg></button>
+                <button class="text-button text-button--light" data-route="interview">打开面试作战包 <svg class="icon"><use href="#i-arrow-right"></use></svg></button>
+              </div>
+              <div class="hero-orbit" aria-hidden="true">
+                <span class="orbit orbit--one"></span>
+                <span class="orbit orbit--two"></span>
+                <span class="orbit-node orbit-node--one"></span>
+                <span class="orbit-node orbit-node--two"></span>
+                <span class="orbit-node orbit-node--three"></span>
+                <div class="orbit-score"><strong id="heroMiniScore">88</strong><span>MATCH</span></div>
+              </div>
+            </section>
+
+            <section class="panel match-summary">
+              <div class="panel-heading compact-heading">
+                <div><span class="panel-kicker">MATCH REPORT</span><h3>岗位匹配度 <span class="ai-badge"><svg class="icon"><use href="#i-sparkles"></use></svg>AI 分析</span></h3></div>
+                <span class="status-pill status-pill--good" id="matchStatusPill"><i></i> 高度匹配</span>
+              </div>
+              <div class="match-overview">
+                <div class="score-ring" data-score-ring style="--value:88">
+                  <div class="score-ring-inner"><strong data-score-value>88</strong><span>/ 100</span></div>
+                </div>
+                <div class="match-copy">
+                  <span class="match-rank">超过 87% 的竞争者</span>
+                  <h4>建议优先投递</h4>
+                  <p>核心能力与岗位要求高度重合，重点补强到岗信息与量化案例。</p>
+                  <button class="inline-link" data-scroll-to="insightPanel">查看分析依据 <svg class="icon"><use href="#i-arrow-right"></use></svg></button>
+                </div>
+              </div>
+              <div class="dimension-bars" id="dimensionBars"></div>
+            </section>
+          </div>
+
+          <div class="stat-grid">
+            <article class="stat-card">
+              <span class="stat-icon stat-icon--green"><svg class="icon"><use href="#i-file"></use></svg></span>
+              <div class="stat-value"><strong>6</strong><span>处</span></div>
+              <p>关键简历优化</p>
+              <span class="stat-trend"><svg class="icon"><use href="#i-trend"></use></svg> 表达更聚焦</span>
+            </article>
+            <article class="stat-card">
+              <span class="stat-icon stat-icon--blue"><svg class="icon"><use href="#i-message"></use></svg></span>
+              <div class="stat-value"><strong>18</strong><span>道</span></div>
+              <p>面试问题储备</p>
+              <span class="stat-trend"><svg class="icon"><use href="#i-trend"></use></svg> 覆盖 4 类场景</span>
+            </article>
+            <article class="stat-card">
+              <span class="stat-icon stat-icon--orange"><svg class="icon"><use href="#i-clock"></use></svg></span>
+              <div class="stat-value"><strong>68</strong><span>%</span></div>
+              <p>整体准备度</p>
+              <div class="mini-progress"><i style="width:68%"></i></div>
+            </article>
+            <article class="stat-card stat-card--accent">
+              <span class="stat-icon stat-icon--dark"><svg class="icon"><use href="#i-target"></use></svg></span>
+              <div class="stat-value"><strong>1</strong><span>个</span></div>
+              <p>优先目标岗位</p>
+              <span class="stat-trend stat-trend--dark">建议本周完成投递 <svg class="icon"><use href="#i-arrow-up-right"></use></svg></span>
+            </article>
+          </div>
+
+          <div class="dashboard-lower">
+            <section class="panel insight-panel" id="insightPanel">
+              <div class="panel-heading">
+                <div><span class="panel-kicker">AI INSIGHTS</span><h3>匹配洞察 <span class="ai-badge"><svg class="icon"><use href="#i-sparkles"></use></svg>AI 生成</span></h3></div>
+                <span class="heading-note">基于简历 V3.2 与目标 JD</span>
+              </div>
+              <div class="insight-columns">
+                <div class="insight-group">
+                  <h4 class="insight-label"><span class="label-dot label-dot--green"></span>优势项</h4>
+                  <ul class="insight-list" id="strengthList"></ul>
+                </div>
+                <div class="insight-group">
+                  <h4 class="insight-label"><span class="label-dot label-dot--orange"></span>劣势项</h4>
+                  <ul class="insight-list" id="gapList"></ul>
+                </div>
+              </div>
+            </section>
+
+            <aside class="panel action-panel">
+              <div class="panel-heading">
+                <div><span class="panel-kicker">NEXT MOVES</span><h3>下一步行动</h3></div>
+                <span class="action-count" id="actionCount">3 项待办</span>
+              </div>
+              <div class="action-list">
+                <button class="action-item" data-route="resume">
+                  <span class="action-index">01</span>
+                  <span class="action-copy"><strong>补充量化成果</strong><small>把 Agent 优化写成业务结果</small></span>
+                  <span class="action-arrow"><svg class="icon"><use href="#i-arrow-up-right"></use></svg></span>
+                </button>
+                <button class="action-item" data-route="interview">
+                  <span class="action-index">02</span>
+                  <span class="action-copy"><strong>练习高频专业题</strong><small>先完成 3 道 Agent 场景题</small></span>
+                  <span class="action-arrow"><svg class="icon"><use href="#i-arrow-up-right"></use></svg></span>
+                </button>
+                <button class="action-item" data-route="pitch">
+                  <span class="action-index">03</span>
+                  <span class="action-copy"><strong>录制一分钟开场白</strong><small>检查语速与眼神表达</small></span>
+                  <span class="action-arrow"><svg class="icon"><use href="#i-arrow-up-right"></use></svg></span>
+                </button>
+              </div>
+              <div class="action-insight"><svg class="icon"><use href="#i-sparkles"></use></svg><p>先完成“量化成果”，预计可让匹配度再提升 <strong>3–5 分</strong>。</p></div>
+            </aside>
+          </div>
+
+          <section class="advice-section">
+            <div class="section-heading">
+              <div><span class="panel-kicker">CAREER ADVICE</span><h3>求职建议</h3></div>
+              <span class="heading-note">AI 根据岗位优先级生成</span>
+            </div>
+            <div class="advice-grid" id="adviceGrid"></div>
+          </section>
+        </section>
+
+        <!-- Resume -->
+        <section class="page" data-page="resume" id="resumePage">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow"><i></i> RESUME STUDIO</span>
+              <h1>让简历，先替你说服面试官。</h1>
+              <p>上传现有简历，粘贴 Boss 直聘 JD，生成一份真正对齐岗位的定制版本。</p>
+            </div>
+            <div class="page-actions">
+              <span class="version-pill" id="versionPill"><i></i> 已生成 V3.2</span>
+              <button class="btn btn-primary" type="button" id="exportPdfBtn"><svg class="icon"><use href="#i-download"></use></svg>导出 PDF</button>
+            </div>
+          </div>
+
+          <div class="studio-grid">
+            <div class="control-stack">
+              <section class="studio-card upload-card">
+                <div class="studio-card-heading"><span class="step-number">01</span><div><h3>上传你的简历</h3><p>支持 PDF / TXT / MD，将真实提取文本用于模型分析</p></div></div>
+                <div class="upload-zone" id="uploadZone" role="button" tabindex="0" aria-controls="resumeInput">
+                  <input type="file" id="resumeInput" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden>
+                  <span class="upload-icon"><svg class="icon"><use href="#i-upload"></use></svg></span>
+                  <div><strong>拖拽简历到这里，或点击上传</strong><span>PDF / TXT · 单文件不超过 10MB</span></div>
+                </div>
+                <div class="file-chip" id="fileChip">
+                  <span class="file-type">PDF</span>
+                  <div class="file-copy"><strong id="fileName">张明_AI产品经理_简历.pdf</strong><span id="fileMeta">286 KB · 已解析 1,284 字</span></div>
+                  <span class="file-status" id="fileStatus"><i></i> 已读取</span>
+                  <button class="icon-button icon-button--soft" type="button" id="removeResumeBtn" aria-label="移除简历"><svg class="icon"><use href="#i-x"></use></svg></button>
+                </div>
+              </section>
+
+              <section class="studio-card jd-card">
+                <div class="studio-card-heading"><span class="step-number">02</span><div><h3>粘贴目标岗位 JD</h3><p>内容越完整，匹配分析越准确</p></div></div>
+                <div class="field-row">
+                  <div class="field-group field-group--compact"><label for="targetRole">岗位名称</label><input id="targetRole" type="text" value="AI 产品经理（游戏方向）"></div>
+                  <div class="field-group field-group--compact"><label for="targetCompany">目标公司</label><input id="targetCompany" type="text" value="云帆科技"></div>
+                </div>
+                <div class="field-group">
+                  <div class="label-row"><label for="jdInput">岗位描述</label><button class="text-link" type="button" id="restoreJdBtn"><svg class="icon"><use href="#i-refresh"></use></svg>恢复示例</button></div>
+                  <textarea id="jdInput" rows="11" spellcheck="false"></textarea>
+                  <div class="textarea-meta"><span id="jdCounter">0 字</span><span>建议粘贴完整岗位职责与任职要求</span></div>
+                </div>
+              </section>
+
+              <section class="generate-card">
+                <div class="generate-card-copy"><span class="ai-orb ai-orb--tiny"><svg class="icon"><use href="#i-sparkles"></use></svg></span><div><strong>生成岗位定制简历</strong><p>重组表达、对齐关键词，并给出修改依据。</p></div></div>
+                <div class="model-picker">
+                  <div class="model-picker-heading">
+                    <label for="aiModelSelect"><svg class="icon"><use href="#i-sparkles"></use></svg>选择 AI 模型</label>
+                    <span class="model-cost model-cost--free" id="aiModelCost">免费</span>
+                  </div>
+                  <div class="model-select-shell">
+                    <select id="aiModelSelect" aria-label="选择用于简历分析与生成的 AI 模型">
+                      <option value="deepseek-ai/DeepSeek-R1-0528-Qwen3-8B">DeepSeek R1 8B · 免费</option>
+                    </select>
+                    <svg class="icon"><use href="#i-chevron-down"></use></svg>
+                  </div>
+                  <p class="model-picker-meta" id="aiModelMeta">SiliconFlow · 免费使用，不消耗模型额度</p>
+                </div>
+                <button class="btn btn-lime btn-full" type="button" id="generateBtn"><span>开始 AI 定制</span><svg class="icon"><use href="#i-arrow-right"></use></svg></button>
+                <p class="generate-note"><svg class="icon"><use href="#i-lock"></use></svg> 简历与 JD 会发送至网站服务端模型分析，请勿填写敏感隐私信息</p>
+              </section>
+            </div>
+
+            <div class="preview-column">
+              <div class="preview-panel">
+                <div class="preview-toolbar">
+                  <div><span class="preview-dot"></span><strong>简历预览</strong><span class="ai-badge"><svg class="icon"><use href="#i-sparkles"></use></svg>AI 生成</span><span class="preview-target">针对 <span id="previewRole">AI 产品经理（游戏方向）</span></span></div>
+                  <div class="preview-tools">
+                    <span class="preview-fit">A4 · 单页</span>
+                    <span class="stale-badge is-hidden" id="staleBadge">待重新生成</span>
+                    <button class="icon-button icon-button--soft" type="button" id="refreshPreviewBtn" aria-label="更新预览" title="更新预览"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+                  </div>
+                </div>
+                <div class="paper-stage">
+                  <article class="resume-paper" id="resumePaper" aria-label="定制简历预览"></article>
+                </div>
+                <div class="preview-footer"><span><svg class="icon"><use href="#i-check-circle"></use></svg> 关键词密度与可读性已检查</span><span id="previewUpdatedAt">刚刚生成</span></div>
+              </div>
+            </div>
+          </div>
+
+          <section class="diff-section" id="diffSection">
+            <div class="section-heading section-heading--with-summary">
+              <div><span class="panel-kicker">CHANGELOG</span><h3>改了哪些地方 <span class="ai-badge"><svg class="icon"><use href="#i-sparkles"></use></svg>AI 建议</span></h3><p>每一次修改都服务于岗位匹配，而不是为了“看起来更高级”。</p></div>
+              <span class="diff-summary"><strong id="diffCount">6</strong> 处关键修改</span>
+            </div>
+            <div class="diff-list" id="diffList"></div>
+          </section>
+        </section>
+
+        <!-- Interview -->
+        <section class="page" data-page="interview" id="interviewPage">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow"><i></i> INTERVIEW PLAYBOOK</span>
+              <h1>把“不确定”，练成有把握。</h1>
+              <p>围绕 <span class="accent-text" id="interviewRole">AI 产品经理（游戏方向）</span> 岗位，已生成一套可直接演练的面试策略。</p>
+            </div>
+            <div class="page-actions">
+              <span class="version-pill"><i></i> 面试包已更新</span>
+              <button class="btn btn-secondary" type="button" id="printInterviewBtn"><svg class="icon"><use href="#i-download"></use></svg>保存策略</button>
+            </div>
+          </div>
+
+          <section class="strategy-banner">
+            <div class="strategy-banner-copy">
+              <span class="dark-pill"><svg class="icon"><use href="#i-sparkles"></use></svg> AI 面试教练</span>
+              <h2>面试官最想确认的，不是“你会不会做”，<br>而是“你是否做成过”。</h2>
+              <p>建议优先准备 2 个案例：一个证明 AI 产品落地能力，一个证明数据驱动与跨团队推进能力。</p>
+            </div>
+            <div class="strategy-stats">
+              <div><strong>5</strong><span>专业问题</span></div>
+              <div><strong>3</strong><span>STAR 案例</span></div>
+              <div><strong>4</strong><span>反问建议</span></div>
+            </div>
+            <div class="banner-grid-art" aria-hidden="true"></div>
+          </section>
+
+          <div class="interview-tabs" role="tablist" aria-label="面试策略分类">
+            <button class="interview-tab is-active" role="tab" aria-selected="true" data-interview-tab="professional"><svg class="icon"><use href="#i-briefcase"></use></svg>专业面 <span>5</span></button>
+            <button class="interview-tab" role="tab" aria-selected="false" data-interview-tab="behavioral"><svg class="icon"><use href="#i-message"></use></svg>行为面 · STAR <span>3</span></button>
+            <button class="interview-tab" role="tab" aria-selected="false" data-interview-tab="questions"><svg class="icon"><use href="#i-lightbulb"></use></svg>反问建议 <span>4</span></button>
+            <button class="interview-tab" role="tab" aria-selected="false" data-interview-tab="checklist"><svg class="icon"><use href="#i-check-circle"></use></svg>准备清单 <span id="checklistTabCount">0/8</span></button>
+          </div>
+
+          <div class="interview-panels">
+            <div class="interview-panel is-active" data-interview-panel="professional" role="tabpanel">
+              <div class="interview-layout">
+                <div class="qa-list">
+                  <details class="qa-card" open>
+                    <summary>
+                      <span class="qa-index">01</span>
+                      <span class="qa-title"><span class="question-tags"><i>高频</i><i>产品设计</i></span><strong>你会如何为一款游戏从 0 到 1 设计 AI 助手？请从用户价值、能力方案和衡量指标三个层面拆解。</strong></span>
+                      <span class="qa-chevron"><svg class="icon"><use href="#i-chevron-down"></use></svg></span>
+                    </summary>
+                    <div class="qa-body">
+                      <div class="answer-block"><h4><span>回答思路</span><em>先给框架，再落到案例</em></h4><ol>
+                        <li><strong>用户价值：</strong>按玩家旅程拆成“新手入门、卡关求助、版本资讯、社交分享”四类高频场景，不做大而全的万能助手。</li>
+                        <li><strong>能力方案：</strong>意图识别 + RAG 攻略知识库 + 工具调用。首期只做可验证的问答与攻略，再逐步接入组队、福利领取等 Agent 工具。</li>
+                        <li><strong>衡量指标：</strong>首答解决率、追问率、负反馈率、功能渗透率，以及 7 日留存 / 付费等业务指标。</li>
+                        <li><strong>收束到经历：</strong>我在星河互娱主导 8+ 款头部游戏 AI 助手接入，就是先以 SDK 快速覆盖，再用 Badcase 闭环优化回答质量。</li>
+                      </ol></div>
+                      <div class="coach-note"><svg class="icon"><use href="#i-alert"></use></svg><p><strong>别踩坑：</strong>不要一上来罗列大模型技术栈。面试官更关心你如何定义价值、划定 MVP 边界。</p></div>
+                    </div>
+                  </details>
+
+                  <details class="qa-card">
+                    <summary><span class="qa-index">02</span><span class="qa-title"><span class="question-tags"><i>高频</i><i>效果优化</i></span><strong>大模型回答不准确时，你会如何定位并优化？</strong></span><span class="qa-chevron"><svg class="icon"><use href="#i-chevron-down"></use></svg></span></summary>
+                    <div class="qa-body"><div class="answer-block"><h4><span>回答思路</span><em>问题归因 → 分层解决 → 实验验证</em></h4><ol>
+                      <li>先建立评测集和 Badcase 分类：知识缺失、检索召回差、Prompt 约束不足、意图识别错误，还是模型本身能力边界。</li>
+                      <li>知识问题补 RAG / 事实库；指令问题优化 System Prompt；流程问题调整 Agent 编排；能力问题评估换模型或降级策略。</li>
+                      <li>每轮优化都做小流量 A/B，观察首答解决率、追问率、负反馈率，并保留可回滚版本。</li>
+                      <li>引用案例：通过“评测集标注 → Case 归因 → 知识库修正 → Prompt/编排调优”的闭环，推动多款游戏大模型版本上线。</li>
+                    </ol></div><div class="coach-note"><svg class="icon"><use href="#i-alert"></use></svg><p><strong>别踩坑：</strong>不要把所有问题都归因于“模型不行”，要先证明你有一套可复用的诊断框架。</p></div></div>
+                  </details>
+
+                  <details class="qa-card">
+                    <summary><span class="qa-index">03</span><span class="qa-title"><span class="question-tags"><i>进阶</i><i>Agent</i></span><strong>你如何判断一个场景值不值得做 Agent 编排？</strong></span><span class="qa-chevron"><svg class="icon"><use href="#i-chevron-down"></use></svg></span></summary>
+                    <div class="qa-body"><div class="answer-block"><h4><span>回答思路</span><em>价值 × 复杂度 × 可验证性</em></h4><ol>
+                      <li><strong>任务价值：</strong>用户是否需要跨多步完成、是否高频、失败成本是否可承受。</li>
+                      <li><strong>可行性：</strong>工具接口是否稳定、权限与风控是否可控、执行错误能否被及时发现。</li>
+                      <li><strong>投入产出：</strong>先用人工流程或固定脚本验证需求，再决定是否投入 Agent 编排。</li>
+                      <li><strong>退出机制：</strong>为关键节点设计确认与回退，低置信度时转人工或降级到普通问答。</li>
+                    </ol></div><div class="coach-note"><svg class="icon"><use href="#i-lightbulb"></use></svg><p><strong>加分表达：</strong>“我会先证明用户愿意为结果买单，再证明 Agent 比固定流程更高效。”</p></div></div>
+                  </details>
+
+                  <details class="qa-card">
+                    <summary><span class="qa-index">04</span><span class="qa-title"><span class="question-tags"><i>专业</i><i>RAG</i></span><strong>如果 RAG 知识库内容质量参差不齐，你会怎么治理？</strong></span><span class="qa-chevron"><svg class="icon"><use href="#i-chevron-down"></use></svg></span></summary>
+                    <div class="qa-body"><div class="answer-block"><h4><span>回答思路</span><em>来源、结构、更新、评估四层治理</em></h4><ol>
+                      <li><strong>来源：</strong>优先官方 Wiki、版本公告和高置信 UGC，给不同来源设置可信度权重。</li>
+                      <li><strong>结构：</strong>统一实体词、版本号、时间戳与同义词，避免同名不同义和过期内容召回。</li>
+                      <li><strong>更新：</strong>建立内容负责人和定期巡检机制，版本更新时自动提示知识过期。</li>
+                      <li><strong>评估：</strong>用离线评测集 + 线上 Badcase 监控召回率与引用准确率，持续清理冲突内容。</li>
+                    </ol></div><div class="coach-note"><svg class="icon"><use href="#i-alert"></use></svg><p><strong>别踩坑：</strong>不要只谈向量库和切片大小，知识治理首先是内容责任与版本管理问题。</p></div></div>
+                  </details>
+
+                  <details class="qa-card">
+                    <summary><span class="qa-index">05</span><span class="qa-title"><span class="question-tags"><i>压力题</i><i>决策</i></span><strong>老板要求一个月上线，但算法同学说效果还不达标，你会怎么推进？</strong></span><span class="qa-chevron"><svg class="icon"><use href="#i-chevron-down"></use></svg></span></summary>
+                    <div class="qa-body"><div class="answer-block"><h4><span>回答思路</span><em>拆目标 → 定底线 → 分阶段交付</em></h4><ol>
+                      <li>先和业务确认“上线”的真实目标：是验证需求、抢时间窗口，还是正式全量？不同目标对应不同质量标准。</li>
+                      <li>与算法、测试共同定义上线底线：哪些高风险场景必须兜底，哪些长尾场景可灰度观察。</li>
+                      <li>拆成绩效版本：首期覆盖高频场景 + 明确兜底话术，通过灰度数据和 Badcase 回流制定后续迭代节奏。</li>
+                      <li>同步风险与决策记录，确保业务方知道“上线什么、不上线什么、何时评估效果”。</li>
+                    </ol></div><div class="coach-note"><svg class="icon"><use href="#i-lightbulb"></use></svg><p><strong>加分表达：</strong>“我不会用上线倒逼质量妥协，而是用范围控制换取可验证的交付。”</p></div></div>
+                  </details>
+                </div>
+                <aside class="interview-aside">
+                  <div class="aside-card aside-card--dark"><span class="panel-kicker panel-kicker--light">INTERVIEWER'S LENS</span><h3>面试官在考察什么？</h3><ul><li>能否把模糊业务问题拆成清晰产品问题</li><li>是否理解大模型能力边界与成本</li><li>有没有用数据闭环推动迭代的习惯</li><li>跨团队推进时是否能管理预期与风险</li></ul></div>
+                  <div class="aside-card aside-card--lime"><svg class="icon"><use href="#i-sparkles"></use></svg><h3>回答节奏建议</h3><p>先说结论（10 秒）→ 解释框架（30 秒）→ 落到案例（60 秒）→ 收回岗位（10 秒）。</p><span>总时长控制在 2 分钟内</span></div>
+                </aside>
+              </div>
+            </div>
+
+            <div class="interview-panel" data-interview-panel="behavioral" role="tabpanel">
+              <div class="star-intro"><span class="panel-kicker">STAR METHOD</span><h3>故事不是讲完整，而是讲清楚因果。</h3><p>每个案例只保留与岗位最相关的背景，把 60% 的时间留给 Action 和 Result。</p><div class="star-legend"><span><b>S</b> 情境</span><span><b>T</b> 任务</span><span><b>A</b> 行动</span><span><b>R</b> 结果</span></div></div>
+              <div class="star-list">
+                <details class="star-card" open>
+                  <summary><span class="star-number">01</span><div><span class="question-tags"><i>团队协作</i><i>高频</i></span><h3>讲一个你推动跨团队项目按期交付的例子。</h3></div><span class="qa-chevron"><svg class="icon"><use href="#i-chevron-down"></use></svg></span></summary>
+                  <div class="star-body">
+                    <div class="star-step"><b>S</b><div><strong>情境</strong><p>星河互娱 AI 游戏助手中台需要同时向 8+ 款头部游戏交付，不同项目并行，算法、研发、测试资源高度紧张。</p></div></div>
+                    <div class="star-step"><b>T</b><div><strong>任务</strong><p>在不增加人力的前提下，确保多款游戏按期接入，并把线上回答质量稳定在可接受范围。</p></div></div>
+                    <div class="star-step"><b>A</b><div><strong>行动</strong><p>建立多项目并行的交付优先级和质量门槛；把评测、验收、设计走查做成标准动作；针对 Badcase 建立周度归因与 Prompt / Agent 调优机制。</p></div></div>
+                    <div class="star-step"><b>R</b><div><strong>结果</strong><p>推动多款游戏大模型版本成功上线，沉淀可复用的 Agent 能力模块与交付质量管理机制。</p></div></div>
+                    <p class="star-tip"><svg class="icon"><use href="#i-lightbulb"></use></svg> 结尾补一句：这套机制让后续新游戏的接入从“项目制救火”变成“模块化复用”。</p>
+                  </div>
+                </details>
+                <details class="star-card">
+                  <summary><span class="star-number">02</span><div><span class="question-tags"><i>数据驱动</i></span><h3>讲一个你通过数据发现问题并推动迭代的例子。</h3></div><span class="qa-chevron"><svg class="icon"><use href="#i-chevron-down"></use></svg></span></summary>
+                  <div class="star-body">
+                    <div class="star-step"><b>S</b><div><strong>情境</strong><p>在 瀚海智能 负责国内广告 SDK 产品时，多个媒体场景的收入表现差异较大，但团队对优先投入方向存在分歧。</p></div></div>
+                    <div class="star-step"><b>T</b><div><strong>任务</strong><p>找到高潜力场景与可验证的增长策略，推动方案从分析走到全量上线。</p></div></div>
+                    <div class="star-step"><b>A</b><div><strong>行动</strong><p>完成业务收入盘点与相似场景对比，搭建 A/B 实验 + SQL 数据分析的验证框架，按效果数据排序需求优先级并协调研发落地。</p></div></div>
+                    <div class="star-step"><b>R</b><div><strong>结果</strong><p>推动策略全量上线，ARPU 提升 7%，获得优秀团队奖；同时形成可复用的数据回收机制。</p></div></div>
+                    <p class="star-tip"><svg class="icon"><use href="#i-lightbulb"></use></svg> 一定说清楚指标口径与实验周期，避免“有数据”变成不可验证的形容词。</p>
+                  </div>
+                </details>
+                <details class="star-card">
+                  <summary><span class="star-number">03</span><div><span class="question-tags"><i>不确定性</i><i>成长</i></span><h3>讲一个面对模糊需求，你主动定义路径的例子。</h3></div><span class="qa-chevron"><svg class="icon"><use href="#i-chevron-down"></use></svg></span></summary>
+                  <div class="star-body">
+                    <div class="star-step"><b>S</b><div><strong>情境</strong><p>AI 游戏助手早期没有成熟行业范式，业务方希望“尽快用上大模型”，但场景、效果标准与交付边界都不清晰。</p></div></div>
+                    <div class="star-step"><b>T</b><div><strong>任务</strong><p>把开放式的 AI 需求转化成可落地、可验收的产品方案。</p></div></div>
+                    <div class="star-step"><b>A</b><div><strong>行动</strong><p>先梳理玩家高频问题，选定问答 / 攻略 / 百科三个 MVP 场景；和算法共建评测集与 Badcase 分类；用灰度与人工验收建立质量门槛。</p></div></div>
+                    <div class="star-step"><b>R</b><div><strong>结果</strong><p>让 AI 助手从概念验证进入多款头部游戏的正式环境，同时沉淀通用能力与后续迭代路线。</p></div></div>
+                    <p class="star-tip"><svg class="icon"><use href="#i-lightbulb"></use></svg> 这道题的核心不是“我很努力”，而是你如何把未知拆成一系列可验证的小决定。</p>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div class="interview-panel" data-interview-panel="questions" role="tabpanel">
+              <div class="questions-intro"><div><span class="panel-kicker">QUESTIONS TO ASK</span><h3>反问不是收尾，是第二次展示判断力。</h3></div><p>优先问业务目标、成功标准与协作方式，少问能在公开信息中查到的内容。</p></div>
+              <div class="reverse-grid">
+                <article class="reverse-card"><span class="reverse-index">01</span><div class="question-tags"><i>业务</i><i>推荐</i></div><h3>这个岗位未来 6 个月最需要解决的核心问题是什么？</h3><p>展示你先关心结果，而不是只关心岗位职责。对方的回答也能帮助你判断岗位真实优先级。</p><span class="reverse-why"><svg class="icon"><use href="#i-lightbulb"></use></svg> 观察业务成熟度与预期</span></article>
+                <article class="reverse-card"><span class="reverse-index">02</span><div class="question-tags"><i>指标</i><i>推荐</i></div><h3>团队目前如何评估 AI 助手是否真正创造了用户价值？</h3><p>用这个问题验证团队是否有成熟的评测体系，也顺势展示你对首答解决率、追问率和负反馈率的理解。</p><span class="reverse-why"><svg class="icon"><use href="#i-lightbulb"></use></svg> 观察数据与评测成熟度</span></article>
+                <article class="reverse-card"><span class="reverse-index">03</span><div class="question-tags"><i>协作</i></div><h3>算法、产品、运营在这个项目中的协作边界是怎样的？</h3><p>AI 产品成败高度依赖跨团队协作。通过这个问题了解决策机制，也表达你愿意主动承担接口工作的意愿。</p><span class="reverse-why"><svg class="icon"><use href="#i-lightbulb"></use></svg> 观察团队协作机制</span></article>
+                <article class="reverse-card"><span class="reverse-index">04</span><div class="question-tags"><i>成长</i></div><h3>如果这个岗位做到非常成功，一年后团队会变成什么样？</h3><p>把对话拉到更长期的业务愿景，同时判断岗位的成长空间与资源投入意愿。</p><span class="reverse-why"><svg class="icon"><use href="#i-lightbulb"></use></svg> 观察岗位成长空间</span></article>
+              </div>
+              <div class="avoid-ask"><svg class="icon"><use href="#i-alert"></use></svg><div><strong>不建议首轮问：</strong><p>“加班多吗？”“能否远程？”“什么时候调薪？”——这些可以等到 HR 面或 Offer 沟通阶段，以更合适的方式确认。</p></div></div>
+            </div>
+
+            <div class="interview-panel" data-interview-panel="checklist" role="tabpanel">
+              <div class="checklist-layout">
+                <section class="checklist-card">
+                  <div class="checklist-heading"><div><span class="panel-kicker">PREP CHECKLIST</span><h3>面试准备清单</h3><p>每完成一项，就少一点临场的不确定。</p></div><div class="progress-number"><strong id="checklistProgressText">0 / 8</strong><span>已完成</span></div></div>
+                  <div class="checklist-progress"><i id="checklistProgressBar" style="width:0%"></i></div>
+                  <div class="checklist-groups" id="checklistGroups">
+                    <div class="checklist-group"><h4><svg class="icon"><use href="#i-calendar"></use></svg>面试前 3 天</h4>
+                      <label class="check-item"><input type="checkbox" data-check="jd"><span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span><span><strong>重读 JD，圈出 3 个核心要求</strong><small>把岗位语言转化为自己的回答关键词</small></span></label>
+                      <label class="check-item"><input type="checkbox" data-check="cases"><span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span><span><strong>准备 2 个可量化案例</strong><small>AI 产品落地 + 数据驱动各一个</small></span></label>
+                      <label class="check-item"><input type="checkbox" data-check="star"><span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span><span><strong>用 STAR 写出案例骨架</strong><small>重点写清 Action 和 Result</small></span></label>
+                      <label class="check-item"><input type="checkbox" data-check="knowledge"><span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span><span><strong>复习大模型评测与 Agent 基础</strong><small>准备 3 个能说清楚的技术概念</small></span></label>
+                    </div>
+                    <div class="checklist-group"><h4><svg class="icon"><use href="#i-mic"></use></svg>面试前 1 天</h4>
+                      <label class="check-item"><input type="checkbox" data-check="pitch"><span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span><span><strong>完成开场白录音</strong><small>30 秒版控制在 140 字以内</small></span></label>
+                      <label class="check-item"><input type="checkbox" data-check="reverse"><span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span><span><strong>选定 2 个反问问题</strong><small>优先问业务目标与成功标准</small></span></label>
+                      <label class="check-item"><input type="checkbox" data-check="company"><span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span><span><strong>了解公司近期产品动态</strong><small>找到一条可以自然引用的信息</small></span></label>
+                    </div>
+                    <div class="checklist-group"><h4><svg class="icon"><use href="#i-play"></use></svg>面试当天</h4>
+                      <label class="check-item"><input type="checkbox" data-check="device"><span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span><span><strong>检查设备、网络与面试环境</strong><small>提前 15 分钟进入会议等待</small></span></label>
+                    </div>
+                  </div>
+                </section>
+                <aside class="checklist-aside">
+                  <div class="aside-card aside-card--dark"><span class="panel-kicker panel-kicker--light">LAST 10 MINUTES</span><h3>上场前的 10 分钟</h3><ol class="last-minutes"><li><span>01</span>用 1 分钟复述开场白</li><li><span>02</span>快速浏览两个核心案例的 R</li><li><span>03</span>喝一口水，放慢第一句话</li></ol></div>
+                  <div class="aside-card aside-card--paper"><div class="small-score-ring"><strong id="checklistRingValue">0%</strong></div><h3>准备越充分，表达越松弛。</h3><p>完成度达到 80% 后，建议再完整模拟一次面试。</p><button class="btn btn-secondary btn-full" type="button" data-route="pitch">去练开场白</button></div>
+                </aside>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Pitch -->
+        <section class="page" data-page="pitch" id="pitchPage">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow"><i></i> YOUR OPENING</span>
+              <h1>好的自我介绍，是一个有准备的钩子。</h1>
+              <p>不背简历，用 30 秒让面试官记住你与这个岗位最相关的那一面。</p>
+            </div>
+            <div class="page-actions">
+              <span class="version-pill"><i></i> 已针对岗位生成</span>
+            </div>
+          </div>
+
+          <section class="pitch-hero">
+            <div class="pitch-hero-copy"><span class="dark-pill"><svg class="icon"><use href="#i-mic"></use></svg> AI 开场白教练</span><h2>“先给结论，再给证据，<br>最后把话题交还给对方。”</h2></div>
+            <div class="pitch-hero-meter"><span>建议语速</span><strong>240–270<small>字 / 分钟</small></strong><div class="meter-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          </section>
+
+          <div class="pitch-workspace">
+            <section class="panel pitch-main">
+              <div class="pitch-toolbar">
+                <div class="pitch-tabs" role="tablist" aria-label="开场白版本">
+                  <button class="pitch-tab is-active" type="button" role="tab" aria-selected="true" data-pitch="30">30 秒版</button>
+                  <button class="pitch-tab" type="button" role="tab" aria-selected="false" data-pitch="60">1 分钟版</button>
+                </div>
+                <div class="pitch-meta"><span><svg class="icon"><use href="#i-clock"></use></svg><span id="pitchDuration">约 30 秒</span></span><span id="pitchCharCount">0 字</span></div>
+              </div>
+              <div class="pitch-text-wrap">
+                <span class="quote-mark">“</span>
+                <p class="pitch-text" id="pitchText"></p>
+              </div>
+              <div class="pitch-highlights" id="pitchHighlights"></div>
+              <div class="pitch-actions">
+                <button class="btn btn-primary" type="button" id="copyPitchBtn"><svg class="icon"><use href="#i-copy"></use></svg><span>复制这段开场白</span></button>
+                <button class="btn btn-secondary" type="button" id="switchPitchBtn"><svg class="icon"><use href="#i-refresh"></use></svg><span>切换到 1 分钟版</span></button>
+                <span class="copy-hint" id="copyHint">支持一键复制，直接粘贴到面试提词器</span>
+              </div>
+            </section>
+
+            <aside class="pitch-guide">
+              <div class="pitch-guide-head"><span class="panel-kicker panel-kicker--light">STR启明内容TURE</span><h3>一段好开场白的结构</h3><p>每一句都在回答“为什么是你”。</p></div>
+              <ol class="structure-list">
+                <li><span>01</span><div><strong>身份钩子</strong><p>用年限 + 当前方向，快速建立专业锚点。</p></div></li>
+                <li><span>02</span><div><strong>核心战绩</strong><p>只讲一个与目标岗位最相关的成果。</p></div></li>
+                <li><span>03</span><div><strong>能力迁移</strong><p>说明这套经验如何复用到新岗位。</p></div></li>
+                <li><span>04</span><div><strong>意愿收尾</strong><p>表达兴趣，并把话题交给面试官。</p></div></li>
+              </ol>
+              <div class="guide-tip"><svg class="icon"><use href="#i-lightbulb"></use></svg><p>先练习“不看稿说出来”，再修改措辞。流畅比华丽更重要。</p></div>
+            </aside>
+          </div>
+
+          <div class="tip-section">
+            <div class="section-heading"><div><span class="panel-kicker">DELIVERY NOTES</span><h3>表达加分项</h3></div><span class="heading-note">来自 AI 面试教练</span></div>
+            <div class="tip-grid">
+              <article class="tip-card"><span class="tip-number">01</span><h4>数字替代形容词</h4><p>不要说“经验丰富”，说“主导 8+ 款头部游戏 AI 助手落地”。</p></article>
+              <article class="tip-card"><span class="tip-number">02</span><h4>与岗位发生连接</h4><p>在结尾明确说出为什么是这个岗位，而不是任何 AI 产品岗位。</p></article>
+              <article class="tip-card"><span class="tip-number">03</span><h4>留下一个追问钩子</h4><p>用“其中一个 Badcase 闭环案例”收尾，引导面试官继续深挖。</p></article>
+            </div>
+          </div>
+
+          <section class="boss-board" id="bossBoard" aria-label="BOSS 直聘账号数据看板">
+            <div class="section-heading boss-board-heading">
+              <div>
+                <span class="panel-kicker">BOSS ZHIPIN · SNAPSHOT</span>
+                <h3>BOSS 直聘账号数据看板</h3>
+                <p>基于账号导出信息的结构化盘点：沟通、投递、方向与薪资一屏看清，作为求职策略的事实底座。</p>
+              </div>
+              <span class="heading-note">数据截至 2026-11-18<br>静态归档</span>
+            </div>
+
+            <div class="boss-kpi-grid">
+              <article class="boss-kpi">
+                <span class="boss-kpi-icon boss-kpi-icon--green"><svg class="icon"><use href="#i-message"></use></svg></span>
+                <div class="boss-kpi-body"><strong>5189</strong><span>沟通职位</span></div>
+              </article>
+              <article class="boss-kpi">
+                <span class="boss-kpi-icon boss-kpi-icon--blue"><svg class="icon"><use href="#i-briefcase"></use></svg></span>
+                <div class="boss-kpi-body"><strong>73</strong><span>累计投递</span></div>
+              </article>
+              <article class="boss-kpi">
+                <span class="boss-kpi-icon boss-kpi-icon--orange"><svg class="icon"><use href="#i-calendar"></use></svg></span>
+                <div class="boss-kpi-body"><strong>0</strong><span>面试邀约</span></div>
+              </article>
+              <article class="boss-kpi">
+                <span class="boss-kpi-icon boss-kpi-icon--green"><svg class="icon"><use href="#i-target"></use></svg></span>
+                <div class="boss-kpi-body"><strong>26</strong><span>感兴趣 / 收藏</span></div>
+              </article>
+              <article class="boss-kpi">
+                <span class="boss-kpi-icon boss-kpi-icon--blue"><svg class="icon"><use href="#i-file"></use></svg></span>
+                <div class="boss-kpi-body"><strong>3</strong><span>附件简历</span></div>
+              </article>
+              <article class="boss-kpi">
+                <span class="boss-kpi-icon boss-kpi-icon--dark"><svg class="icon"><use href="#i-building"></use></svg></span>
+                <div class="boss-kpi-body"><strong>2222</strong><span>屏蔽公司</span></div>
+              </article>
+            </div>
+
+            <div class="boss-chart-grid">
+              <section class="panel boss-panel">
+                <div class="boss-panel-head"><h4>投递城市分布</h4><span>列表 71 条 · 8 城</span></div>
+                <ul class="boss-bar-list">
+                  <li class="boss-bar-row"><span class="boss-bar-label">上海</span><div class="boss-bar-track"><i style="--w:100%"></i></div><b class="boss-bar-value">27</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">广州</span><div class="boss-bar-track"><i style="--w:59.26%"></i></div><b class="boss-bar-value">16</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">北京</span><div class="boss-bar-track"><i style="--w:48.15%"></i></div><b class="boss-bar-value">13</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">云城</span><div class="boss-bar-track"><i style="--w:40.74%"></i></div><b class="boss-bar-value">11</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">江州</span><div class="boss-bar-track"><i style="--w:3.70%"></i></div><b class="boss-bar-value">1</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">杭州</span><div class="boss-bar-track"><i style="--w:3.70%"></i></div><b class="boss-bar-value">1</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">武汉</span><div class="boss-bar-track"><i style="--w:3.70%"></i></div><b class="boss-bar-value">1</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">香港</span><div class="boss-bar-track"><i style="--w:3.70%"></i></div><b class="boss-bar-value">1</b></li>
+                </ul>
+              </section>
+
+              <section class="panel boss-panel">
+                <div class="boss-panel-head"><h4>职位方向</h4><span>互斥归类</span></div>
+                <ul class="boss-bar-list boss-bar-list--compact">
+                  <li class="boss-bar-row"><span class="boss-bar-label">游戏方向</span><div class="boss-bar-track"><i style="--w:100%"></i></div><b class="boss-bar-value">28</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">AI 产品</span><div class="boss-bar-track"><i style="--w:92.86%"></i></div><b class="boss-bar-value">26</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">其他方向</span><div class="boss-bar-track"><i style="--w:42.86%"></i></div><b class="boss-bar-value">12</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">广告商业化</span><div class="boss-bar-track"><i style="--w:17.86%"></i></div><b class="boss-bar-value">5</b></li>
+                </ul>
+                <div class="boss-panel-head boss-panel-head--split"><h4>薪资分档</h4><span>按薪资下限</span></div>
+                <ul class="boss-bar-list boss-bar-list--compact">
+                  <li class="boss-bar-row"><span class="boss-bar-label">15-25K</span><div class="boss-bar-track boss-bar-track--blue"><i style="--w:100%"></i></div><b class="boss-bar-value">30</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">25-35K</span><div class="boss-bar-track boss-bar-track--blue"><i style="--w:96.67%"></i></div><b class="boss-bar-value">29</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">35K+</span><div class="boss-bar-track boss-bar-track--blue"><i style="--w:33.33%"></i></div><b class="boss-bar-value">10</b></li>
+                  <li class="boss-bar-row"><span class="boss-bar-label">&lt;15K</span><div class="boss-bar-track boss-bar-track--blue"><i style="--w:6.67%"></i></div><b class="boss-bar-value">2</b></li>
+                </ul>
+              </section>
+            </div>
+
+            <section class="panel boss-panel boss-status-panel">
+              <div class="boss-panel-head"><h4>投递状态</h4><span>列表 71 条</span></div>
+              <div class="boss-segment" role="img" aria-label="已关闭 58 条，仍开放 13 条">
+                <i class="boss-segment-closed" style="--w:81.69%"></i><i class="boss-segment-open" style="--w:18.31%"></i>
+              </div>
+              <div class="boss-legend">
+                <span><i class="boss-dot boss-dot--closed"></i>已关闭 58 · 81.69%</span>
+                <span><i class="boss-dot boss-dot--open"></i>仍开放 13 · 18.31%</span>
+              </div>
+            </section>
+
+            <p class="boss-footnote">注：① 平台累计投递计数 73，与列表实际 71 条存在 2 条差异，平台未作解释，本看板图表按列表 71 条统计；② 最近 10 条沟通均为 AI / 大模型讲师类兼职，集中在云城、广州、北京，日结或时薪；③ 收藏 26 条 ＝ 职位收藏 12 ＋ 公司收藏 14；④ 本看板不展示手机号、邮箱等隐私信息。</p>
+          </section>
+        </section>
+      </div>
+    </main>
+
+    <nav class="mobile-nav" aria-label="移动端导航">
+      <button class="mobile-nav-item is-active" data-route="dashboard"><svg class="icon"><use href="#i-grid"></use></svg><span>仪表盘</span></button>
+      <button class="mobile-nav-item" data-route="resume"><svg class="icon"><use href="#i-file"></use></svg><span>简历定制</span></button>
+      <button class="mobile-nav-item" data-route="interview"><svg class="icon"><use href="#i-message"></use></svg><span>面试策略</span></button>
+      <button class="mobile-nav-item" data-route="pitch"><svg class="icon"><use href="#i-mic"></use></svg><span>开场白</span></button>
+    </nav>
+  </div>
+
+  <div class="generation-overlay is-hidden" id="generationOverlay" aria-hidden="true">
+    <div class="generation-modal" role="dialog" aria-modal="true" aria-labelledby="generationTitle">
+      <div class="generation-visual"><span class="ai-orb"><svg class="icon"><use href="#i-sparkles"></use></svg></span><span class="generation-pulse"></span></div>
+      <span class="panel-kicker">AI RESUME ENGINE</span>
+      <h2 id="generationTitle">正在为这个岗位校准表达 <span class="ai-badge ai-badge--strong"><svg class="icon"><use href="#i-sparkles"></use></svg>AI 处理中</span></h2>
+      <p>保留真实经历，重写与目标岗位最相关的价值。</p>
+      <div class="generation-steps" id="generationSteps">
+        <div class="generation-step"><span class="gen-step-icon"><svg class="icon"><use href="#i-check"></use></svg></span><span>读取简历与岗位上下文</span></div>
+        <div class="generation-step"><span class="gen-step-icon"><svg class="icon"><use href="#i-check"></use></svg></span><span>对齐核心关键词与能力要求</span></div>
+        <div class="generation-step"><span class="gen-step-icon"><svg class="icon"><use href="#i-check"></use></svg></span><span>重组经历表达与成果优先级</span></div>
+        <div class="generation-step"><span class="gen-step-icon"><svg class="icon"><use href="#i-check"></use></svg></span><span>检查真实性与 ATS 可读性</span></div>
+      </div>
+      <div class="generation-progress"><i id="generationProgressBar"></i></div>
+      <span class="generation-footnote">由网站服务端模型实时分析，通常需要 20–90 秒；相同内容 10 分钟内命中缓存不重复消耗</span>
+      <span class="generation-footnote" id="generationStatus" style="display:block; margin-top:6px;"></span>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
+  <script src="app.js?v=20261126-flagship-resume"></script>
+</body>
+</html>

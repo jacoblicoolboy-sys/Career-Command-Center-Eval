@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>第三轮迭代 · 正式页面 UI 静态预览</title>
+<link rel="stylesheet" href="./preview.css" />
+<style>
+  /* 仅补充静态预览外壳；组件类名、配色、间距均来自正式构建 CSS。 */
+  .nav-group-row{scrollbar-width:thin;-webkit-overflow-scrolling:touch;}
+  .nav-group-row::-webkit-scrollbar{height:4px}
+  .nav-group-row::-webkit-scrollbar-thumb{background:#33463f;border-radius:99px}
+  .preview-note{position:sticky;top:0;z-index:20;border:1px solid #5b4a32;background:#241d13;color:#f0d3a4;border-radius:10px;padding:9px 12px;font-size:12px;margin-bottom:16px}
+  .drop-active{border-color:var(--live,#b8e986)!important;background:rgba(184,233,134,.10)!important}
+  .static-frame{height:74vh;min-height:520px}
+</style>
+</head>
+<body class="min-h-dvh bg-ink text-slate-200">
+<header class="fixed inset-x-0 top-0 z-30 border-b border-line bg-ink/90 backdrop-blur-md">
+  <div class="flex h-14 items-center gap-3 px-4 md:px-6">
+    <div class="flex size-8 items-center justify-center rounded-sm border border-live/30 bg-live/10 font-mono text-xs text-live">CO</div>
+    <div class="min-w-0">
+      <div class="truncate text-[15px] font-bold tracking-wide text-slate-100">职业作战指挥台</div>
+      <div class="label-tech hidden sm:block">CAREER OPS CONSOLE · v1.0</div>
+    </div>
+    <div class="ml-auto flex items-center gap-3">
+      <span class="hidden font-mono text-sm tabular-nums text-dim md:block" id="clock">--:--:--</span>
+      <span class="flex items-center gap-2 rounded-sm border border-safe/40 bg-safe/10 px-2.5 py-1">
+        <i class="size-1.5 rounded-full bg-safe"></i><span class="font-mono text-[11px] tracking-widest text-safe">ONLINE</span>
+      </span>
+    </div>
+  </div>
+  <div class="relative border-t border-line md:hidden">
+    <button type="button" id="mobileMenuBtn" aria-expanded="false" aria-controls="mobile-section-menu"
+      class="flex h-12 w-full items-center gap-2 px-4 text-left text-xs text-slate-200">
+      <span class="size-3.5 rounded-sm bg-live/70"></span>
+      <span id="mobileCurrent">记事本</span>
+      <span class="ml-auto text-dim">全部板块 ▾</span>
+    </button>
+    <nav id="mobile-section-menu" aria-label="全部板块分组导航"
+      class="absolute inset-x-0 top-full hidden max-h-[calc(100dvh-104px)] overflow-x-hidden overflow-y-auto border-b border-line bg-ink/95 p-3 shadow-xl">
+      <div id="mobileNav" class="space-y-4"></div>
+    </nav>
+  </div>
+</header>
+
+<div class="flex pt-[104px] md:pt-14">
+  <aside class="fixed bottom-0 left-0 top-14 z-20 hidden w-60 flex-col border-r border-line bg-panel/60 md:flex">
+    <nav aria-label="板块分组导航" class="flex-1 space-y-5 overflow-y-auto overflow-x-hidden p-3 pb-24 [scrollbar-width:thin]" id="desktopNav"></nav>
+    <div class="absolute inset-x-0 bottom-0 border-t border-line p-4">
+      <div class="label-tech mb-1.5">OPERATOR</div>
+      <div class="text-xs leading-5 text-dim">8 年产品 · AI 中台<br/>目标：游戏 × AI</div>
+    </div>
+  </aside>
+
+  <main class="min-w-0 flex-1 px-4 py-6 md:ml-60 md:px-8 md:py-8">
+    <div class="preview-note">
+      <b>静态 UI 预览环境：</b>导航、看板折叠、文件选择/拖放均可交互；简历文件仅在浏览器本地读取并模拟上传结果，<b>未上传到服务器、未写数据库</b>。正式环境已接 <code>/api/resumes/upload</code> 对象存储 + MySQL 索引。
+    </div>
+
+    <!-- 记事本：默认选中 -->
+    <section class="preview-view mx-auto max-w-5xl" data-view="notepad">
+      <div class="mb-4">
+        <div class="label-tech">NOTES · 默认模块</div>
+        <h1 class="mt-1 text-2xl font-semibold text-slate-100">记事本</h1>
+        <p class="mt-1 text-sm text-dim">打开网站或无效路由回退时默认进入；有效 hash 仍直达对应板块。下方为正式记事本静态页。</p>
+      </div>
+      <iframe class="static-frame w-full rounded-md border border-line bg-white" src="../notepad/index.html" title="记事本正式页面预览"></iframe>
+    </section>
+
+    <!-- 项目进度看板 -->
+    <section class="preview-view mx-auto hidden max-w-6xl space-y-6" data-view="progress-board">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+        <div>
+          <div class="label-tech">Project Ops · 项目进度</div>
+          <h1 class="mt-2 text-[26px] font-semibold text-slate-100">项目进度看板</h1>
+          <p class="mt-1 text-sm text-dim">模块卡片默认收起；点击标题行独立展开，编辑/删除按钮不会误触发折叠。</p>
+        </div>
+        <button class="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-panel px-3 text-sm">＋ 新增项目</button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="inline-flex h-9 items-center rounded-md border border-line bg-panel p-[3px]" id="archiveFilter">
+          <button type="button" data-view-filter="active" class="filter-btn h-full rounded-sm bg-live/15 px-3 font-mono text-[12px] text-live">进行中 · 1</button>
+          <button type="button" data-view-filter="archived" class="filter-btn h-full rounded-sm px-3 font-mono text-[12px] text-dim">已完成归档 · 1</button>
+        </div>
+        <span class="text-xs text-dim">归档项目保留可查看、可恢复，不做删除。</span>
+      </div>
+
+      <div id="activeProjectWrap">
+        <div class="overflow-hidden rounded-md border border-line bg-panel shadow-xs">
+          <div class="h-[2px] w-full bg-live"></div>
+          <div class="px-6 py-5">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <h2 class="text-lg font-semibold text-slate-100">求职作战指挥台</h2>
+                <p class="mt-1 text-[13px] text-dim">岗位聚合、简历库与语音助手迭代</p>
+              </div>
+              <button id="archiveProjectBtn" class="inline-flex h-8 items-center gap-1.5 rounded-sm border border-safe/30 bg-safe/10 px-3 font-mono text-[11px] text-safe">✓ 完成并归档</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-5">
+          <div class="label-tech">Modules</div>
+          <h3 class="mt-1 text-lg font-semibold text-slate-100">模块列表</h3>
+        </div>
+        <div class="mt-4 space-y-4" id="moduleList">
+          <!-- module cards rendered by JS -->
+        </div>
+      </div>
+
+      <div id="archivedProjectWrap" class="hidden">
+        <article class="rounded-md border border-dashed border-line bg-panel px-6 py-10 text-center">
+          <div class="font-mono text-sm text-safe">✓ 个人网站首版 · 已完成归档</div>
+          <p class="mt-2 text-xs text-dim">归档筛选下可见；点击“恢复进行中”可回到进行中列表。</p>
+          <button id="restoreProjectBtn" class="mt-4 inline-flex h-8 items-center rounded-sm border border-line bg-panel2 px-3 text-xs">↩ 恢复进行中</button>
+        </article>
+      </div>
+    </section>
+
+    <!-- 简历库 -->
+    <section class="preview-view mx-auto hidden max-w-4xl" data-view="resumes">
+      <div class="mb-5">
+        <div class="label-tech">ARCHIVE · 简历库</div>
+        <h1 class="mt-1 text-2xl font-semibold text-slate-100">简历库</h1>
+        <p class="mt-1 text-sm text-dim">多文件选择、拖放、格式校验与逐项上传状态；正式环境上传后进入现有简历列表并持久化。</p>
+      </div>
+
+      <div class="panel-card mb-5 p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-lg font-bold text-slate-100">上传新简历</h3>
+            <p class="mt-1 text-sm text-dim">支持一次选择或拖入多个文件，逐个显示上传结果；成功后进入简历列表。</p>
+          </div>
+          <span class="rounded-full border border-safe/30 bg-safe/10 px-2 py-0.5 text-xs text-safe">预览仅本地读取</span>
+        </div>
+        <div id="dropZone" role="button" tabindex="0"
+          class="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-line bg-white/40 px-5 py-8 text-center transition-colors hover:border-live/40">
+          <div class="mb-3 text-3xl text-dim">⇪</div>
+          <div class="text-sm font-semibold text-slate-100"><span class="text-live">点击选择文件</span>，或将多个文件拖到此处</div>
+          <p class="mt-2 max-w-xl text-xs leading-5 text-dim">支持 PDF、DOC、DOCX、PPT、PPTX、XLS、XLSX；单文件 ≤20MB。不支持格式会明确标红，不会假装成功。</p>
+          <input id="fileInput" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx" class="hidden" />
+        </div>
+        <div id="uploadTasks" class="mt-4 space-y-2"></div>
+      </div>
+
+      <div class="panel-card p-4 sm:p-5">
+        <div class="mb-3 flex items-center justify-between border-b border-line pb-3 text-xs text-dim">
+          <span id="resumeCount">显示 3 / 3 份</span><span>原目录 / 陈明远_简历汇总</span>
+        </div>
+        <div id="resumeList" class="border-y border-line">
+          <article class="flex items-start gap-3 border-b border-line py-4">
+            <span class="mt-0.5 text-dim">▤</span>
+            <div class="min-w-0 flex-1"><h4 class="break-all text-sm font-semibold text-slate-100">2024_产品经理_简历.pdf</h4><div class="mt-1 font-mono text-[11px] text-dim">PDF · 312 KB · 原始文件</div></div>
+          </article>
+          <article class="flex items-start gap-3 border-b border-line py-4">
+            <span class="mt-0.5 text-dim">▤</span>
+            <div class="min-w-0 flex-1"><h4 class="break-all text-sm font-semibold text-slate-100">2023_AI产品_陈明远.docx</h4><div class="mt-1 font-mono text-[11px] text-dim">DOCX · 1.8 MB · 原始文件</div></div>
+          </article>
+          <article class="flex items-start gap-3 border-b border-line py-4">
+            <span class="mt-0.5 text-dim">▤</span>
+            <div class="min-w-0 flex-1"><h4 class="break-all text-sm font-semibold text-slate-100">项目作品集.pptx</h4><div class="mt-1 font-mono text-[11px] text-dim">PPTX · 4.2 MB · 原始文件</div></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 其他板块占位 -->
+    <section class="preview-view mx-auto hidden max-w-4xl" data-view="__other__">
+      <div class="panel-card p-10 text-center">
+        <div class="label-tech" id="otherCode">SECTION</div>
+        <h1 class="mt-2 text-2xl font-semibold text-slate-100" id="otherName">板块</h1>
+        <p class="mx-auto mt-3 max-w-xl text-sm leading-6 text-dim">本预览聚焦第三轮改动：导航分组、默认记事本、看板卡片收起、简历多文件上传。该板块的既有功能与路由保持不变。</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var SECTIONS = [
+    {id:"notepad", name:"记事本", code:"NOTES", tone:"amber", group:"记录与执行", icon:"▤"},
+    {id:"voiceDialogue", name:"语音对话", code:"VOICE", tone:"indigo", group:"记录与执行", icon:"🎙"},
+    {id:"overview", name:"任务总览", code:"MISSION", tone:"cyan", group:"记录与执行", icon:"◎"},
+    {id:"actions", name:"行动待办", code:"OPS", tone:"orange", group:"记录与执行", icon:"✓"},
+    {id:"progress-board", name:"项目进度看板", code:"PROGRESS", tone:"fuchsia", group:"项目与实验", icon:"▦"},
+    {id:"autoLab", name:"副驾实验室", code:"AUTO LAB", tone:"lime", group:"项目与实验", icon:"⚗"},
+    {id:"github", name:"GitHub 面板", code:"GITHUB", tone:"slate", group:"项目与实验", icon:"⌥"},
+    {id:"loanStatistics", name:"贷款统计", code:"LOAN", tone:"emerald", group:"项目与实验", icon:"¥"},
+    {id:"situation", name:"我的现状", code:"SITREP", tone:"violet", group:"求职作战", icon:"◉"},
+    {id:"jobs", name:"机会检索", code:"INTEL", tone:"sky", group:"求职作战", icon:"⌕"},
+    {id:"resumes", name:"简历库", code:"ARCHIVE", tone:"rose", group:"求职作战", icon:"▣"},
+    {id:"careerCopilot", name:"职引求职助手", code:"COPILOT", tone:"teal", group:"求职作战", icon:"✦"},
+    {id:"strategy", name:"求职策略", code:"PLAN", tone:"emerald", group:"求职作战", icon:"🧭"}
+  ];
+  var GROUPS = ["记录与执行","项目与实验","求职作战"];
+  var TONES = {
+    cyan:{base:"#0e7490",tint:"#cffafe"}, violet:{base:"#6d28d9",tint:"#ede9fe"}, sky:{base:"#0369a1",tint:"#e0f2fe"},
+    orange:{base:"#c2410c",tint:"#ffedd5"}, rose:{base:"#be123c",tint:"#ffe4e6"}, teal:{base:"#0f766e",tint:"#ccfbf1"},
+    lime:{base:"#4d7c0f",tint:"#ecfccb"}, indigo:{base:"#4338ca",tint:"#e0e7ff"}, amber:{base:"#92400e",tint:"#fef3c7"},
+    slate:{base:"#334155",tint:"#e2e8f0"}, fuchsia:{base:"#a21caf",tint:"#fae8ff"}, emerald:{base:"#047857",tint:"#d1fae5"}
+  };
+  var FOCUS = { "progress-board":"progress-board", resumes:"resumes", notepad:"notepad" };
+
+  function navButton(s){
+    var c = TONES[s.tone] || TONES.slate;
+    return '<button type="button" data-nav-id="'+s.id+'" class="nav-btn group flex min-h-10 w-[104px] md:w-[112px] shrink-0 items-center gap-2 rounded-sm border px-2.5 py-2 text-left transition-all duration-150 border-line bg-panel/40 text-slate-300">'
+      + '<span class="size-4 shrink-0 text-center text-[13px]" style="color:'+c.base+'">'+s.icon+'</span>'
+      + '<span class="whitespace-nowrap text-xs">'+s.name+'</span></button>';
+  }
+  function renderNav(containerId){
+    var el = document.getElementById(containerId);
+    el.innerHTML = GROUPS.map(function(group){
+      var items = SECTIONS.filter(function(s){return s.group===group;});
+      return '<section class="nav-group min-w-0" data-nav-group="'+group+'">'
+        + '<h3 class="nav-group-title mb-1.5 px-1 font-mono text-[10px] tracking-[0.18em] text-dim/80">'+group+'</h3>'
+        + '<div class="nav-group-row flex min-w-0 max-w-full flex-nowrap items-stretch gap-2 overflow-x-auto overflow-y-hidden pb-1">'
+        + items.map(navButton).join("") + '</div></section>';
+    }).join("");
+  }
+  renderNav("desktopNav"); renderNav("mobileNav");
+
+  var current = "notepad";
+  function selectSection(id){
+    current = id;
+    var section = SECTIONS.find(function(s){return s.id===id;}) || SECTIONS[0];
+    document.getElementById("mobileCurrent").textContent = section.name;
+    document.querySelectorAll(".nav-btn").forEach(function(btn){
+      var s = SECTIONS.find(function(x){return x.id===btn.dataset.navId;});
+      var active = btn.dataset.navId===id;
+      var c = TONES[s.tone] || TONES.slate;
+      btn.style.borderColor = active ? c.base : "";
+      btn.style.background = active ? c.tint : "";
+      btn.style.color = active ? c.base : "";
+      btn.classList.toggle("font-semibold", active);
+    });
+    document.querySelectorAll(".preview-view").forEach(function(view){
+      var key = view.dataset.view;
+      var show = FOCUS[id] ? key===FOCUS[id] : key==="__other__";
+      if(key==="__other__" && !FOCUS[id]){
+        document.getElementById("otherName").textContent = section.name;
+        document.getElementById("otherCode").textContent = section.code;
+      }
+      view.classList.toggle("hidden", !show);
+    });
+    document.getElementById("mobile-section-menu").classList.add("hidden");
+    document.getElementById("mobileMenuBtn").setAttribute("aria-expanded","false");
+    window.scrollTo({top:0});
+  }
+  document.addEventListener("click", function(e){
+    var btn = e.target.closest("[data-nav-id]");
+    if(btn) selectSection(btn.dataset.navId);
+  });
+  document.getElementById("mobileMenuBtn").addEventListener("click", function(){
+    var menu = document.getElementById("mobile-section-menu");
+    var open = menu.classList.toggle("hidden") === false;
+    this.setAttribute("aria-expanded", String(open));
+  });
+  selectSection("notepad");
+
+  // Clock
+  function tick(){ var d=new Date(); document.getElementById("clock").textContent = d.toTimeString().slice(0,8); }
+  tick(); setInterval(tick,1000);
+
+  // Progress module cards
+  var MODULES = [
+    {name:"岗位聚合", status:"developing", progress:40, goal:"动态招聘页 XHR/卡片兜底", next:"多站点回归", long:"统一岗位搜索", remark:"京东类 SPA 已支持"},
+    {name:"简历库上传", status:"testing", progress:75, goal:"多文件上传与索引", next:"真实对象存储联调", long:"简历版本管理", remark:"需验证 MySQL 元数据"},
+    {name:"语音助手", status:"done", progress:100, goal:"首轮实时语音与二轮项目录入", next:"真实 Key 回归", long:"多轮任务编排", remark:""}
+  ];
+  var STATUS = {todo:["待启动","dim"], developing:["开发中","live"], testing:["测试中","warn"], done:["已完成","safe"], paused:["暂停","crit"]};
+  var expanded = {};
+  function renderModules(){
+    document.getElementById("moduleList").innerHTML = MODULES.map(function(m,i){
+      var open = !!expanded[i];
+      var st = STATUS[m.status];
+      return '<article class="overflow-hidden rounded-md border border-line bg-panel shadow-xs" data-module="'+i+'">'
+        + '<div class="h-[2px] w-full bg-'+(st[1]==="dim"?"dim":st[1])+'"></div>'
+        + '<header class="module-header flex cursor-pointer select-none items-center justify-between gap-4 px-6 '+(open?"pb-3 pt-4":"pb-4 pt-4 hover:bg-panel2/40")+'" data-toggle="'+i+'" role="button" tabindex="0" aria-expanded="'+open+'">'
+        + '<div class="flex min-w-0 items-center gap-2"><span class="chevron text-dim transition-transform '+(open?"rotate-90":"")+'">›</span>'
+        + '<h4 class="truncate text-base font-semibold text-slate-100">'+m.name+'</h4>'
+        + (open?'<span class="shrink-0 rounded-sm border border-'+st[1]+'/30 bg-'+st[1]+'/10 px-1.5 py-0 font-mono text-[11px] text-'+st[1]+'">'+st[0]+'</span>':"")
+        + '</div>'
+        + (open?'<div class="flex shrink-0 gap-1" data-actions><button class="rounded px-2 py-1 text-xs text-dim hover:bg-panel2">编辑</button><button class="rounded px-2 py-1 text-xs text-crit hover:bg-crit/10">删除</button></div>':"")
+        + '</header>'
+        + (open?'<div class="space-y-3 px-6 pb-5 pt-1"><div class="font-mono text-[11px] text-dim">PROGRESS <span class="text-slate-200">'+String(m.progress).padStart(3,"0")+'%</span></div>'
+          + '<div class="h-1.5 w-full overflow-hidden rounded-sm bg-panel2"><div class="h-full bg-live" style="width:'+m.progress+'%"></div></div>'
+          + '<div class="text-sm leading-6 text-slate-200"><span class="label-tech">当前目标</span><br>'+m.goal+'</div>'
+          + '<div class="text-sm leading-6 text-slate-200"><span class="label-tech">下一阶段</span><br>'+m.next+'</div>'
+          + '<div class="text-sm leading-6 text-slate-200"><span class="label-tech">长远目标</span><br>'+m.long+'</div>'
+          + (m.remark?'<div class="text-sm leading-6 text-dim"><span class="label-tech">备注</span><br>'+m.remark+'</div>':"")
+          + '</div>':"")
+        + '</article>';
+    }).join("");
+  }
+  document.getElementById("moduleList").addEventListener("click", function(e){
+    if(e.target.closest("[data-actions]")) { e.stopPropagation(); return; }
+    var header = e.target.closest("[data-toggle]"); if(!header) return;
+    var idx = header.dataset.toggle; expanded[idx] = !expanded[idx]; renderModules();
+  });
+  renderModules();
+
+  var archiveView = "active";
+  document.getElementById("archiveFilter").addEventListener("click", function(e){
+    var btn = e.target.closest("[data-view-filter]"); if(!btn) return;
+    archiveView = btn.dataset.viewFilter;
+    this.querySelectorAll(".filter-btn").forEach(function(b){
+      var on = b===btn;
+      b.classList.toggle("bg-live/15", on && archiveView==="active");
+      b.classList.toggle("text-live", on && archiveView==="active");
+      b.classList.toggle("text-dim", !on);
+      if(archiveView==="archived"){ b.classList.toggle("bg-safe/15", on); b.classList.toggle("text-safe", on); }
+    });
+    document.getElementById("activeProjectWrap").classList.toggle("hidden", archiveView!=="active");
+    document.getElementById("archivedProjectWrap").classList.toggle("hidden", archiveView!=="archived");
+  });
+  document.getElementById("archiveProjectBtn").onclick = function(){
+    archiveView="archived";
+    document.querySelector('[data-view-filter="archived"]').click();
+  };
+  document.getElementById("restoreProjectBtn").onclick = function(){
+    archiveView="active";
+    document.querySelector('[data-view-filter="active"]').click();
+  };
+
+  // Resume upload preview (local only)
+  var ALLOWED = ["pdf","doc","docx","ppt","pptx","xls","xlsx"];
+  var MAX = 20*1024*1024;
+  var dropZone = document.getElementById("dropZone");
+  var input = document.getElementById("fileInput");
+  var tasksEl = document.getElementById("uploadTasks");
+  var listEl = document.getElementById("resumeList");
+  var countEl = document.getElementById("resumeCount");
+  var count = 3;
+  var dragDepth = 0;
+  function fmtSize(n){ return n>=1048576 ? (n/1048576).toFixed(1)+" MB" : Math.max(1,Math.ceil(n/1024))+" KB"; }
+  function ext(name){ var i=name.lastIndexOf("."); return i>=0?name.slice(i+1).toLowerCase():""; }
+  function taskHtml(id,name,size,status,msg){
+    var icon = status==="success" ? "✓" : status==="error"||status==="invalid" ? "!" : "…";
+    var color = status==="success" ? "text-safe" : status==="error"||status==="invalid" ? "text-crit" : "text-live";
+    return '<div class="flex items-center gap-3 rounded-md border border-line bg-white/50 px-3 py-2.5" data-task="'+id+'">'
+      +'<span class="'+color+' font-bold">'+icon+'</span>'
+      +'<div class="min-w-0 flex-1"><div class="flex gap-2"><span class="truncate text-sm font-medium text-slate-200">'+name+'</span><span class="shrink-0 font-mono text-[11px] text-dim">'+fmtSize(size)+'</span></div>'
+      +'<p class="mt-0.5 truncate text-xs '+(status==="error"||status==="invalid"?"text-crit":status==="success"?"text-safe":"text-dim")+'">'+msg+'</p></div>'
+      +'<button data-dismiss="'+id+'" class="shrink-0 rounded px-2 py-1 text-xs text-dim hover:bg-panel2">移除</button></div>';
+  }
+  function addTask(file){
+    var id = "t"+Date.now()+Math.random().toString(16).slice(2,6);
+    var e = ext(file.name);
+    var invalid = ALLOWED.indexOf(e)<0 ? "不支持的格式：仅支持 PDF/DOC/DOCX/PPT/PPTX/XLS/XLSX。" : file.size>MAX ? "文件超过 20MB 上限。" : "";
+    tasksEl.insertAdjacentHTML("afterbegin", taskHtml(id,file.name,file.size,invalid?"invalid":"uploading",invalid||"正在模拟上传（预览环境未上传到服务器）…"));
+    if(invalid) return;
+    setTimeout(function(){
+      var node = tasksEl.querySelector('[data-task="'+id+'"]');
+      if(!node) return;
+      node.querySelector("p").textContent = "预览成功：已读取本地文件并加入下方列表（未上传服务器）。";
+      node.querySelector("p").className = "mt-0.5 truncate text-xs text-safe";
+      node.querySelector("span.font-bold").textContent = "✓";
+      node.querySelector("span.font-bold").className = "text-safe font-bold";
+      listEl.insertAdjacentHTML("afterbegin", '<article class="flex items-start gap-3 border-b border-line py-4"><span class="mt-0.5 text-dim">▤</span><div class="min-w-0 flex-1"><h4 class="break-all text-sm font-semibold text-slate-100">'+file.name+'</h4><div class="mt-1 flex gap-3 font-mono text-[11px] text-dim"><span>'+e.toUpperCase()+'</span><span>'+fmtSize(file.size)+'</span><span class="text-warn">预览未上传</span></div></div></article>');
+      count++; countEl.textContent = "显示 "+count+" / "+count+" 份";
+    }, 900 + Math.random()*500);
+  }
+  function files(files){ Array.prototype.forEach.call(files||[], addTask); }
+  dropZone.addEventListener("click", function(){ input.click(); });
+  input.addEventListener("change", function(){ files(input.files); input.value=""; });
+  ["dragenter","dragover"].forEach(function(ev){ dropZone.addEventListener(ev,function(e){e.preventDefault(); dragDepth++; dropZone.classList.add("drop-active");}); });
+  dropZone.addEventListener("dragleave", function(e){e.preventDefault(); dragDepth=Math.max(0,dragDepth-1); if(!dragDepth) dropZone.classList.remove("drop-active");});
+  dropZone.addEventListener("drop", function(e){e.preventDefault(); dragDepth=0; dropZone.classList.remove("drop-active"); files(e.dataTransfer.files);});
+  tasksEl.addEventListener("click", function(e){ var b=e.target.closest("[data-dismiss]"); if(b){ var n=tasksEl.querySelector('[data-task="'+b.dataset.dismiss+'"]'); if(n) n.remove(); }});
+})();
+</script>
+</body>
+</html>

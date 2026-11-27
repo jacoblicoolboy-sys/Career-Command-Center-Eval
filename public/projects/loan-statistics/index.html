@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>贷款统计 · 职业作战指挥台</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #f5f6f3; }
+  * { box-sizing: border-box; }
+  #loanFrame { display: block; width: 100%; height: 100dvh; border: 0; background: #f5f6f3; }
+  .boot {
+    position: fixed; inset: 0; display: grid; place-content: center; gap: 12px;
+    background: #f5f6f3; color: #26332f; font: 14px/1.6 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    text-align: center; padding: 24px; z-index: 5;
+  }
+  .boot .spin {
+    width: 28px; height: 28px; margin: 0 auto; border-radius: 50%;
+    border: 3px solid #d7ded9; border-top-color: #1c2b2a; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .sync-dot {
+    position: fixed; right: 10px; bottom: 10px; z-index: 10;
+    display: inline-flex; align-items: center; gap: 6px; max-width: calc(100vw - 20px);
+    padding: 5px 9px; border-radius: 999px; border: 1px solid rgba(28,43,42,.16);
+    background: rgba(255,255,255,.88); color: #5c6b66;
+    font: 11px/1.4 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    box-shadow: 0 4px 18px rgba(20,30,28,.10); backdrop-filter: blur(6px);
+    pointer-events: none; transition: opacity .25s;
+  }
+  .sync-dot i { width: 7px; height: 7px; border-radius: 50%; background: #9aa7a2; flex: 0 0 auto; }
+  .sync-dot.ok i { background: #15803d; }
+  .sync-dot.saving i { background: #b45309; animation: pulse 1s infinite; }
+  .sync-dot.error i { background: #b91c1c; }
+  .sync-dot.local i { background: #64748b; }
+  .sync-dot.hide { opacity: 0; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (max-width: 640px) {
+    .sync-dot { bottom: 7px; right: 7px; font-size: 10px; padding: 4px 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+</style>
+</head>
+<body>
+<div class="boot" id="boot">
+  <div class="spin" aria-hidden="true"></div>
+  <div id="bootText">正在载入贷款统计与云端偏好…</div>
+</div>
+<iframe id="loanFrame" title="贷款可视化平台" allow="clipboard-read; clipboard-write"></iframe>
+<div class="sync-dot local" id="syncDot" role="status" aria-live="polite"><i></i><span id="syncText">本机缓存</span></div>
+
+<script>
+(function () {
+  "use strict";
+  var API = "/api/loan-statistics/state";
+  var STORAGE_PREFIX = "loan-";
+  var ORIGINAL_PAGE = "./" + encodeURIComponent("贷款可视化平台.html") + "?v=20261124-loan-3";
+  var frame = document.getElementById("loanFrame");
+  var boot = document.getElementById("boot");
+  var bootText = document.getElementById("bootText");
+  var dot = document.getElementById("syncDot");
+  var syncText = document.getElementById("syncText");
+
+  var lastSynced = "";
+  var saveTimer = null;
+  var retryTimer = null;
+  var cloudReady = false;
+  var frameLoaded = false;
+
+  function collectStorage() {
+    var data = {};
+    try {
+      for (var i = 0; i < window.localStorage.length; i += 1) {
+        var key = window.localStorage.key(i);
+        if (key && key.indexOf(STORAGE_PREFIX) === 0) {
+          data[key] = window.localStorage.getItem(key) || "";
+        }
+      }
+    } catch (e) { /* 隐私模式：仅影响云同步，不影响原页面内存运行 */ }
+    return data;
+  }
+
+  function snapshot(data) {
+    return JSON.stringify(data || collectStorage());
+  }
+
+  function setStatus(kind, text, autoHide) {
+    dot.className = "sync-dot " + kind;
+    syncText.textContent = text;
+    if (autoHide) {
+      clearTimeout(setStatus._timer);
+      setStatus._timer = setTimeout(function () { dot.classList.add("hide"); }, 2600);
+    } else {
+      dot.classList.remove("hide");
+    }
+  }
+
+  function mergeCloudStorage(cloud) {
+    var localBefore = collectStorage();
+    var hasLocalData = Object.keys(localBefore).length > 0;
+    if (cloud && typeof cloud === "object") {
+      Object.keys(cloud).forEach(function (key) {
+        if (key.indexOf(STORAGE_PREFIX) === 0 && typeof cloud[key] === "string") {
+          try { window.localStorage.setItem(key, cloud[key]); } catch (e) {}
+        }
+      });
+    }
+    var merged = collectStorage();
+    lastSynced = snapshot(merged);
+    // 首次接入时，若浏览器里已有旧版本地偏好而云端为空，立即把旧数据上传一次。
+    if (hasLocalData && (!cloud || Object.keys(cloud).length === 0)) {
+      scheduleSave(300);
+    }
+  }
+
+  async function loadCloudState() {
+    try {
+      var response = await fetch(API, {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" }
+      });
+      if (!response.ok) throw new Error("state " + response.status);
+      var data = await response.json();
+      var storage = (data && (data.storage || (data.state && data.state.storage))) || {};
+      cloudReady = true;
+      mergeCloudStorage(storage);
+      setStatus("ok", "偏好已从工作台数据库载入", true);
+    } catch (error) {
+      cloudReady = false;
+      // 接口不可用/未配数据库时不阻断静态模块：原页面仍可使用 localStorage。
+      lastSynced = snapshot(collectStorage());
+      setStatus("local", "云同步不可用，使用本机缓存");
+    }
+  }
+
+  function currentSignature() {
+    return snapshot(collectStorage());
+  }
+
+  function scheduleSave(delay) {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveState, typeof delay === "number" ? delay : 700);
+    setStatus("saving", "偏好变更待同步…");
+  }
+
+  async function saveState() {
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    var storage = collectStorage();
+    var signature = snapshot(storage);
+    try {
+      var response = await fetch(API, {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ storage: storage })
+      });
+      if (!response.ok) throw new Error("save " + response.status);
+      var data = await response.json().catch(function () { return null; });
+      if (data && data.storage) {
+        lastSynced = snapshot(data.storage);
+      } else {
+        lastSynced = signature;
+      }
+      cloudReady = true;
+      setStatus("ok", "已同步到工作台数据库", true);
+    } catch (error) {
+      cloudReady = false;
+      setStatus("error", "云同步失败，本机已保留；将重试");
+      // 失败后定时检查并重试当前 localStorage，不丢用户偏好。
+      retryTimer = setTimeout(function () {
+        if (currentSignature() !== lastSynced) saveState();
+      }, 5000);
+    }
+  }
+
+  function checkChanges() {
+    if (!frameLoaded) return;
+    var signature = currentSignature();
+    if (signature === lastSynced) return;
+    scheduleSave(700);
+  }
+
+  function startWatching() {
+    frameLoaded = true;
+    if (boot) boot.style.display = "none";
+    setInterval(checkChanges, 900);
+    window.addEventListener("storage", function (event) {
+      if (event.key && event.key.indexOf(STORAGE_PREFIX) === 0) checkChanges();
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden" && currentSignature() !== lastSynced) {
+        // 页面隐藏时尽量立即发出 keepalive 写请求；普通 fetch 也可满足同域场景。
+        if (saveTimer) clearTimeout(saveTimer);
+        saveState();
+      }
+    });
+  }
+
+  frame.addEventListener("load", startWatching);
+  frame.addEventListener("error", function () {
+    bootText.textContent = "贷款模块页面加载失败，请确认 贷款可视化平台.html 与 modules/ 已一起部署。";
+  });
+
+  (async function init() {
+    await loadCloudState();
+    frame.src = ORIGINAL_PAGE;
+    // 兜底：即使 load 事件异常，10 秒后也隐藏启动层，避免遮挡原模块。
+    setTimeout(function () { if (boot) boot.style.display = "none"; }, 10000);
+  })();
+})();
+</script>
+</body>
+</html>
