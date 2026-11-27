@@ -19,6 +19,24 @@ for (const name of names) {
 
 const content = read('src/data/content.ts');
 if (!content.includes('评测专用仿真数据')) fail('职业内容缺少仿真标识');
+
+const directory = read('src/data/companyDirectory.ts');
+const directoryCount = (directory.match(/company\(\{/g) || []).length;
+if (directoryCount < 30) fail(`本地公司目录少于 30 家：${directoryCount}`);
+if (!directory.includes('不构成投资或发展结论')) fail('成长公司收录理由缺少结论边界说明');
+for (const direction of ['AI/大模型', '游戏互动娱乐', '智能汽车', '内容平台', '企业服务']) {
+  if (!directory.includes(`direction: "${direction}"`)) fail(`公司目录缺少方向：${direction}`);
+}
+if (!directory.includes('本地评测快照')) fail('公司目录缺少数据来源标识');
+
+const jobFixtures = read('src/data/jobFixtures.ts');
+if (!jobFixtures.includes('本地评测岗位样例（非官网实时数据）')) fail('岗位样例缺少本地评测标识');
+
+const resumeProfiles = read('src/data/resumeProfiles.ts');
+const profileIds = [...resumeProfiles.matchAll(/resumeId: "(resume-\d+)"/g)].map(match => match[1]);
+if (new Set(profileIds).size !== 8) fail(`简历匹配档案数量不正确：${new Set(profileIds).size}`);
+if (!profileIds.includes('resume-008')) fail('银行方向简历缺少匹配档案');
+
 const autoLab = read('public/projects/auto-lab/index.html');
 if (!autoLab.includes('eval-demo-only') || !autoLab.includes('城市电车观察')) fail('副驾实验室仿真账号配置不正确');
 const loans = read('public/projects/loan-statistics/modules/loans-data.js');
