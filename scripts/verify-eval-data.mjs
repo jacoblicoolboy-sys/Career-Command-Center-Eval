@@ -11,7 +11,8 @@ if (!xhs.comments.length || !xhs.backend.length || !xhs.search.length) fail('内
 
 const resumes = read('contracts/resumes.ts');
 const names = [...resumes.matchAll(/"name": "([^"]+)"/g)].map(match => match[1]);
-if (names.length !== 7) fail('仿真简历数量不正确');
+if (names.length !== 8) fail('仿真简历数量不正确');
+if (!names.some(name => name.includes('银行方向') && name.includes('评测仿真'))) fail('银行方向脱敏评测简历缺失');
 for (const name of names) {
   if (!existsSync(`public/resumes/${name}`)) fail(`仿真简历原件缺失：${name}`);
 }

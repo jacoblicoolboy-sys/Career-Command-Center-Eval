@@ -91,5 +91,16 @@ export const RESUME_FILES: ResumeFile[] = [
     "sha256": "e1c4401710d7b3c53b56321a9388278f57eb172bae96f9212d2a8cfbc73e3cc0",
     "key": "eval/resume-library/007-2025-07-22_产品经理_陈明远_示例大学.pdf",
     "contentType": "application/pdf"
+  },
+  {
+    "id": "resume-008",
+    "name": "2023-12-22_产品经理_银行方向_陈明远_评测仿真.pdf",
+    "path": "仿真简历库/2023-12-22_产品经理_银行方向_陈明远_评测仿真.pdf",
+    "year": "2023",
+    "kind": "pdf",
+    "size": 864988,
+    "sha256": "ebd63945ee057826f95914ca52e5ffe81aef78c405d60e2cccef657f5fc185b2",
+    "key": "eval/resume-library/008-2023-12-22_产品经理_银行方向_陈明远_评测仿真.pdf",
+    "contentType": "application/pdf"
   }
 ];
