@@ -1,13 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RadarCheckbox } from "@/components/RadarCheckbox";
 import { SectionHeader, StatusDot, Tag } from "@/components/chrome";
+import FollowUpTasks from "@/components/career-flow/FollowUpTasks";
 import { ACTION_PHASES } from "@/data/content";
+import { isRecord } from "@/features/career-flow/storage";
+import type { GoToSection } from "@/features/career-flow/types";
 
 const STORAGE_KEY = "ops-checklist-v1";
 
 function loadChecked(): Record<string, boolean> {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    if (!isRecord(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter(([, value]) => typeof value === "boolean"),
+    ) as Record<string, boolean>;
   } catch {
     return {};
   }
@@ -15,11 +22,20 @@ function loadChecked(): Record<string, boolean> {
 
 const phaseTone = { live: "live", warn: "warn", safe: "safe" } as const;
 
-export default function Actions() {
+export default function Actions({ go }: { go: GoToSection }) {
   const [checked, setChecked] = useState<Record<string, boolean>>(loadChecked);
+  const firstWrite = useRef(true);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
+    if (firstWrite.current) {
+      firstWrite.current = false;
+      return;
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
+    } catch {
+      // 勾选仍保留在当前页面；不影响关联跟进任务的独立存储。
+    }
   }, [checked]);
 
   const total = useMemo(() => ACTION_PHASES.reduce((n, p) => n + p.items.length, 0), []);
@@ -34,8 +50,15 @@ export default function Actions() {
       <SectionHeader
         code="OPS // 作战序列"
         title="行动待办"
-        desc="勾选状态只保存在这台设备的浏览器里，清缓存会重置。按阶段推进，别跳步。"
+        desc="跟进任务与阶段清单都只保存在这台设备的浏览器里，清缓存会重置。按阶段推进，别跳步。"
       />
+
+      <FollowUpTasks go={go} />
+
+      <div className="mb-3 mt-8 border-t border-line pt-5">
+        <h2 className="text-lg font-bold text-slate-100">原有阶段清单</h2>
+        <p className="mt-1 text-xs text-dim">固定阶段勾选与上方投递跟进分开统计，互不复制数据。</p>
+      </div>
 
       {/* 进度条 */}
       <div className="panel-card mb-5 p-4">

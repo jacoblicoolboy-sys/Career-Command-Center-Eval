@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Archive,
+  ArrowLeft,
   CheckCircle2,
+  ClipboardCheck,
   Download,
   ExternalLink,
   FileImage,
@@ -29,6 +31,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { RESUME_FILES, RESUME_FOLDER, type ResumeFile } from "@contracts/resumes";
 import { cn } from "@/lib/utils";
+import { resolveJob } from "@/features/career-flow/jobs";
+import { cacheResumeFiles } from "@/features/career-flow/resumes";
+import { parseReturnTo, useRouteParams } from "@/features/career-flow/navigation";
+import type { CareerJobSnapshot, GoToSection } from "@/features/career-flow/types";
 
 type Filter = "all" | "pdf" | "word" | "image";
 type PreviewState = { file: ResumeFile; url: string; error: string; loading: boolean };
@@ -78,7 +84,14 @@ function FileIcon({ file }: { file: ResumeFile }) {
   return <FileText className="size-5" />;
 }
 
-export default function ResumeLibrary() {
+export default function ResumeLibrary({ go }: { go?: GoToSection }) {
+  const routeParams = useRouteParams();
+  const jobId = routeParams.get("jobId") || "";
+  const returnTo = routeParams.get("returnTo") || "";
+  const selectionRequested = Boolean(
+    jobId || routeParams.get("from") === "jobs" || routeParams.get("selectResume") === "1",
+  );
+  const [job] = useState<CareerJobSnapshot | null>(() => jobId ? resolveJob(jobId) : null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [preview, setPreview] = useState<PreviewState | null>(null);
@@ -130,6 +143,47 @@ export default function ResumeLibrary() {
   ), [allFiles, filter, query]);
   const years = useMemo(() => [...new Set(filtered.map(file => file.year))].sort().reverse(), [filtered]);
   const totalSize = allFiles.reduce((sum, file) => sum + file.size, 0);
+
+  useEffect(() => {
+    if (uploadedFiles.length) cacheResumeFiles(uploadedFiles);
+  }, [uploadedFiles]);
+
+  function navigate(section: string, params?: Record<string, string | undefined>) {
+    if (go) {
+      go(section, params);
+      return;
+    }
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params || {})) {
+      if (value) query.set(key, value);
+    }
+    window.location.hash = `#${section}${query.toString() ? `?${query}` : ""}`;
+  }
+
+  function returnToJob() {
+    if (job) {
+      navigate("jobs", { jobId: job.jobId, returnTo: returnTo || undefined });
+    } else {
+      navigate("jobs");
+    }
+  }
+
+  function chooseForMatch(file: ResumeFile) {
+    if (!job) return;
+    cacheResumeFiles([file]);
+    navigate("careerCopilot", {
+      jobId: job.jobId,
+      resumeId: file.id,
+      from: "resumes",
+      returnTo: returnTo || undefined,
+    });
+  }
+
+  function returnToTargetList() {
+    const parsed = parseReturnTo(returnTo, ["targetCompanies"]);
+    if (parsed) navigate(parsed.section, Object.fromEntries(parsed.params.entries()));
+    else navigate("targetCompanies", { view: "list" });
+  }
 
   function updateTask(tempId: string, patch: Partial<UploadTask>) {
     setUploadTasks(prev => prev.map(task => task.tempId === tempId ? { ...task, ...patch } : task));
@@ -253,6 +307,37 @@ export default function ResumeLibrary() {
         title="简历库"
         desc="近几年简历原件集中归档。保留原始文件名、格式和目录，不做内容改写；后续如何整理由你决定。"
       />
+
+      {selectionRequested && job && (
+        <section className="mb-5 rounded-xl border border-sky-300 bg-sky-50 p-4 text-sky-950" aria-label="当前匹配岗位">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-bold tracking-wide text-sky-700">正在为以下岗位选择简历</p>
+              <h2 className="mt-1 break-words text-base font-bold">{job.company} · {job.title}</h2>
+              <p className="mt-1 text-xs leading-5 text-sky-800">
+                jobId: {job.jobId} · {job.location || "地点未知"}。选择简历后将携带 jobId 和 resumeId 进入求职助手；
+                预览、下载和原件内容保持不变。
+              </p>
+            </div>
+            <Button type="button" size="sm" variant="outline" onClick={returnToJob} className="shrink-0 border-sky-300 bg-white">
+              <ArrowLeft className="size-4" />返回岗位
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {selectionRequested && !job && (
+        <div role="alert" className="mb-5 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">
+          <p className="font-bold">{jobId ? "找不到 jobId 对应的岗位" : "缺少 jobId，无法进入岗位匹配"}</p>
+          <p className="mt-1 text-xs leading-5">
+            请从机会检索的岗位卡片重新选择“选择简历评估”。岗位引用只缓存在当前浏览器，清理缓存后旧链接可能失效。
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => navigate("jobs")}>返回机会检索</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={returnToTargetList}>返回目标名单</Button>
+          </div>
+        </div>
+      )}
 
       <div className="panel-card mb-5 p-5 sm:p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -424,7 +509,7 @@ export default function ResumeLibrary() {
             </h3>
             <div className="border-y border-line">
               {filtered.filter(file => file.year === year).map(file => (
-                <article key={file.id} className="border-b border-line py-4 last:border-b-0">
+                <article key={file.id} data-resume-id={file.id} className="border-b border-line py-4 last:border-b-0">
                   <div className="flex items-start gap-3">
                     <span className="mt-0.5 shrink-0 text-dim"><FileIcon file={file} /></span>
                     <div className="min-w-0 flex-1">
@@ -434,7 +519,7 @@ export default function ResumeLibrary() {
                       </div>
                     </div>
                   </div>
-                  <div className="mt-3 flex gap-2 pl-8 sm:justify-end">
+                  <div className="mt-3 flex flex-wrap gap-2 pl-0 sm:justify-end sm:pl-8">
                     {canPreview(file) && (
                       <Button variant="outline" size="sm" onClick={() => openPreview(file)} className="min-h-11 flex-1 sm:flex-none">
                         <ExternalLink />预览
@@ -448,6 +533,11 @@ export default function ResumeLibrary() {
                     >
                       <Download />下载原件
                     </Button>
+                    {job && (
+                      <Button size="sm" className="min-h-11 flex-1 sm:flex-none" onClick={() => chooseForMatch(file)}>
+                        <ClipboardCheck />用于此岗位匹配
+                      </Button>
+                    )}
                   </div>
                 </article>
               ))}

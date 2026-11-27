@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
 import {
   AudioLines,
   BarChart3,
+  Building2,
   ChartGantt,
   Compass,
   Cpu,
@@ -41,11 +42,15 @@ import ProjectProgressBoard from "@/sections/ProjectProgressBoard";
 import ResumeLibrary from "@/sections/ResumeLibrary";
 import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
+import TargetCompanies from "@/sections/TargetCompanies";
 import VoiceDialogue from "@/sections/VoiceDialogue";
 import XhsData from "@/sections/XhsData";
+import { buildSectionHash, readRoute } from "@/features/career-flow/navigation";
+import type { GoToSection, RouteParams } from "@/features/career-flow/types";
 
-const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) => void }>> = {
+const SECTION_COMPONENTS: Record<string, ComponentType<{ go: GoToSection }>> = {
   overview: Overview,
+  targetCompanies: TargetCompanies,
   jobs: Jobs,
   situation: Situation,
   actions: Actions,
@@ -85,6 +90,7 @@ const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
   strategy: Map,
   history: History,
   cpu: Cpu,
+  building: Building2,
 };
 
 const SECTION_COLORS: Record<SectionTone, { base: string; faint: string; tint: string }> = {
@@ -113,13 +119,24 @@ function useClock() {
 }
 
 const DEFAULT_SECTION = "notepad";
+const FLOW_SEARCH_KEYS = [
+  "company",
+  "keyword",
+  "targetId",
+  "from",
+  "returnTo",
+  "jobId",
+  "resumeId",
+  "reportId",
+  "dueDate",
+];
 
 // 第三轮导航分组：12 个既有板块全部保留，不新增/改名；顺序按用户指定类别组织。
 const NAV_GROUPS: Array<{ title: string; ids: string[] }> = [
   { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "changelog"] },
   // loanStatistics 是第二轮新增并要求保留的既有板块；放在“项目与实验”组末尾，不改变第三轮指定的 12 个板块归属。
   { title: "项目与实验", ids: ["progress-board", "autoLab", "xhsData", "modelSettings", "github", "loanStatistics"] },
-  { title: "求职作战", ids: ["situation", "jobs", "resumes", "careerCopilot", "strategy"] },
+  { title: "求职作战", ids: ["situation", "targetCompanies", "jobs", "resumes", "careerCopilot", "strategy"] },
 ];
 
 const SECTION_MAP = new globalThis.Map(
@@ -130,9 +147,9 @@ function initialSection(): string {
   // 保留工作台既有的 hash 路由，同时兼容合入包要求的 /progress-board 直达路径。
   const pathname = window.location.pathname.replace(/\/+$/, "");
   if (pathname === "/progress-board") return "progress-board";
-  const hash = window.location.hash.replace("#", "");
+  const { section } = readRoute(window.location.hash, window.location.search);
   // 无 hash、未知 hash 都默认/回退到记事本；有效模块链接仍由 SECTION_COMPONENTS 放行。
-  return SECTION_COMPONENTS[hash] ? hash : DEFAULT_SECTION;
+  return SECTION_COMPONENTS[section] ? section : DEFAULT_SECTION;
 }
 
 // 导航渲染只吃这份已解析好的数据：板块名、代号、图标、配色
@@ -158,21 +175,40 @@ export default function Home() {
   const [platformAuthEnabled, setPlatformAuthEnabled] = useState(false);
   const clock = useClock();
 
-  const go = useCallback((id: string) => {
+  const go = useCallback<GoToSection>((id, params?: RouteParams) => {
     if (!SECTION_COMPONENTS[id]) return;
     setActive(id);
-    window.location.hash = id;
+    const nextHash = buildSectionHash(id, params);
+
+    // 兼容旧的 /?jobId=...#section 链接；模块内跳转后移除已消费的 search 参数，
+    // 避免返回或再次进入时旧 jobId/reportId 反复触发。
+    const search = new URLSearchParams(window.location.search);
+    for (const key of FLOW_SEARCH_KEYS) search.delete(key);
+    const cleanSearch = search.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ""}${window.location.hash}`,
+    );
+
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
 
   useEffect(() => {
-    const onHash = () => {
-      const id = window.location.hash.replace("#", "");
-      if (SECTION_COMPONENTS[id]) setActive(id);
-      else if (id) setActive(DEFAULT_SECTION);
+    const onRouteChange = () => {
+      const { section } = readRoute(window.location.hash, window.location.search);
+      if (SECTION_COMPONENTS[section]) setActive(section);
+      else if (section) setActive(DEFAULT_SECTION);
     };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    window.addEventListener("hashchange", onRouteChange);
+    window.addEventListener("popstate", onRouteChange);
+    return () => {
+      window.removeEventListener("hashchange", onRouteChange);
+      window.removeEventListener("popstate", onRouteChange);
+    };
   }, []);
 
   useEffect(() => {
