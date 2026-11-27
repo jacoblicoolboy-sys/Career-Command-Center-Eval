@@ -14,6 +14,13 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["api/**/*.test.ts", "api/**/*.spec.ts"],
+    include: [
+      "api/**/*.test.ts",
+      "api/**/*.spec.ts",
+      "src/**/*.test.ts",
+    ],
+    setupFiles: ["./vitest.setup.ts"],
+    // 没有 MySQL 时，原有路由测试需要等连接失败路径结束；仍执行全部断言。
+    testTimeout: 20_000,
   },
 });

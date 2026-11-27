@@ -13,6 +13,57 @@
 
 模块索引与原项目一致，详见 `src/data/content.ts`、`src/sections/`、`api/` 和 `public/projects/`。
 
+## 目标公司 → 岗位 → 简历 → 匹配报告 → 跟进（2026-11 迭代）
+
+本轮在原有导航内新增独立「目标公司」模块（`targetCompanies`，位于“求职作战”组），不新增统一求职中心，也不复制岗位库、简历库或待办系统。流程通过 URL hash 查询参数和关联 ID 串联：
+
+```text
+#targetCompanies
+  → #jobs?company=…&targetId=…&keyword=&returnTo=targetCompanies
+  → #resumes?jobId=…
+  → #careerCopilot?view=match&jobId=…&resumeId=…
+  → #careerCopilot?view=match&reportId=…&jobId=…&resumeId=…
+  → #actions?reportId=…&jobId=…&resumeId=…&prefill=1
+```
+
+### 模块边界
+
+| 模块 | 数据来源 | 说明 |
+|---|---|---|
+| 目标公司 / 我的名单 | `src/data/companyDirectory.ts`（48 家静态目录） + 浏览器本地存储 | 目录只放公共信息；名单只放优先级、状态、备注、标签 |
+| 岗位检索 | 原 `/api/jobs/search` 官网流程；不可用时降级到 `src/data/jobFixtures.ts`（96 条本地评测样例） | 降级结果在界面明确标注“本地评测样例（非官网实时数据）”，不冒充官网结果 |
+| 简历库 | `contracts/resumes.ts` 的 8 份评测简历原件 + `src/data/resumeProfiles.ts` 匹配档案 | 不解析、不改写、不覆盖 `public/resumes/` 原文件 |
+| 求职助手 | React 侧新增“匹配报告”视图；原 iframe 助手保留为第一个 Tab | 不使用大模型、不使用随机数；相同输入得到相同结果 |
+| 行动待办 | 原阶段待办保留；新增“投递跟进”本地任务 | 投递状态仍由岗位模块维护，待办不复制一套状态 |
+
+### 本地存储与版本
+
+所有本轮个人数据都只保存在当前浏览器，不声明跨设备同步。存储键统一带版本信封 `{ version: 1, updatedAt, items }`：
+
+| 键 | 内容 |
+|---|---|
+| `ops-target-companies-v1` | 我的目标公司名单（个人字段） |
+| `ops-target-view-v1` | 名单筛选与浏览上下文 |
+| `ops-match-reports-v1` | 匹配报告、岗位/简历快照、定制事项 |
+| `ops-followups-v1` | 投递跟进任务 |
+| `ops-job-cache-v1` | 岗位结果缓存（仅用于跨模块按 jobId 关联，不构成第二套岗位库） |
+
+读取时会处理空数据、JSON 损坏、版本不匹配、单条记录损坏和 Storage 不可用；单条坏记录只丢弃该条，页面继续可用。原岗位收藏键 `ops-jobs-v2` 和阶段待办勾选键 `ops-checklist-v1` 保持不变。
+
+### 匹配规则
+
+- 总分 0～100，权重固定：技能 50%、经验 20%、薪资 15%、地点 15%。
+- 技能比较使用固定同义词表、大小写归一、去重和空值过滤。
+- 岗位或简历缺少技能/经验/薪资/地点时，该维度记为“信息不足”，不会按完全匹配处理；技能维度在岗位信息缺失时为 50 分，在简历技能为空时为 0 分，其余信息不足维度为 50 分。
+- 报告保存生成时的岗位与简历快照。后续修改名单、岗位状态或定制事项只影响本次定制内容，不改写历史评分与快照。
+- 未配置真实模型时界面明确显示“本地确定性规则 / 非大模型生成”，不会返回伪造的模型成功状态。
+
+### 本地数据与 fixture 边界
+
+- 公司目录为 2026-11-20 的公开信息静态快照；缺失官网、招聘页、规模、融资时保留为“未知”，不猜测。成长／潜力观察公司必须展示收录理由，且注明不构成投资或发展结论。
+- 岗位样例、薪资区间、简历匹配档案均为评测专用仿真数据，不代表企业官方实时发布信息。
+- 没有官网抓取能力时，岗位页提供“加载本地评测岗位样例”入口；自定义公司也能用通用评测岗位继续完成匹配测试，同时明确标注信息不足。
+
 ## 本地运行
 
 要求 Node.js 22。
@@ -25,14 +76,18 @@ npm run dev
 
 不配置外部服务时，可以浏览静态模块与仿真数据。数据库写入、文件上传、模型调用、语音识别、GitHub 账号连接和动态网页抓取需要各自的测试环境或测试凭据，详见 `EVALUATION.md`。
 
+`npm test` 在没有 `DATABASE_URL` 时通过 `vitest.setup.ts` 注入一个快速失败的占位数据库地址，让原有路由测试的失败路径能在超时前结束；已有真实 `DATABASE_URL` 时不会覆盖。
+
 ## 验证
 
 ```bash
 npm run check          # TypeScript 类型检查
-npm test               # 原有 Vitest 测试
+npm test               # 原有 Vitest 测试 + 本轮新增测试
 npm run test:eval-data # 仿真数据、简历原件及贷款模块校验
 npm run build          # 生产构建
 ```
+
+本轮新增测试位于 `src/data/companyDirectory.test.ts`、`src/lib/careerStorage.test.ts`、`src/lib/matching.test.ts`、`src/lib/careerFlow.test.ts`，覆盖公司目录、名单持久化、损坏存储、确定性匹配、信息不足、快照隔离、Markdown 导出、深链参数、参数缺失、重复跟进和两条完整用户路径。
 
 ## 评测协作规则
 

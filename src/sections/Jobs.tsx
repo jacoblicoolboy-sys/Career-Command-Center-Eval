@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Clock3,
   ExternalLink,
+  FileText,
   LoaderCircle,
   MapPin,
   RotateCcw,
@@ -28,6 +29,20 @@ import {
   type JobSearchResult,
   type OfficialJob,
 } from "@contracts/jobs";
+import {
+  LOCAL_JOB_SOURCE_LABEL,
+  buildGenericLocalJobResult,
+  findFixtureJobById,
+  searchLocalJobFixtures,
+} from "@/data/jobFixtures";
+import {
+  cacheJobs,
+  findCachedJob,
+  loadTargetList,
+  saveTargetList,
+} from "@/lib/careerStorage";
+import { markTargetSearchStarted } from "@/lib/targetList";
+import { useHashRoute, type GoFn } from "@/lib/navigation";
 
 type SavedJob = OfficialJob & { active: boolean; savedAt: string };
 
@@ -38,12 +53,37 @@ type CandidateSelection = {
   notice?: string;
 };
 
+function jobKey(job: Pick<OfficialJob, "id" | "url">): string {
+  return job.id || job.url;
+}
+
 function readSavedJobs(): SavedJob[] {
   try {
-    return JSON.parse(localStorage.getItem("ops-jobs-v2") || "[]");
+    const parsed: unknown = JSON.parse(localStorage.getItem("ops-jobs-v2") || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((raw): raw is SavedJob => {
+      if (!raw || typeof raw !== "object") return false;
+      const job = raw as Partial<SavedJob>;
+      return typeof job.title === "string" && typeof job.company === "string";
+    }).map(job => ({
+      ...job,
+      id: job.id || job.url || `saved-${job.title}`,
+      url: job.url || "",
+      location: job.location || "未知",
+      category: job.category || "社会招聘",
+      description: job.description || "",
+      requirement: job.requirement || "",
+      active: job.active !== false,
+      savedAt: job.savedAt || new Date().toISOString(),
+    }));
   } catch {
     return [];
   }
+}
+
+function resolveLinkedJob(jobId: string): OfficialJob | null {
+  if (!jobId) return null;
+  return findCachedJob(jobId) ?? findFixtureJobById(jobId);
 }
 
 function splitLines(text: string) {
@@ -110,36 +150,61 @@ function CompanyPicker({
   );
 }
 
-function JobDetail({ job }: { job: OfficialJob }) {
+function JobDetail({
+  job,
+  onEvaluate,
+}: {
+  job: OfficialJob;
+  onEvaluate: () => void;
+}) {
   const description = splitLines(job.description);
   const requirement = splitLines(job.requirement);
   return (
-    <div className="mt-4 grid gap-4 border-t border-[#ebe7df] pt-4 lg:grid-cols-2">
-      <div>
-        <h4 className="mb-2 text-xs font-bold tracking-wider text-slate-500">
-          岗位职责
-        </h4>
-        <div className="space-y-2 text-sm leading-6 text-slate-700">
-          {description.length ? (
-            description.map((line, i) => <p key={i}>{line}</p>)
-          ) : (
-            <p>请打开官网查看完整职责。</p>
+    <>
+      {(job.salaryRange || typeof job.experienceYears === "number") && (
+        <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-500">
+          {job.salaryRange && <span>薪资样例：{job.salaryRange}</span>}
+          {typeof job.experienceYears === "number" && (
+            <span>经验要求：{job.experienceYears} 年</span>
           )}
         </div>
-      </div>
-      <div>
-        <h4 className="mb-2 text-xs font-bold tracking-wider text-slate-500">
-          任职要求
-        </h4>
-        <div className="space-y-2 text-sm leading-6 text-slate-700">
-          {requirement.length ? (
-            requirement.map((line, i) => <p key={i}>{line}</p>)
-          ) : (
-            <p>请打开官网查看完整要求。</p>
-          )}
+      )}
+      <div className="mt-4 grid gap-4 border-t border-[#ebe7df] pt-4 lg:grid-cols-2">
+        <div>
+          <h4 className="mb-2 text-xs font-bold tracking-wider text-slate-500">
+            岗位职责
+          </h4>
+          <div className="space-y-2 text-sm leading-6 text-slate-700">
+            {description.length ? (
+              description.map((line, i) => <p key={i}>{line}</p>)
+            ) : (
+              <p>请打开官网查看完整职责。</p>
+            )}
+          </div>
+        </div>
+        <div>
+          <h4 className="mb-2 text-xs font-bold tracking-wider text-slate-500">
+            任职要求
+          </h4>
+          <div className="space-y-2 text-sm leading-6 text-slate-700">
+            {requirement.length ? (
+              requirement.map((line, i) => <p key={i}>{line}</p>)
+            ) : (
+              <p>请打开官网查看完整要求。</p>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#ebe7df] pt-4">
+        <Button size="sm" onClick={onEvaluate}>
+          <FileText className="size-4" />
+          选择简历评估
+        </Button>
+        <span className="text-xs text-slate-400">
+          只传 jobId 到简历库，不在 URL 中传整份岗位内容
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -147,10 +212,12 @@ function ResultCard({
   job,
   saved,
   onSave,
+  onEvaluate,
 }: {
   job: OfficialJob;
   saved: boolean;
   onSave: () => void;
+  onEvaluate: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -164,20 +231,29 @@ function ResultCard({
               <span className="max-w-full truncate">{job.department}</span>
             )}
           </div>
-          <a
-            href={job.url}
-            target="_blank"
-            rel="noreferrer"
-            className="group inline-flex max-w-full items-start gap-1.5 text-left text-base font-bold leading-6 text-slate-900 hover:text-[#bd3d2b] sm:text-lg"
-          >
-            <span>{job.title}</span>
-            <ArrowUpRight className="mt-1 size-4 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" />
-          </a>
+          {job.url ? (
+            <a
+              href={job.url}
+              target="_blank"
+              rel="noreferrer"
+              className="group inline-flex max-w-full items-start gap-1.5 text-left text-base font-bold leading-6 text-slate-900 hover:text-[#bd3d2b] sm:text-lg"
+            >
+              <span>{job.title}</span>
+              <ArrowUpRight className="mt-1 size-4 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" />
+            </a>
+          ) : (
+            <div className="inline-flex max-w-full items-start gap-1.5 text-left text-base font-bold leading-6 text-slate-900 sm:text-lg">
+              <span>{job.title}</span>
+              <span className="mt-1 font-mono text-[10px] font-normal text-slate-400">官网待补充</span>
+            </div>
+          )}
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1">
               <MapPin className="size-3.5" />
               {job.location}
             </span>
+            {job.salaryRange && <span>薪资样例 {job.salaryRange}</span>}
+            {typeof job.experienceYears === "number" && <span>经验 {job.experienceYears} 年</span>}
             {job.updatedAt && (
               <span className="inline-flex items-center gap-1">
                 <Clock3 className="size-3.5" />
@@ -185,8 +261,17 @@ function ResultCard({
               </span>
             )}
           </div>
+          {job.skills?.length ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {job.skills.slice(0, 8).map(skill => (
+                <Badge key={skill} variant="outline" className="font-normal">
+                  {skill}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           <Button
             variant="outline"
             size="sm"
@@ -214,6 +299,10 @@ function ResultCard({
             )}
             {saved ? "已收藏" : "收藏"}
           </Button>
+          <Button size="sm" onClick={onEvaluate}>
+            <FileText className="size-4" />
+            选择简历评估
+          </Button>
         </div>
       </div>
       <p
@@ -224,26 +313,41 @@ function ResultCard({
       >
         {job.description || job.requirement}
       </p>
-      {expanded && <JobDetail job={job} />}
-      <a
-        href={job.url}
-        target="_blank"
-        rel="noreferrer"
-        className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#bd3d2b] hover:underline"
-      >
-        打开公司官网岗位页 <ExternalLink className="size-3" />
-      </a>
+      {expanded && <JobDetail job={job} onEvaluate={onEvaluate} />}
+      {job.url && (
+        <a
+          href={job.url}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#bd3d2b] hover:underline"
+        >
+          打开公司官网岗位页 <ExternalLink className="size-3" />
+        </a>
+      )}
     </article>
   );
 }
 
-export default function Jobs() {
-  const [companyInput, setCompanyInput] = useState("腾讯");
-  const [keyword, setKeyword] = useState("产品经理");
+export default function Jobs({ go }: { go: GoFn }) {
+  const { params } = useHashRoute();
+  const companyParam = (params.get("company") ?? "").trim();
+  const keywordParam = params.has("keyword") ? (params.get("keyword") ?? "") : "";
+  const jobIdParam = (params.get("jobId") ?? "").trim();
+  const targetIdParam = (params.get("targetId") ?? "").trim();
+  const returnTo = params.get("returnTo") ?? "";
+  const linkedJob = useMemo(() => resolveLinkedJob(jobIdParam), [jobIdParam]);
+
+  const [companyInput, setCompanyInput] = useState(
+    () => companyParam || "腾讯",
+  );
+  const [keyword, setKeyword] = useState(
+    () => (params.has("keyword") ? keywordParam : "产品经理"),
+  );
   const [tab, setTab] = useState<"search" | "saved">("search");
   const [result, setResult] = useState<JobSearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [fallbackNotice, setFallbackNotice] = useState("");
   const [candidateSelection, setCandidateSelection] =
     useState<CandidateSelection | null>(null);
   const [selectedOfficialUrl, setSelectedOfficialUrl] = useState("");
@@ -254,12 +358,31 @@ export default function Jobs() {
     "active"
   );
 
+  // 从目标公司或其它模块带参数进入时，自动填入公司名/关键词，但仍由用户点击检索。
   useEffect(() => {
-    localStorage.setItem("ops-jobs-v2", JSON.stringify(savedJobs));
+    if (!companyParam) return;
+    setCompanyInput(companyParam);
+    setKeyword(params.has("keyword") ? keywordParam : "产品经理");
+    setSelectedOfficialUrl("");
+    setCandidateSelection(null);
+    setCandidateLoadingUrl("");
+    setResult(null);
+    setGroupIndex(0);
+    setTab("search");
+    setError("");
+    setFallbackNotice("");
+  }, [companyParam, keywordParam, jobIdParam, targetIdParam, params]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("ops-jobs-v2", JSON.stringify(savedJobs));
+    } catch {
+      // 本地存储不可用时不影响页面继续使用。
+    }
   }, [savedJobs]);
 
-  const savedUrls = useMemo(
-    () => new Set(savedJobs.map(job => job.url)),
+  const savedKeys = useMemo(
+    () => new Set(savedJobs.map(job => jobKey(job))),
     [savedJobs]
   );
   const visibleSaved = savedJobs.filter(
@@ -298,6 +421,7 @@ export default function Jobs() {
     setCandidateLoadingUrl("");
     setResult(null);
     setGroupIndex(0);
+    setFallbackNotice("");
   }
 
   function updateCompany(value: string) {
@@ -310,6 +434,19 @@ export default function Jobs() {
     resetSearchTarget();
   }
 
+  function trackTargetSearch() {
+    if (!targetIdParam) return;
+    const store = loadTargetList();
+    if (!store.available) return;
+    const next = markTargetSearchStarted(
+      store.items,
+      targetIdParam,
+      keyword,
+      new Date().toISOString(),
+    );
+    saveTargetList(next);
+  }
+
   async function performSearch(forceRefresh: boolean, officialUrl = "") {
     const companyId = resolveCompany();
     if (!companyId) {
@@ -318,6 +455,7 @@ export default function Jobs() {
     }
     setLoading(true);
     setError("");
+    setFallbackNotice("");
     setResult(null);
     setGroupIndex(0);
     setTab("search");
@@ -357,11 +495,20 @@ export default function Jobs() {
       const nextResult = payload as JobSearchResult;
       setCandidateSelection(null);
       setSelectedOfficialUrl(nextResult.selectedOfficialUrl || officialUrl);
+      cacheJobs(nextResult.jobs ?? []);
       setResult(nextResult);
+      trackTargetSearch();
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "官网暂时无法访问，请稍后重试。"
+      const reason = e instanceof Error ? e.message : "官网暂时无法访问，请稍后重试。";
+      const local = searchLocalJobFixtures(companyInput, keyword);
+      cacheJobs(local.jobs);
+      setCandidateSelection(null);
+      setSelectedOfficialUrl("");
+      setResult(local);
+      setFallbackNotice(
+        `官网检索不可用：${reason} 已切换为${LOCAL_JOB_SOURCE_LABEL}；这不是企业官网实时结果。`,
       );
+      trackTargetSearch();
     } finally {
       setLoading(false);
       setCandidateLoadingUrl("");
@@ -385,12 +532,33 @@ export default function Jobs() {
     await performSearch(true, selectedOfficialUrl);
   }
 
+  function loadLocalFixtures() {
+    const local = searchLocalJobFixtures(companyInput, keyword);
+    const next = local.jobs.length
+      ? local
+      : buildGenericLocalJobResult(companyInput, keyword);
+    cacheJobs(next.jobs);
+    setResult(next);
+    setError("");
+    setFallbackNotice(
+      `已加载${LOCAL_JOB_SOURCE_LABEL}；可继续选择岗位进入简历匹配流程。`,
+    );
+    trackTargetSearch();
+  }
+
   function saveJob(job: OfficialJob) {
-    if (savedUrls.has(job.url)) return;
+    const key = jobKey(job);
+    if (savedKeys.has(key)) return;
+    cacheJobs([job]);
     setSavedJobs(jobs => [
       { ...job, active: true, savedAt: new Date().toISOString() },
       ...jobs,
     ]);
+  }
+
+  function evaluateJob(job: OfficialJob) {
+    cacheJobs([job]);
+    go("resumes", { jobId: job.id, returnTo: "jobs" });
   }
 
   return (
@@ -400,6 +568,65 @@ export default function Jobs() {
         title="机会检索"
         desc="常用公司直接查官网；也可输入其他企业名称，先发现官方招聘入口再检索。官网结果缓存 10 分钟，可手动刷新。"
       />
+
+      {returnTo === "targetCompanies" && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-live/30 bg-live/5 p-3">
+          <div className="min-w-0 text-xs leading-5 text-dim">
+            {targetIdParam
+              ? "已记录为「已发起检索」及时间；这里只记录检索动作，不代表已经拿到岗位结果。"
+              : "来自目标公司目录的直达检索。"}
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => go("targetCompanies", { view: "list" })}
+          >
+            <ArrowUpRight className="size-4" />
+            返回目标名单
+          </Button>
+        </div>
+      )}
+
+      {jobIdParam && !linkedJob && (
+        <div role="alert" className="mb-5 rounded-md border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-700">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <span>
+              未找到 jobId「{jobIdParam}」对应的岗位记录。可能来自其他浏览器，或本地岗位缓存已被清理。
+            </span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => go("targetCompanies", { view: "list" })}>
+              返回目标名单
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => go("resumes")}>
+              返回简历库
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {linkedJob && (
+        <section className="mb-5 rounded-md border border-live/30 bg-live/5 p-4" aria-label="关联岗位">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="label-tech">LINKED JOB · 关联岗位</p>
+              <h3 className="mt-1 break-all text-base font-bold text-slate-100">
+                {linkedJob.company} · {linkedJob.title}
+              </h3>
+              <p className="mt-1 text-xs text-dim">
+                {linkedJob.location}
+                {linkedJob.salaryRange ? ` · ${linkedJob.salaryRange}` : " · 薪资未知"}
+                {linkedJob.source === "local-fixture" ? ` · ${LOCAL_JOB_SOURCE_LABEL}` : ""}
+              </p>
+            </div>
+            <Button size="sm" onClick={() => evaluateJob(linkedJob)}>
+              <FileText className="size-4" />
+              选择简历评估
+            </Button>
+          </div>
+        </section>
+      )}
 
       <div className="mb-6 flex w-fit rounded-lg border border-[#dfdbd2] bg-[#f4f1ea] p-1">
         <button
@@ -561,6 +788,17 @@ export default function Jobs() {
               </Button>
             </div>
           )}
+          {fallbackNotice && (
+            <div className="mb-5 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">
+              <div className="flex min-w-0 items-start gap-2">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                <span>{fallbackNotice}</span>
+              </div>
+              <Button size="sm" variant="outline" className="shrink-0 border-amber-300 bg-white" onClick={loadLocalFixtures}>
+                加载本地评测样例
+              </Button>
+            </div>
+          )}
           {loading && (
             <div className="rounded-xl border border-[#e7e2d9] bg-white py-16 text-center">
               <LoaderCircle className="mx-auto mb-3 size-6 animate-spin text-[#bd3d2b]" />
@@ -587,13 +825,18 @@ export default function Jobs() {
             <section>
               <div className="mb-2 flex flex-wrap items-end justify-between gap-2 border-b border-[#dcd6cb] pb-3">
                 <div>
-                  <h3 className="font-bold text-slate-900">
+                  <h3 className="flex flex-wrap items-center gap-2 font-bold text-slate-900">
                     {result.company.name} · {result.keyword || "全部岗位"}
+                    {result.source === "local-fixture" && (
+                      <Badge variant="outline" className="border-amber-300 bg-amber-50 font-normal text-amber-800">
+                        本地评测样例
+                      </Badge>
+                    )}
                   </h3>
                   <p className="mt-1 text-xs text-slate-400">
                     当前 {activeKeywordGroup?.total || 0} 条 · 共 {result.total}{" "}
                     条 · {result.parser || "官网解析"} ·{" "}
-                    {result.fromCache ? "10 分钟内缓存" : "刚刚从官网获取"} ·{" "}
+                    {result.fromCache ? "10 分钟内缓存" : result.source === "local-fixture" ? "本地读取" : "刚刚从官网获取"} ·{" "}
                     {new Date(result.fetchedAt).toLocaleTimeString("zh-CN", {
                       hour: "2-digit",
                       minute: "2-digit",
@@ -610,14 +853,16 @@ export default function Jobs() {
                     <RotateCcw className="size-3.5" />
                     刷新官网
                   </Button>
-                  <a
-                    href={result.company.home}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-[#bd3d2b]"
-                  >
-                    访问招聘官网 <ExternalLink className="size-3" />
-                  </a>
+                  {result.company.home && (
+                    <a
+                      href={result.company.home}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-[#bd3d2b]"
+                    >
+                      访问招聘官网 <ExternalLink className="size-3" />
+                    </a>
+                  )}
                 </div>
               </div>
 
@@ -677,21 +922,30 @@ export default function Jobs() {
               {activeKeywordGroup?.jobs.length ? (
                 activeKeywordGroup.jobs.map(job => (
                   <ResultCard
-                    key={job.url}
+                    key={jobKey(job)}
                     job={job}
-                    saved={savedUrls.has(job.url)}
+                    saved={savedKeys.has(jobKey(job))}
                     onSave={() => saveJob(job)}
+                    onEvaluate={() => evaluateJob(job)}
                   />
                 ))
               ) : (
                 <div className="py-14 text-center text-sm text-slate-500">
-                  {result.status === "no-jobs"
-                    ? "官网岗位接口返回了 0 个结果。可以换相近词，或打开官网确认。"
-                    : result.status === "dynamic-unreadable"
-                      ? "已找到官网入口，但当前无法读取动态岗位。可打开官网继续查询。"
-                      : result.status === "no-exact-matches"
-                        ? "已读取页面，但没有找到当前分组的匹配岗位。"
-                        : "当前分组没有岗位。可以切换到旁边的相近岗位 Tab。"}
+                  <p>
+                    {result.status === "no-jobs"
+                      ? "当前没有可展示的岗位。可以换相近词、打开官网确认，或加载本地评测样例继续准备匹配数据。"
+                      : result.status === "dynamic-unreadable"
+                        ? "已找到官网入口，但当前无法读取动态岗位。可打开官网继续查询。"
+                        : result.status === "no-exact-matches"
+                          ? "已读取页面，但没有找到当前分组的匹配岗位。"
+                          : "当前分组没有岗位。可以切换到旁边的相近岗位 Tab。"}
+                  </p>
+                  <Button variant="outline" size="sm" className="mt-4" onClick={loadLocalFixtures}>
+                    加载本地评测岗位样例
+                  </Button>
+                  <p className="mt-2 text-xs text-slate-400">
+                    本地样例会明确标注来源，不冒充官网实时结果。
+                  </p>
                 </div>
               )}
             </section>
@@ -717,7 +971,7 @@ export default function Jobs() {
           {visibleSaved.length ? (
             visibleSaved.map(job => (
               <article
-                key={job.url}
+                key={jobKey(job)}
                 className={cn(
                   "border-b border-[#e5dfd5] py-5",
                   !job.active && "opacity-55"
@@ -728,26 +982,39 @@ export default function Jobs() {
                     <Badge variant="outline" className="mb-2">
                       {job.company}
                     </Badge>
-                    <a
-                      href={job.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="block font-bold text-slate-900 hover:text-[#bd3d2b]"
-                    >
-                      {job.title} <ArrowUpRight className="inline size-4" />
-                    </a>
+                    {job.source === "local-fixture" && (
+                      <Badge variant="outline" className="mb-2 ml-1 border-amber-300 bg-amber-50 font-normal text-amber-800">
+                        本地评测样例
+                      </Badge>
+                    )}
+                    {job.url ? (
+                      <a
+                        href={job.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block font-bold text-slate-900 hover:text-[#bd3d2b]"
+                      >
+                        {job.title} <ArrowUpRight className="inline size-4" />
+                      </a>
+                    ) : (
+                      <div className="font-bold text-slate-900">{job.title}</div>
+                    )}
                     <p className="mt-2 text-xs text-slate-500">
                       {job.location} · 收藏于 {job.savedAt.slice(0, 10)}
                     </p>
                   </div>
-                  <div className="flex shrink-0 gap-2">
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <Button size="sm" onClick={() => evaluateJob(job)}>
+                      <FileText className="size-4" />
+                      选择简历评估
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() =>
                         setSavedJobs(jobs =>
                           jobs.map(j =>
-                            j.url === job.url ? { ...j, active: !j.active } : j
+                            jobKey(j) === jobKey(job) ? { ...j, active: !j.active } : j
                           )
                         )
                       }
@@ -760,7 +1027,7 @@ export default function Jobs() {
                       size="sm"
                       onClick={() =>
                         setSavedJobs(jobs =>
-                          jobs.filter(j => j.url !== job.url)
+                          jobs.filter(j => jobKey(j) !== jobKey(job))
                         )
                       }
                       aria-label={`删除 ${job.title}`}
