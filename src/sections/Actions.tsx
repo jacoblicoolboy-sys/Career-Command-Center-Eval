@@ -46,11 +46,18 @@ function ActionsContent({ go, route }: { go: (id: string) => void; route: Sectio
   const [checklistWarning, setChecklistWarning] = useState("");
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
-  const reports = readVersioned(REPORT_STORAGE_KEY, 1, EMPTY_REPORT_STATE, normalizeReportState).value.reports;
+  const [noticeTone, setNoticeTone] = useState<"success" | "warning">("success");
+  const reportRead = readVersioned(REPORT_STORAGE_KEY, 1, EMPTY_REPORT_STATE, normalizeReportState);
+  const reports = reportRead.value.reports;
   const linkedReportId = route.params.get("reportId");
   const wantsFollowUp = route.params.get("create") === "followup" || route.params.has("reportId");
   const linkedReport = reports.find(report => report.id === linkedReportId);
-  const [draft, setDraft] = useState<FollowUpDraft | null>(() => linkedReport ? followUpDraftFromReport(linkedReport) : null);
+  const routeJobId = route.params.get("jobId");
+  const routeResumeId = route.params.get("resumeId");
+  const associationError = linkedReport && ((routeJobId !== null && routeJobId !== linkedReport.jobId) || (routeResumeId !== null && routeResumeId !== linkedReport.resumeId))
+    ? "URL 中的 jobId／resumeId 与报告快照不一致。为避免创建错误关联，请返回报告重新创建跟进。"
+    : "";
+  const [draft, setDraft] = useState<FollowUpDraft | null>(() => linkedReport && !associationError ? followUpDraftFromReport(linkedReport) : null);
   const duplicate = draft ? findDuplicateFollowUp(followUps.tasks, draft) : undefined;
 
   function persistChecked(next: Record<string, boolean>) {
@@ -78,15 +85,18 @@ function ActionsContent({ go, route }: { go: (id: string) => void; route: Sectio
       return;
     }
     if (!result.task) return;
-    setFollowUps(result.state);
-    setNotice("投递跟进已保存在当前浏览器。可继续编辑内容、日期、备注或完成状态。");
+    const write = setFollowUps(result.state);
+    setNoticeTone(write.warning ? "warning" : "success");
+    setNotice(write.warning
+      ? "跟进任务已创建到当前会话，但未能持久保存；刷新或关闭后会丢失。"
+      : "投递跟进已保存在当前浏览器。可继续编辑内容、日期、备注或完成状态。");
     go(buildHash("actions", { taskId: result.task.id }));
   }
 
   function saveTask(taskId: string, patch: Partial<Pick<FollowUpTask, "title" | "dueDate" | "notes" | "completed">>): string {
     const result = updateFollowUp(followUps, taskId, patch, new Date().toISOString());
-    if (!result.error) setFollowUps(result.state);
-    return result.error;
+    if (result.error) return result.error;
+    return setFollowUps(result.state).warning;
   }
 
   return (
@@ -97,12 +107,12 @@ function ActionsContent({ go, route }: { go: (id: string) => void; route: Sectio
         desc="静态作战清单与岗位跟进均只保存在这台设备的浏览器里，不跨设备同步。岗位投递状态仍由岗位模块维护。"
       />
 
-      {(storageWarning || checklistWarning) && <p role="alert" className="mb-4 rounded-md border border-warn/40 bg-warn/10 p-3 text-sm text-warn">{storageWarning || checklistWarning}</p>}
-      {notice && <p role="status" className="mb-4 rounded-md border border-safe/30 bg-safe/10 p-3 text-sm text-safe">{notice}</p>}
+      {(storageWarning || checklistWarning || reportRead.warning) && <p role="alert" className="mb-4 rounded-md border border-warn/40 bg-warn/10 p-3 text-sm text-warn">{storageWarning || checklistWarning || reportRead.warning}</p>}
+      {notice && <p role="status" className={`mb-4 rounded-md border p-3 text-sm ${noticeTone === "warning" ? "border-warn/40 bg-warn/10 text-warn" : "border-safe/30 bg-safe/10 text-safe"}`}>{notice}</p>}
 
-      {wantsFollowUp && !linkedReport && (
-        <div role="alert" className="panel-card mb-5 border-crit/30 p-4 text-sm text-crit">
-          <strong>无法预填跟进：{linkedReportId ? `找不到报告 ${linkedReportId}` : "缺少 reportId"}。</strong>
+      {wantsFollowUp && (!linkedReport || associationError) && (
+        <div role="alert" data-testid="followup-association-error" className="panel-card mb-5 border-crit/30 p-4 text-sm text-crit">
+          <strong>{associationError || `无法预填跟进：${linkedReportId ? `找不到或已隔离损坏报告 ${linkedReportId}` : "缺少 reportId"}。`}</strong>
           <p className="mt-1 text-xs leading-5">请返回匹配报告重新创建，或从岗位检索重新开始。已有任务和原清单不受影响。</p>
           <div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={() => go("#careerCopilot")}>去求职助手</Button><Button type="button" variant="outline" size="sm" onClick={() => go("#jobs")}>去岗位检索</Button></div>
         </div>
@@ -171,6 +181,12 @@ function FollowUpCard({ task, highlighted, reportExists, onSave, go }: {
     setSaved(!message);
   }
 
+  function toggleCompleted() {
+    const message = onSave({ completed: !task.completed });
+    setError(message);
+    setSaved(!message);
+  }
+
   return (
     <article id={`task-${task.id}`} data-testid={`followup-task-${task.id}`} className={`panel-card p-4 sm:p-5 ${highlighted ? "border-live" : ""} ${task.completed ? "opacity-65" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-2"><Tag tone={task.completed ? "safe" : "live"}>{task.completed ? "已完成" : "待跟进"}</Tag><span className="break-all font-mono text-[10px] text-dim">{task.reportId}</span></div>
@@ -180,8 +196,8 @@ function FollowUpCard({ task, highlighted, reportExists, onSave, go }: {
       {error && <p role="alert" className="mt-2 text-xs text-crit">{error}</p>}
       {saved && <p role="status" className="mt-2 text-xs text-safe">已保存到当前浏览器。</p>}
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={save} className="min-h-10"><Save />保存修改</Button>
-        <Button type="button" size="sm" variant="outline" data-testid={`complete-followup-${task.id}`} onClick={() => onSave({ completed: !task.completed })} className="min-h-10"><CalendarDays />{task.completed ? "恢复待跟进" : "标记完成"}</Button>
+        <Button type="button" size="sm" data-testid={`save-followup-${task.id}`} onClick={save} className="min-h-10"><Save />保存修改</Button>
+        <Button type="button" size="sm" variant="outline" data-testid={`complete-followup-${task.id}`} onClick={toggleCompleted} className="min-h-10"><CalendarDays />{task.completed ? "恢复待跟进" : "标记完成"}</Button>
         <Button type="button" size="sm" variant="outline" data-testid={`task-job-${task.id}`} onClick={() => go(buildHash("jobs", { jobId: task.jobId, returnTo: actionHash }))} className="min-h-10"><BriefcaseBusiness />对应岗位</Button>
         <Button type="button" size="sm" variant="outline" data-testid={`task-report-${task.id}`} onClick={() => go(buildHash("careerCopilot", { reportId: task.reportId, returnTo: actionHash }))} className="min-h-10"><FileText />匹配报告</Button>
       </div>

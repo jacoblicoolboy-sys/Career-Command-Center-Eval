@@ -86,6 +86,7 @@ function TargetCompaniesContent({ go, route }: { go: (id: string) => void; route
   const targetMap = useMemo(() => new Map(state.targets.map(target => [target.companyId, target])), [state.targets]);
   const discovered = useMemo(() => filterCompanies(catalog, filters), [catalog, filters]);
   const listedTargets = useMemo(() => filterTargets(state.targets, catalog, filters), [state.targets, catalog, filters]);
+  const orphanTargetCount = state.targets.filter(target => !companyMap.has(target.companyId)).length;
   const currentParams = useMemo(() => {
     const params = new URLSearchParams();
     params.set("view", view);
@@ -138,7 +139,7 @@ function TargetCompaniesContent({ go, route }: { go: (id: string) => void; route
     if (target) setState(markTargetSearchStarted(state, target.id, now));
     const returnParams = new URLSearchParams(currentParams);
     returnParams.set("scroll", String(Math.max(0, Math.round(window.scrollY))));
-    go(buildHash("jobs", { company: company.name, targetId: target?.id, returnTo: buildHash("companies", returnParams) }));
+    go(buildHash("jobs", { company: company.name, companyId: company.id, targetId: target?.id, returnTo: buildHash("companies", returnParams) }));
   }
 
   return (
@@ -152,6 +153,7 @@ function TargetCompaniesContent({ go, route }: { go: (id: string) => void; route
       <div className="mb-5 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-xs leading-5 text-sky-900">
         公司目录为人工整理的公开信息快照（整理日期 2026-11-27），不是实时企业数据库。成长／潜力观察仅是收录视角，不构成投资或确定的发展结论；官网与岗位请在访问时自行核验。
       </div>
+      {orphanTargetCount > 0 && <p role="alert" className="mb-4 rounded-md border border-warn/40 bg-warn/10 p-3 text-sm text-warn">有 {orphanTargetCount} 条名单关联的公司目录记录缺失，已隔离为“未知公司”。个人备注和标签仍保留，可移除条目或重新建立公司关联；不会自动清空。</p>}
       {(storageWarning || notice) && (
         <p role="status" className={`mb-4 break-words rounded-md border px-3 py-2 text-sm ${storageWarning ? "border-warn/40 bg-warn/10 text-warn" : "border-live/30 bg-live/10 text-live"}`}>
           {storageWarning || notice}

@@ -24,8 +24,9 @@ import { Input } from "@/components/ui/input";
 import { SectionHeader } from "@/components/chrome";
 import { cn } from "@/lib/utils";
 import { buildHash, safeReturnTo } from "@/features/career-flow/hashRoute";
-import { COMPANY_STORAGE_KEY, EMPTY_COMPANY_STATE, markTargetSearchStarted, normalizeCompanyState } from "@/features/career-flow/companyStore";
-import { fixturesForCompany, JOB_FIXTURES, jobEvaluationId, resolveEvaluationJob, saveEvaluationJob } from "@/features/career-flow/jobs";
+import { COMPANY_STORAGE_KEY, companyCatalog, EMPTY_COMPANY_STATE, markTargetSearchStarted, normalizeCompanyState, targetAssociation } from "@/features/career-flow/companyStore";
+import { fixturesForCompany, JOB_FIXTURES, jobEvaluationId, lookupEvaluationJob, saveEvaluationJob } from "@/features/career-flow/jobs";
+import { readSavedJobs, writeSavedJobs, type SavedJob } from "@/features/career-flow/savedJobs";
 import { readVersioned, writeVersioned } from "@/features/career-flow/storage";
 import type { SectionRoute } from "@/features/career-flow/types";
 import {
@@ -36,24 +37,12 @@ import {
   type OfficialJob,
 } from "@contracts/jobs";
 
-type SavedJob = OfficialJob & { active: boolean; savedAt: string };
-
 type CandidateSelection = {
   company: string;
   keyword: string;
   candidates: JobCandidate[];
   notice?: string;
 };
-
-function readSavedJobs(): SavedJob[] {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem("ops-jobs-v2") || "[]");
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((job): job is SavedJob => Boolean(job && typeof job === "object" && "id" in job && "title" in job && typeof job.id === "string" && typeof job.title === "string"));
-  } catch {
-    return [];
-  }
-}
 
 function splitLines(text: string) {
   return text
@@ -158,12 +147,14 @@ function ResultCard({
   onSave,
   onEvaluate,
   isFixture = false,
+  savedDurable = true,
 }: {
   job: OfficialJob;
   saved: boolean;
   onSave: () => void;
   onEvaluate: () => void;
   isFixture?: boolean;
+  savedDurable?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -225,7 +216,7 @@ function ResultCard({
               disabled={saved}
             >
               {saved ? <Check className="size-4" /> : <BookmarkPlus className="size-4" />}
-              {saved ? "已收藏" : "收藏"}
+              {saved ? (savedDurable ? "已收藏" : "未保存收藏") : "收藏"}
             </Button>
           )}
           <Button size="sm" data-testid={`evaluate-job-${jobEvaluationId(job)}`} onClick={onEvaluate} className="min-h-9">
@@ -256,8 +247,13 @@ function ResultCard({
   );
 }
 
-export default function Jobs({ go, route }: { go: (id: string) => void; route: SectionRoute }) {
+export default function Jobs(props: { go: (id: string) => void; route: SectionRoute }) {
+  return <JobsContent key={props.route.raw} {...props} />;
+}
+
+function JobsContent({ go, route }: { go: (id: string) => void; route: SectionRoute }) {
   const linkedCompany = route.params.get("company") || "";
+  const linkedCompanyId = route.params.get("companyId");
   const linkedTargetId = route.params.get("targetId");
   const linkedJobId = route.params.get("jobId");
   const [companyInput, setCompanyInput] = useState(linkedCompany || "腾讯");
@@ -271,29 +267,28 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
   const [selectedOfficialUrl, setSelectedOfficialUrl] = useState("");
   const [candidateLoadingUrl, setCandidateLoadingUrl] = useState("");
   const [groupIndex, setGroupIndex] = useState(0);
-  const [savedJobs, setSavedJobs] = useState<SavedJob[]>(readSavedJobs);
+  const [initialSavedJobs] = useState(readSavedJobs);
+  const [savedJobs, setSavedJobs] = useState<SavedJob[]>(initialSavedJobs.jobs);
+  const [savedJobsWarning, setSavedJobsWarning] = useState(initialSavedJobs.warning);
+  const [savedJobsReadError] = useState(initialSavedJobs.readError);
   const [savedFilter, setSavedFilter] = useState<"active" | "inactive">(
     "active"
   );
   const [fixtureCompany, setFixtureCompany] = useState("");
   const [contextError, setContextError] = useState("");
+  const [targetLinkError, setTargetLinkError] = useState("");
+  const [validatedTargetId, setValidatedTargetId] = useState<string | null>(null);
   const lastAutoSearch = useRef("");
   const requestSequence = useRef(0);
+  const abortController = useRef<AbortController | null>(null);
   const localFixtures = useMemo(() => fixtureCompany ? fixturesForCompany(fixtureCompany) : [], [fixtureCompany]);
   const showLocalFixtures = !loading && localFixtures.length > 0 && (!result || result.total === 0 || Boolean(error) || Boolean(candidateSelection));
-  const linkedJob = linkedJobId ? resolveEvaluationJob(linkedJobId) : null;
+  const linkedJobLookup = lookupEvaluationJob(linkedJobId);
+  const linkedJob = linkedJobLookup.job;
   const returnTo = safeReturnTo(route.params.get("returnTo"));
 
-  useEffect(() => {
-    try {
-      localStorage.setItem("ops-jobs-v2", JSON.stringify(savedJobs));
-    } catch {
-      setContextError("岗位收藏写入失败；当前修改仅在本次页面有效。");
-    }
-  }, [savedJobs]);
-
-  const savedUrls = useMemo(
-    () => new Set(savedJobs.map(job => job.url)),
+  const savedIds = useMemo(
+    () => new Set(savedJobs.map(job => jobEvaluationId(job))),
     [savedJobs]
   );
   const visibleSaved = savedJobs.filter(
@@ -314,6 +309,12 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
   const activeKeywordGroup =
     keywordGroups[Math.min(groupIndex, Math.max(0, keywordGroups.length - 1))];
 
+  useEffect(() => () => {
+    lastAutoSearch.current = "";
+    requestSequence.current += 1;
+    abortController.current?.abort();
+  }, []);
+
   function resolveCompany(value = companyInput): CompanyId | "custom" | null {
     const normalized = value.trim().toLowerCase().replace(/\s/g, "");
     if (normalized.length < 2) return null;
@@ -327,6 +328,9 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
   }
 
   function resetSearchTarget() {
+    requestSequence.current += 1;
+    abortController.current?.abort();
+    setLoading(false);
     setSelectedOfficialUrl("");
     setCandidateSelection(null);
     setCandidateLoadingUrl("");
@@ -358,6 +362,9 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
     setFixtureCompany(companyValue.trim());
     setGroupIndex(0);
     setTab("search");
+    const controller = new AbortController();
+    abortController.current?.abort();
+    abortController.current = controller;
     try {
       const params = new URLSearchParams({
         company: companyId,
@@ -368,7 +375,7 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
         if (officialUrl) params.set("officialUrl", officialUrl);
       }
       if (forceRefresh) params.set("refresh", "1");
-      const response = await fetch(`/api/jobs/search?${params}`);
+      const response = await fetch(`/api/jobs/search?${params}`, { signal: controller.signal });
       const responseText = await response.text();
       if (requestId !== requestSequence.current) return;
       let payload: Partial<JobSearchResult> & { error?: string };
@@ -397,6 +404,7 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
       setSelectedOfficialUrl(nextResult.selectedOfficialUrl || officialUrl);
       setResult(nextResult);
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
       if (requestId === requestSequence.current) {
         setError(e instanceof Error ? e.message : "官网暂时无法访问，请稍后重试。");
       }
@@ -425,24 +433,36 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
     await performSearch(true, selectedOfficialUrl);
   }
 
+  function commitSavedJobs(next: SavedJob[]) {
+    if (savedJobsReadError) {
+      setSavedJobsWarning("原岗位收藏无法安全读取，为避免覆盖已有数据，本次修改未执行。请恢复该存储后重试。");
+      return;
+    }
+    const { warning } = writeSavedJobs(next);
+    setSavedJobs(next);
+    setSavedJobsWarning(warning);
+  }
+
   function saveJob(job: OfficialJob) {
-    if (savedUrls.has(job.url)) return;
-    setSavedJobs(jobs => [
+    const id = jobEvaluationId(job);
+    if (savedIds.has(id)) return;
+    commitSavedJobs([
       { ...job, active: true, savedAt: new Date().toISOString() },
-      ...jobs,
+      ...savedJobs,
     ]);
   }
 
   function chooseResume(job: OfficialJob) {
     const isPortableFixture = JOB_FIXTURES.some(item => item.job.id === job.id);
-    const saved = isPortableFixture ? { jobId: jobEvaluationId(job), warning: "" } : saveEvaluationJob(job);
-    if (saved.warning) {
-      setContextError(`无法保存岗位上下文：${saved.warning} 请允许浏览器本地存储后重试。`);
+    const saved = isPortableFixture ? { jobId: jobEvaluationId(job), warning: "", canContinue: true } : saveEvaluationJob(job);
+    if (!saved.canContinue) {
+      setContextError(`岗位快照无法安全保存：${saved.warning} 可改用明确标识的内置 fixture 继续。`);
       return;
     }
+    if (saved.warning) setContextError(saved.warning);
     go(buildHash("resumes", {
       jobId: saved.jobId,
-      targetId: linkedTargetId,
+      targetId: validatedTargetId,
       returnTo: buildHash("jobs", route.params),
     }));
   }
@@ -454,10 +474,24 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
     setCompanyInput(linkedCompany);
     setKeyword(nextKeyword);
     resetSearchTarget();
-    if (linkedTargetId) {
-      const current = readVersioned(COMPANY_STORAGE_KEY, 1, EMPTY_COMPANY_STATE, normalizeCompanyState).value;
-      if (current.targets.some(target => target.id === linkedTargetId)) {
-        const next = markTargetSearchStarted(current, linkedTargetId, new Date().toISOString());
+    setContextError("");
+    setTargetLinkError("");
+    setValidatedTargetId(null);
+    if (route.params.has("targetId")) {
+      const currentRead = readVersioned(COMPANY_STORAGE_KEY, 1, EMPTY_COMPANY_STATE, normalizeCompanyState);
+      const current = currentRead.value;
+      const expectedCompanyId = linkedCompanyId || companyCatalog(current.customCompanies).find(company => company.name === linkedCompany)?.id || "";
+      const association = linkedTargetId
+        ? targetAssociation(current, linkedTargetId, expectedCompanyId)
+        : { target: null, error: "targetId 为空。" };
+      const error = currentRead.warning || association.error;
+      if (error || !association.target) {
+        const message = `目标名单关联无效：${error || "目标不存在。"} 本次只检索公司，不更新名单或传递该 targetId。`;
+        setTargetLinkError(message);
+        setContextError(message);
+      } else {
+        setValidatedTargetId(association.target.id);
+        const next = markTargetSearchStarted(current, association.target.id, new Date().toISOString());
         const { warning } = writeVersioned(COMPANY_STORAGE_KEY, next);
         if (warning) setContextError(warning);
       }
@@ -477,13 +511,13 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
 
       {(linkedCompany || route.params.has("returnTo")) && (
         <div className="mb-5 flex min-w-0 break-all flex-col gap-3 rounded-lg border border-live/30 bg-live/10 p-4 text-sm text-slate-200 sm:flex-row sm:items-center sm:justify-between">
-          <div><strong className="text-live">目标公司：{linkedCompany || "关联岗位"}</strong><p className="mt-1 text-xs text-dim">已保留目标名单关联。已发起检索不代表已经获得岗位结果；本地 fixture 会单独标注。</p></div>
+          <div><strong className="text-live">目标公司：{linkedCompany || "关联岗位"}</strong><p className="mt-1 text-xs text-dim">{targetLinkError ? "名单关联未通过校验；仅执行普通公司检索。" : "公司名与有效名单关联已带入。已发起检索不代表已经获得岗位结果；本地 fixture 会单独标注。"}</p></div>
           <Button type="button" variant="outline" size="sm" data-testid="return-target-list" onClick={() => go(returnTo)} className="min-h-10 shrink-0"><ArrowLeft />返回目标名单</Button>
         </div>
       )}
-      {(contextError || (linkedJobId && !linkedJob)) && (
+      {(contextError || savedJobsWarning || linkedJobLookup.warning || (linkedJobId && !linkedJob)) && (
         <div role="alert" className="mb-5 rounded-lg border border-crit/30 bg-crit/10 p-4 text-sm text-crit">
-          {contextError || `找不到 jobId 为 ${linkedJobId} 的岗位记录。记录可能未保存在此浏览器。`}
+          {contextError || savedJobsWarning || linkedJobLookup.warning || `找不到 jobId 为 ${linkedJobId} 的岗位记录。记录可能未保存在此浏览器。`}
           {linkedJobId && !linkedJob && <Button type="button" variant="link" onClick={() => go("#jobs")} className="ml-2">返回普通岗位检索</Button>}
         </div>
       )}
@@ -499,6 +533,7 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
 
       <div className="mb-6 flex w-fit rounded-lg border border-[#dfdbd2] bg-[#f4f1ea] p-1">
         <button
+          data-testid="jobs-search-tab"
           className={cn(
             "rounded-md px-4 py-2 text-sm font-medium",
             tab === "search"
@@ -510,6 +545,7 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
           官网直查
         </button>
         <button
+          data-testid="jobs-saved-tab"
           className={cn(
             "rounded-md px-4 py-2 text-sm font-medium",
             tab === "saved"
@@ -786,9 +822,10 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
               {activeKeywordGroup?.jobs.length ? (
                 activeKeywordGroup.jobs.map(job => (
                   <ResultCard
-                    key={job.url}
+                    key={jobEvaluationId(job)}
                     job={job}
-                    saved={savedUrls.has(job.url)}
+                    saved={savedIds.has(jobEvaluationId(job))}
+                    savedDurable={!savedJobsWarning}
                     onSave={() => saveJob(job)}
                     onEvaluate={() => chooseResume(job)}
                   />
@@ -822,12 +859,12 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
                 </Button>
               ))}
             </div>
-            <span className="text-xs text-slate-400">保存在当前浏览器</span>
+            <span className={`text-xs ${savedJobsWarning ? "text-warn" : "text-slate-400"}`} data-testid="saved-jobs-persistence">{savedJobsWarning ? "含未保存修改 · 当前页面临时状态" : "保存在当前浏览器"}</span>
           </div>
           {visibleSaved.length ? (
             visibleSaved.map(job => (
               <article
-                key={job.url}
+                key={jobEvaluationId(job)}
                 className={cn(
                   "border-b border-[#e5dfd5] py-5",
                   !job.active && "opacity-55"
@@ -857,13 +894,10 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() =>
-                        setSavedJobs(jobs =>
-                          jobs.map(j =>
-                            j.url === job.url ? { ...j, active: !j.active } : j
-                          )
-                        )
-                      }
+                      onClick={() => {
+                        const id = jobEvaluationId(job);
+                        commitSavedJobs(savedJobs.map(current => jobEvaluationId(current) === id ? { ...current, active: !current.active } : current));
+                      }}
                     >
                       <RotateCcw className="size-4" />
                       {job.active ? "标记失效" : "恢复"}
@@ -871,11 +905,10 @@ export default function Jobs({ go, route }: { go: (id: string) => void; route: S
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() =>
-                        setSavedJobs(jobs =>
-                          jobs.filter(j => j.url !== job.url)
-                        )
-                      }
+                      onClick={() => {
+                        const id = jobEvaluationId(job);
+                        commitSavedJobs(savedJobs.filter(current => jobEvaluationId(current) !== id));
+                      }}
                       aria-label={`删除 ${job.title}`}
                     >
                       <Trash2 className="size-4" />

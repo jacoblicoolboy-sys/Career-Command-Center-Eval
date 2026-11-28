@@ -1,13 +1,16 @@
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useRef, useState, type SetStateAction } from "react";
 
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
 
+export type StorageReadStatus = "ok" | "empty" | "volatile" | "invalid" | "unavailable";
+
 export interface StorageRead<T> {
   value: T;
   warning: string;
+  status: StorageReadStatus;
 }
 
 export interface StorageWrite {
@@ -47,24 +50,38 @@ export function readVersioned<T>(
     try {
       const value = volatile.get(key);
       if (isRecord(value) && value.version === version) {
-        return { value: normalize(value), warning: "浏览器持久化不可用；当前会话修改仍可读取，刷新或关闭后会丢失。" };
+        return { value: normalize(value), warning: "浏览器持久化不可用；当前会话修改仍可读取，刷新或关闭后会丢失。", status: "volatile" };
       }
     } catch {
       volatile.delete(key);
     }
   }
-  if (!storage) return { value: fallback, warning: "浏览器存储不可用；修改仅在当前页面有效。" };
+  if (!storage) return { value: fallback, warning: "浏览器存储不可用；修改仅在当前会话有效。", status: "unavailable" };
+  let raw: string | null;
   try {
-    const raw = storage.getItem(key);
-    if (raw === null || raw === "") return { value: fallback, warning: "" };
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || !("version" in parsed) || parsed.version !== version) {
-      return { value: fallback, warning: `${key} 的版本不兼容或结构损坏，已使用空数据；下次修改会保存为当前版本。` };
-    }
-    return { value: normalize(parsed), warning: "" };
+    raw = storage.getItem(key);
   } catch {
-    return { value: fallback, warning: `${key} 无法读取，已使用空数据；下次修改会保存为当前版本。` };
+    return { value: fallback, warning: `${key} 无法读取；为避免覆盖已有数据，请先恢复浏览器存储。`, status: "unavailable" };
   }
+  if (raw === null || raw === "") return { value: fallback, warning: "", status: "empty" };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || parsed.version !== version) {
+      return { value: fallback, warning: `${key} 的版本不兼容或结构损坏，已隔离；请通过明确的修改操作保存当前版本。`, status: "invalid" };
+    }
+    return { value: normalize(parsed), warning: "", status: "ok" };
+  } catch {
+    return { value: fallback, warning: `${key} 的 JSON 或记录结构损坏，已隔离异常数据。`, status: "invalid" };
+  }
+}
+
+export function writeSessionVersioned(
+  key: string,
+  value: unknown,
+  storage: StorageLike | null = browserStorage(),
+): StorageWrite {
+  volatileStore(storage).set(key, value);
+  return { warning: "已有浏览器数据暂时无法安全读取；本次岗位快照仅在当前会话可用，刷新或关闭后会丢失。" };
 }
 
 export function writeVersioned(
@@ -87,25 +104,29 @@ export function writeVersioned(
   }
 }
 
+export type PersistentStateUpdate<T> = (next: SetStateAction<T>) => StorageWrite;
+
 export function usePersistentState<T>(
   key: string,
   version: number,
   fallback: T,
   normalize: (value: unknown) => T,
-): [T, Dispatch<SetStateAction<T>>, string] {
+): [T, PersistentStateUpdate<T>, string] {
   const [initial] = useState(() => readVersioned(key, version, fallback, normalize));
   const [value, setValue] = useState(initial.value);
-  const [writeWarning, setWriteWarning] = useState("");
+  const [warning, setWarning] = useState(initial.warning);
   const valueRef = useRef(initial.value);
-  const update: Dispatch<SetStateAction<T>> = next => {
+  const update: PersistentStateUpdate<T> = next => {
     const resolved = typeof next === "function" ? (next as (previous: T) => T)(valueRef.current) : next;
     valueRef.current = resolved;
     // 跳转可能立即卸载模块，因此在状态提交时同步持久化，而不是等 effect。
-    setWriteWarning(writeVersioned(key, resolved).warning);
+    const result = writeVersioned(key, resolved);
+    setWarning(result.warning);
     setValue(resolved);
+    return result;
   };
 
-  return [value, update, writeWarning || initial.warning];
+  return [value, update, warning];
 }
 
 let idCounter = 0;

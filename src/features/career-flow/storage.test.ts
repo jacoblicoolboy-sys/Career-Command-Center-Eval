@@ -29,7 +29,17 @@ describe("session fallback for unavailable browser persistence", () => {
     writeVersioned(key, { version: 1, items: ["temporary"] }, storage);
     unavailable = false;
     expect(writeVersioned(key, { version: 1, items: ["persisted"] }, storage).warning).toBe("");
-    expect(readVersioned(key, 1, empty, normalize, storage)).toEqual({ value: { version: 1, items: ["persisted"] }, warning: "" });
+    expect(readVersioned(key, 1, empty, normalize, storage)).toEqual({ value: { version: 1, items: ["persisted"] }, warning: "", status: "ok" });
+  });
+
+  it("distinguishes empty, old-version, and unreadable storage", () => {
+    expect(readVersioned("test-empty", 1, empty, normalize, { getItem: () => null, setItem: () => undefined }).status).toBe("empty");
+    const oldVersion = readVersioned("test-old", 1, empty, normalize, { getItem: () => JSON.stringify({ version: 0, items: ["legacy"] }), setItem: () => undefined });
+    expect(oldVersion.status).toBe("invalid");
+    expect(oldVersion.value).toBe(empty);
+    const unavailable = readVersioned("test-unavailable", 1, empty, normalize, { getItem: () => { throw new Error("blocked"); }, setItem: () => undefined });
+    expect(unavailable.status).toBe("unavailable");
+    expect(unavailable.warning).toContain("避免覆盖");
   });
 
   it("uses the same explicit boundary when no storage object exists", () => {

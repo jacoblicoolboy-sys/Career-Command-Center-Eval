@@ -173,7 +173,7 @@ export function normalizeCompanyState(value: unknown): CompanyState {
   if (!isRecord(value)) return { version: 1, customCompanies: [], targets: [] };
 
   const customCompanies: CompanyDirectoryEntry[] = [];
-  const companyIds = new Set<string>();
+  const companyIds = new Set(COMPANY_SEEDS.map(company => company.id));
   const rawCompanies = Array.isArray(value.customCompanies)
     ? value.customCompanies
     : [];
@@ -202,6 +202,28 @@ export function normalizeCompanyState(value: unknown): CompanyState {
   }
 
   return { version: 1, customCompanies, targets };
+}
+
+/** Validate all identity links before a Jobs search marks a target as started. */
+export function targetAssociation(
+  state: CompanyState,
+  targetId: string,
+  companyId: string
+): { target: TargetCompany | null; error: string } {
+  if (!companyId.trim()) {
+    return { target: null, error: "目标公司 ID 不能为空。" };
+  }
+  const target = state.targets.find(item => item.id === targetId);
+  if (!target) {
+    return { target: null, error: "找不到目标名单记录。" };
+  }
+  if (!companyCatalog(state.customCompanies).some(company => company.id === companyId)) {
+    return { target: null, error: "目标关联的公司不在目录中。" };
+  }
+  if (target.companyId !== companyId) {
+    return { target: null, error: "目标与公司 ID 不匹配。" };
+  }
+  return { target, error: "" };
 }
 
 export interface CompanyFilters {

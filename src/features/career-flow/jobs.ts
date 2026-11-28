@@ -1,6 +1,6 @@
 import { JOB_COMPANIES, type CompanyId, type OfficialJob } from "@contracts/jobs";
 import type { EvaluationJob } from "./types";
-import { isRecord, optionalText, readVersioned, stringArray, text, writeVersioned, type StorageLike } from "./storage";
+import { isRecord, optionalText, readVersioned, stringArray, text, writeSessionVersioned, writeVersioned, type StorageLike } from "./storage";
 
 export const EVALUATION_JOBS_KEY = "career-evaluation-jobs-v1";
 
@@ -128,21 +128,45 @@ function normalizeSnapshots(value: unknown): EvaluationJob[] {
   return value.snapshots.map(normalizeEvaluationJob).filter((item): item is EvaluationJob => Boolean(item));
 }
 
-export function resolveEvaluationJob(jobId: string | null, storage?: StorageLike | null): EvaluationJob | null {
-  if (!jobId) return null;
+export function lookupEvaluationJob(
+  jobId: string | null,
+  storage?: StorageLike | null,
+): { job: EvaluationJob | null; warning: string; status: "ok" | "missing" | "storage-error" } {
+  if (!jobId) return { job: null, warning: "", status: "missing" };
   const local = JOB_FIXTURES.find(item => jobEvaluationId(item.job) === jobId);
-  if (local) return local;
-  const saved = readVersioned(EVALUATION_JOBS_KEY, 1, [] as EvaluationJob[], normalizeSnapshots, storage).value;
-  return saved.find(item => jobEvaluationId(item.job) === jobId) ?? null;
+  if (local) return { job: local, warning: "", status: "ok" };
+
+  const saved = readVersioned(EVALUATION_JOBS_KEY, 1, [] as EvaluationJob[], normalizeSnapshots, storage);
+  const job = saved.value.find(item => jobEvaluationId(item.job) === jobId) ?? null;
+  if (job) return { job, warning: saved.warning, status: "ok" };
+  if (saved.status === "invalid" || saved.status === "unavailable") {
+    return { job: null, warning: saved.warning, status: "storage-error" };
+  }
+  return { job: null, warning: saved.warning, status: "missing" };
 }
 
-export function saveEvaluationJob(job: OfficialJob, storage?: StorageLike | null): { jobId: string; warning: string } {
+export function resolveEvaluationJob(jobId: string | null, storage?: StorageLike | null): EvaluationJob | null {
+  return lookupEvaluationJob(jobId, storage).job;
+}
+
+export function saveEvaluationJob(job: OfficialJob, storage?: StorageLike | null): { jobId: string; warning: string; canContinue: boolean } {
   const evaluation = job.id.startsWith("fixture-")
     ? { ...fixtureForCompany(job.company), job: { ...job }, source: "fixture" as const }
     : evaluationFromOfficialJob(job);
   const jobId = jobEvaluationId(job);
-  const current = readVersioned(EVALUATION_JOBS_KEY, 1, [] as EvaluationJob[], normalizeSnapshots, storage).value;
-  const snapshots = [evaluation, ...current.filter(item => jobEvaluationId(item.job) !== jobId)].slice(0, 100);
-  const { warning } = writeVersioned(EVALUATION_JOBS_KEY, { version: 1, snapshots }, storage);
-  return { jobId, warning };
+  const current = readVersioned(EVALUATION_JOBS_KEY, 1, [] as EvaluationJob[], normalizeSnapshots, storage);
+  if (current.status === "invalid") {
+    return {
+      jobId,
+      warning: "现有岗位数据版本不兼容或结构损坏；为避免覆盖旧数据，本次岗位快照未保存。请恢复或清理异常数据后重试。",
+      canContinue: false,
+    };
+  }
+
+  const snapshots = [evaluation, ...current.value.filter(item => jobEvaluationId(item.job) !== jobId)].slice(0, 100);
+  const value = { version: 1, snapshots };
+  const { warning } = current.status === "unavailable"
+    ? writeSessionVersioned(EVALUATION_JOBS_KEY, value, storage)
+    : writeVersioned(EVALUATION_JOBS_KEY, value, storage);
+  return { jobId, warning, canContinue: true };
 }

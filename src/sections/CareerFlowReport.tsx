@@ -4,7 +4,7 @@ import { SectionHeader, Tag } from "@/components/chrome";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { buildHash, safeReturnTo } from "@/features/career-flow/hashRoute";
-import { resolveEvaluationJob } from "@/features/career-flow/jobs";
+import { lookupEvaluationJob } from "@/features/career-flow/jobs";
 import { customizationMarkdown } from "@/features/career-flow/markdown";
 import {
   createMatchReport,
@@ -25,11 +25,13 @@ const STATUS_NAMES = { met: "已满足", unmet: "未满足", insufficient: "信�
 export default function CareerFlowReport({ go, route }: { go: (id: string) => void; route: SectionRoute }) {
   const [reportState, setReportState, storageWarning] = usePersistentState(REPORT_STORAGE_KEY, 1, EMPTY_REPORT_STATE, normalizeReportState);
   const [notice, setNotice] = useState("");
+  const [noticeTone, setNoticeTone] = useState<"success" | "warning">("success");
   const reportId = route.params.get("reportId");
   const jobId = route.params.get("jobId");
   const resumeId = route.params.get("resumeId");
   const savedReport = reportId ? reportState.reports.find(report => report.id === reportId) ?? null : null;
-  const currentJob = resolveEvaluationJob(jobId);
+  const currentJobLookup = lookupEvaluationJob(jobId);
+  const currentJob = currentJobLookup.job;
   const currentResume = resolveResume(resumeId);
   const returnTo = safeReturnTo(route.params.get("returnTo"), jobId ? buildHash("resumes", { jobId }) : "#jobs");
 
@@ -43,10 +45,12 @@ export default function CareerFlowReport({ go, route }: { go: (id: string) => vo
     if (reportId && (route.params.has("jobId") || route.params.has("resumeId"))) return "reportId 不能与 jobId／resumeId 混用；请打开单一报告链接，或重新选择岗位和简历。";
     if (reportId && !savedReport) return `找不到 reportId 为 ${reportId} 的匹配报告。它可能属于另一浏览器，或本地记录已损坏。`;
     if (!reportId && (!jobId || !resumeId)) return `生成报告需要完整的 jobId 和 resumeId；当前${!jobId ? "缺少岗位 jobId" : "缺少简历 resumeId"}。`;
-    if (!reportId && !currentJob) return `找不到 jobId 为 ${jobId} 的岗位。动态岗位快照仅存在于原浏览器，本地 fixture ID 也需要有效。`;
+    if (!reportId && !currentJob) return currentJobLookup.warning
+      ? `岗位快照无法读取：${currentJobLookup.warning} 可返回岗位检索，改用明确标识的内置 fixture。`
+      : `找不到 jobId 为 ${jobId} 的岗位。动态岗位快照仅存在于原浏览器，本地 fixture ID 也需要有效。`;
     if (!reportId && !currentResume) return `找不到 resumeId 为 ${resumeId} 的评测简历。请从现有 8 份简历中选择，上传文件需先建立离线评测画像。`;
     return "";
-  }, [reportId, savedReport, jobId, resumeId, currentJob, currentResume, route.params]);
+  }, [reportId, savedReport, jobId, resumeId, currentJob, currentJobLookup.warning, currentResume, route.params]);
 
   const history = useMemo(() => {
     const jobKey = savedReport?.jobId ?? jobId;
@@ -59,25 +63,36 @@ export default function CareerFlowReport({ go, route }: { go: (id: string) => vo
     const now = new Date().toISOString();
     const report = createMatchReport(currentJob, jobId, currentResume.file, currentResume.profile, route.params.get("targetId"), now, createLocalId("report"));
     const customization = generateCustomization(report.result, report.id, now);
-    setReportState(upsertCustomization(upsertReport(reportState, report), customization));
-    setNotice("已按固定规则生成报告并保存快照；未调用模型。后续编辑不会改变原始评分。");
+    const write = setReportState(upsertCustomization(upsertReport(reportState, report), customization));
+    setNoticeTone(write.warning ? "warning" : "success");
+    setNotice(write.warning
+      ? "报告已生成，但仅在当前会话保留；刷新或关闭后会丢失。"
+      : "已按固定规则生成并持久保存报告快照；未调用模型。");
     go(buildHash("careerCopilot", { reportId: report.id, returnTo }));
   }
 
-  function saveCustomization(showNotice = true): ReportCustomization | null {
+  function saveCustomization(showNotice = true): { customization: ReportCustomization; warning: string } | null {
     if (!savedReport || !draft) return null;
     const next = { ...draft, reportId: savedReport.id, updatedAt: new Date().toISOString() };
-    setReportState(upsertCustomization(reportState, next));
+    const write = setReportState(upsertCustomization(reportState, next));
     setDraft(next);
-    if (showNotice) setNotice("定制摘要、勾选和补充说明已保存在当前浏览器；报告分数与快照未改变。");
-    return next;
+    setNoticeTone(write.warning ? "warning" : "success");
+    setNotice(write.warning
+      ? "定制内容已更新到当前会话，但未能持久保存；刷新或关闭后会丢失。"
+      : showNotice ? "定制摘要、勾选和补充说明已保存在当前浏览器；报告分数与快照未改变。" : "");
+    return { customization: next, warning: write.warning };
+  }
+
+  function updateDraft(next: ReportCustomization) {
+    setDraft(next);
+    setNotice("");
   }
 
   function exportMarkdown() {
     if (!savedReport || !draft) return;
     const saved = saveCustomization(false);
     if (!saved) return;
-    const markdown = customizationMarkdown(savedReport, saved);
+    const markdown = customizationMarkdown(savedReport, saved.customization);
     const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -87,7 +102,10 @@ export default function CareerFlowReport({ go, route }: { go: (id: string) => vo
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setNotice("Markdown 定制说明已导出，内容来自本地规则报告与当前定制事项。");
+    setNoticeTone(saved.warning ? "warning" : "success");
+    setNotice(saved.warning
+      ? "Markdown 已按当前会话内容导出，但定制尚未持久保存；刷新后会丢失未保存修改。"
+      : "Markdown 定制说明已导出，内容来自已保存的本地规则报告与当前定制事项。");
   }
 
   return (
@@ -97,8 +115,8 @@ export default function CareerFlowReport({ go, route }: { go: (id: string) => vo
         title="岗位匹配报告与定制建议"
         desc="只通过 jobId 和 resumeId 读取前端数据。技能 50%、经验 20%、薪资 15%、地点 15%；不调用模型，不宣称 AI 分析成功。"
       />
-      {storageWarning && <p role="alert" className="mb-4 rounded-md border border-warn/40 bg-warn/10 p-3 text-sm text-warn">{storageWarning}</p>}
-      {notice && <p role="status" data-testid="report-notice" className="mb-4 rounded-md border border-safe/30 bg-safe/10 p-3 text-sm text-safe">{notice}</p>}
+      {(storageWarning || currentJobLookup.warning) && <p role="alert" className="mb-4 rounded-md border border-warn/40 bg-warn/10 p-3 text-sm text-warn">{storageWarning || currentJobLookup.warning}</p>}
+      {notice && <p role="status" data-testid="report-notice" className={`mb-4 rounded-md border p-3 text-sm ${noticeTone === "warning" ? "border-warn/40 bg-warn/10 text-warn" : "border-safe/30 bg-safe/10 text-safe"}`}>{notice}</p>}
       <div className="mb-5 flex flex-wrap gap-2">
         <Button type="button" variant="outline" size="sm" onClick={() => go(returnTo)} className="min-h-10"><ArrowLeft />返回上一步</Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => go("#careerCopilot")} className="min-h-10">打开原独立求职助手<ArrowRight /></Button>
@@ -115,7 +133,7 @@ export default function CareerFlowReport({ go, route }: { go: (id: string) => vo
           </div>
         </section>
       ) : savedReport && draft ? (
-        <ReportView report={savedReport} draft={draft} setDraft={setDraft} onSave={() => saveCustomization()} onExport={exportMarkdown} go={go} />
+        <ReportView report={savedReport} draft={draft} setDraft={updateDraft} onSave={() => saveCustomization()} onExport={exportMarkdown} go={go} />
       ) : currentJob && currentResume ? (
         <section data-testid="report-confirmation" className="panel-card p-5 sm:p-6">
           <Tag tone="live">确认本地评测输入</Tag>
