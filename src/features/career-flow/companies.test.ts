@@ -10,6 +10,7 @@ import {
   markTargetSearchStarted,
   normalizeCompanyState,
   removeTarget,
+  targetAssociation,
   updateTarget,
 } from "./companyStore";
 import { readVersioned } from "./storage";
@@ -268,6 +269,60 @@ describe("company target state", () => {
     );
   });
 
+  it("validates a coherent target association and requires a nonempty company ID", () => {
+    const added = addTarget(EMPTY_COMPANY_STATE, "openai", NOW);
+
+    expect(targetAssociation(added.state, added.target.id, "openai")).toEqual({
+      target: added.target,
+      error: "",
+    });
+    const empty = targetAssociation(added.state, added.target.id, "   ");
+    expect(empty.target).toBeNull();
+    expect(empty.error).not.toBe("");
+  });
+
+  it("rejects an association when the target does not exist", () => {
+    const added = addTarget(EMPTY_COMPANY_STATE, "openai", NOW);
+    const result = targetAssociation(added.state, "missing-target", "openai");
+
+    expect(result.target).toBeNull();
+    expect(result.error).toContain("找不到");
+  });
+
+  it("rejects a target whose company ID does not match the requested company", () => {
+    const added = addTarget(EMPTY_COMPANY_STATE, "openai", NOW);
+    const result = targetAssociation(added.state, added.target.id, "microsoft");
+
+    expect(result.target).toBeNull();
+    expect(result.error).toContain("不匹配");
+  });
+
+  it("retains orphan personal data for recovery but rejects its association", () => {
+    const added = addTarget(EMPTY_COMPANY_STATE, "deleted-company", NOW);
+    const annotated = updateTarget(
+      added.state,
+      added.target.id,
+      { priority: "high", note: "保留的个人备注", tags: ["私人标签"] },
+      LATER
+    );
+    const state = normalizeCompanyState({
+      version: 1,
+      customCompanies: [],
+      targets: annotated.targets,
+    });
+
+    expect(state.targets).toEqual(annotated.targets);
+    expect(state.targets[0]).toMatchObject({
+      companyId: "deleted-company",
+      priority: "high",
+      note: "保留的个人备注",
+      tags: ["私人标签"],
+    });
+    const result = targetAssociation(state, added.target.id, "deleted-company");
+    expect(result.target).toBeNull();
+    expect(result.error).toContain("不在目录中");
+  });
+
   it("filters targets by catalog industry and by target priority and status", () => {
     const openAI = addTarget(EMPTY_COMPANY_STATE, "openai", NOW);
     const tesla = addTarget(openAI.state, "tesla", NOW);
@@ -327,7 +382,8 @@ describe("company state persistence", () => {
       storageContaining("{not-json")
     );
     expect(result.value).toBe(EMPTY_COMPANY_STATE);
-    expect(result.warning).toContain("无法读取");
+    expect(result.warning).toContain("损坏");
+    expect(result.status).toBe("invalid");
   });
 
   it("reports unavailable storage without throwing", () => {
@@ -340,6 +396,28 @@ describe("company state persistence", () => {
     );
     expect(result.value).toBe(EMPTY_COMPANY_STATE);
     expect(result.warning).toContain("存储不可用");
+  });
+
+  it("reserves seed IDs so corrupt custom records cannot override catalog entries", () => {
+    const validCompany = createCustomCompany("保留的自定义公司", NOW);
+    const seed = COMPANY_SEEDS[0];
+    const seedsBefore = JSON.stringify(COMPANY_SEEDS);
+    const seedCollision = {
+      ...validCompany,
+      id: seed.id,
+      name: "伪造的种子公司",
+      sourceLabel: "不可信记录",
+    };
+
+    const normalized = normalizeCompanyState({
+      version: 1,
+      customCompanies: [seedCollision, validCompany],
+      targets: [],
+    });
+    expect(normalized.customCompanies).toEqual([validCompany]);
+    expect(normalized.customCompanies.some(company => company.id === seed.id)).toBe(false);
+    expect(COMPANY_SEEDS[0]).toEqual(seed);
+    expect(JSON.stringify(COMPANY_SEEDS)).toBe(seedsBefore);
   });
 
   it("skips individual malformed records while retaining valid companies and targets", () => {

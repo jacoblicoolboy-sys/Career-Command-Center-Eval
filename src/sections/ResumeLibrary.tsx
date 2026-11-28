@@ -32,7 +32,7 @@ import { Input } from "@/components/ui/input";
 import { RESUME_FILES, RESUME_FOLDER, type ResumeFile } from "@contracts/resumes";
 import { cn } from "@/lib/utils";
 import { buildHash, safeReturnTo } from "@/features/career-flow/hashRoute";
-import { resolveEvaluationJob } from "@/features/career-flow/jobs";
+import { lookupEvaluationJob } from "@/features/career-flow/jobs";
 import { RESUME_PROFILES, resolveResume } from "@/features/career-flow/resumeProfiles";
 import type { SectionRoute } from "@/features/career-flow/types";
 
@@ -87,7 +87,8 @@ function FileIcon({ file }: { file: ResumeFile }) {
 export default function ResumeLibrary({ go, route }: { go: (id: string) => void; route: SectionRoute }) {
   const hasJobContext = route.params.has("jobId");
   const jobId = route.params.get("jobId");
-  const selectedJob = resolveEvaluationJob(jobId);
+  const jobLookup = lookupEvaluationJob(jobId);
+  const selectedJob = jobLookup.job;
   const returnTo = safeReturnTo(route.params.get("returnTo"), "#jobs");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -289,12 +290,13 @@ export default function ResumeLibrary({ go, route }: { go: (id: string) => void;
           <h3 className="mt-2 break-all text-lg font-bold text-slate-100">{selectedJob.job.company} · {selectedJob.job.title}</h3>
           <p className="mt-1 text-sm text-dim">{selectedJob.job.location || "地点未知"} · {selectedJob.source === "fixture" ? "本地评测 fixture" : "岗位快照"}</p>
           <p className="mt-2 text-xs leading-5 text-dim">搜索、筛选、预览和下载原件保持可用。匹配使用对应评测画像，不会修改原简历文件。</p>
+          {jobLookup.warning && <p role="alert" className="mt-2 rounded-md border border-warn/30 bg-warn/10 p-2 text-xs text-warn">{jobLookup.warning}</p>}
           <Button type="button" variant="outline" size="sm" data-testid="resume-back-job" onClick={() => go(returnTo)} className="mt-3 min-h-10"><ArrowLeft />返回岗位</Button>
         </section>
       )}
       {hasJobContext && !selectedJob && (
         <div role="alert" className="mb-5 rounded-lg border border-crit/30 bg-crit/10 p-4 text-sm text-crit">
-          找不到岗位关联（jobId：{jobId || "缺失"}）。简历库原有功能仍可使用，但暂时不能用于此岗位匹配。
+          {jobLookup.warning ? `岗位快照存储无法读取：${jobLookup.warning} 可返回岗位检索，改用内置 fixture。` : `找不到岗位关联（jobId：${jobId || "缺失"}）。`}简历库原有功能仍可使用，但暂时不能用于此岗位匹配。
           <div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={() => go(returnTo)}><ArrowLeft />返回来源</Button><Button type="button" variant="outline" size="sm" onClick={() => go("#jobs")}>去岗位检索</Button></div>
         </div>
       )}

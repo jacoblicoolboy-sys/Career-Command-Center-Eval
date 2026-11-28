@@ -1,6 +1,7 @@
 import type { ResumeFile } from "@contracts/resumes";
 import { describe, expect, it } from "vitest";
 import { customizationMarkdown } from "./markdown";
+import { jobEvaluationId } from "./jobs";
 import {
   createMatchReport,
   EMPTY_REPORT_STATE,
@@ -74,7 +75,8 @@ function makeFile(): ResumeFile {
 }
 
 function makeReport(id = "report-1"): MatchReport {
-  return createMatchReport(makeJob(), "job-1", makeFile(), makeProfile(), "target-1", NOW, id);
+  const job = makeJob();
+  return createMatchReport(job, jobEvaluationId(job.job), makeFile(), makeProfile(), "target-1", NOW, id);
 }
 
 function makeCustomization(
@@ -158,7 +160,7 @@ describe("report state operations", () => {
     expect(getReport(state, "missing")).toBeNull();
   });
 
-  it("upserts reports immutably, clones the new value, and replaces duplicates", () => {
+  it("appends new reports immutably and never replaces an existing ID", () => {
     const first = makeReport("report-1");
     const other = makeReport("report-2");
     const empty: ReportState = { version: 1, reports: [], customizations: {} };
@@ -170,15 +172,22 @@ describe("report state operations", () => {
     expect(withOther.reports.map(report => report.id)).toEqual(["report-2", "report-1"]);
 
     const replacement = { ...first, createdAt: "2026-11-29T00:00:00.000Z" };
-    const replaced = upsertReport(withOther, replacement);
-    expect(replaced.reports.map(report => report.id)).toEqual(["report-1", "report-2"]);
-    expect(getReport(replaced, "report-1")?.createdAt).toBe("2026-11-29T00:00:00.000Z");
+    const preserved = upsertReport(withOther, replacement);
+    expect(preserved).toBe(withOther);
+    expect(preserved.reports.map(report => report.id)).toEqual(["report-2", "report-1"]);
+    expect(getReport(preserved, "report-1")?.createdAt).toBe(NOW);
     expect(getReport(withOther, "report-1")?.createdAt).toBe(NOW);
+  });
 
-    replacement.jobSnapshot.job.title = "外部后续修改";
-    replacement.result.gaps.push("外部后续修改");
-    expect(getReport(replaced, "report-1")?.jobSnapshot.job.title).toBe("AI 平台工程师");
-    expect(getReport(replaced, "report-1")?.result.gaps).toEqual([]);
+  it("clones a newly appended report so later input mutations cannot leak in", () => {
+    const report = makeReport();
+    const state = upsertReport(EMPTY_REPORT_STATE, report);
+
+    report.jobSnapshot.job.title = "外部后续修改";
+    report.result.gaps.push("外部后续修改");
+    expect(getReport(state, report.id)?.jobSnapshot.job.title).toBe("AI 平台工程师");
+    expect(getReport(state, report.id)?.result.gaps).toEqual([]);
+    expect(EMPTY_REPORT_STATE.reports).toEqual([]);
   });
 
   it("updates customization without changing the report snapshot or previous state", () => {
@@ -298,6 +307,102 @@ describe("normalizeReportState", () => {
     expect(Object.keys(normalized.customizations).sort()).toEqual(["report-1", "report-2"]);
     expect(normalized.customizations["report-1"]).toEqual(firstCustomization);
     expect(normalized.reports[0]).toEqual(first);
+  });
+
+  it("round-trips valid first-round reports and customizations unchanged", () => {
+    const state: ReportState = {
+      version: 1,
+      reports: [makeReport("report-1"), makeReport("report-2")],
+      customizations: {
+        "report-1": makeCustomization("report-1"),
+        "report-2": makeCustomization("report-2"),
+      },
+    };
+    const persisted = JSON.parse(JSON.stringify(state)) as unknown;
+
+    expect(normalizeReportState(persisted)).toEqual(state);
+  });
+
+  it("rejects in-range tampering of totals, dimensions, evidence, and result arrays", () => {
+    const tamper = (id: string, edit: (report: MatchReport) => void): MatchReport => {
+      const report = makeReport(id);
+      edit(report);
+      return report;
+    };
+    const tampered = [
+      tamper("total", report => {
+        report.result.total = 99;
+      }),
+      tamper("score", report => {
+        report.result.dimensions.skills.score = 49;
+      }),
+      tamper("status", report => {
+        report.result.dimensions.skills.status = "unmet";
+      }),
+      tamper("evidence", report => {
+        report.result.dimensions.skills.evidence = ["伪造但格式有效的证据"];
+      }),
+      tamper("satisfied", report => {
+        report.result.satisfied.push("伪造的满足项");
+      }),
+      tamper("gaps", report => {
+        report.result.gaps.push("伪造的差距项");
+      }),
+      tamper("insufficient", report => {
+        report.result.insufficient.push("伪造的信息不足项");
+      }),
+    ];
+
+    for (const report of tampered) {
+      expect(normalizeReportState({ version: 1, reports: [report], customizations: {} }).reports).toEqual([]);
+    }
+  });
+
+  it("rejects empty or incoherent report, job, file, and profile IDs", () => {
+    const fileMismatch = makeReport("file-mismatch");
+    const profileMismatch = makeReport("profile-mismatch");
+    const invalid: MatchReport[] = [
+      { ...makeReport("empty-report-id"), id: "   " },
+      { ...makeReport("empty-job-id"), jobId: "" },
+      { ...makeReport("empty-resume-id"), resumeId: "" },
+      { ...makeReport("job-mismatch"), jobId: "job-1" },
+      { ...makeReport("resume-mismatch"), resumeId: "resume-2" },
+      {
+        ...fileMismatch,
+        resumeSnapshot: {
+          ...fileMismatch.resumeSnapshot,
+          file: { ...fileMismatch.resumeSnapshot.file, id: "resume-2" },
+        },
+      },
+      {
+        ...profileMismatch,
+        resumeSnapshot: {
+          ...profileMismatch.resumeSnapshot,
+          profile: { ...profileMismatch.resumeSnapshot.profile, resumeId: "resume-2" },
+        },
+      },
+    ];
+
+    expect(normalizeReportState({ version: 1, reports: invalid, customizations: {} }).reports).toEqual([]);
+  });
+
+  it("rejects duplicate report IDs without replacing the first valid snapshot", () => {
+    const first = makeReport("duplicate");
+    const duplicate = {
+      ...makeReport("other"),
+      id: first.id,
+      createdAt: "2026-11-29T00:00:00.000Z",
+    };
+    const unique = makeReport("unique");
+
+    const normalized = normalizeReportState({
+      version: 1,
+      reports: [first, duplicate, unique],
+      customizations: {},
+    });
+    expect(normalized.reports.map(report => report.id)).toEqual(["duplicate", "unique"]);
+    expect(normalized.reports[0]).toEqual(first);
+    expect(normalized.reports[0].createdAt).toBe(NOW);
   });
 
   it("deeply detaches normalized values from the parsed input", () => {

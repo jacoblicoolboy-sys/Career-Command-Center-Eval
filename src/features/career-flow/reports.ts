@@ -1,5 +1,6 @@
 import type { OfficialJob } from "@contracts/jobs";
 import type { ResumeFile } from "@contracts/resumes";
+import { jobEvaluationId } from "./jobs";
 import { matchJobResume } from "./matching";
 import type {
   CustomizationItem,
@@ -33,6 +34,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+
+function isNonemptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
 }
 
 function isNullableFiniteNumber(value: unknown): boolean {
@@ -162,9 +167,9 @@ function normalizeMatchResult(value: unknown): MatchResult | null {
 function normalizeReport(value: unknown): MatchReport | null {
   if (!isRecord(value) || value.version !== 1) return null;
   if (
-    typeof value.id !== "string" ||
-    typeof value.jobId !== "string" ||
-    typeof value.resumeId !== "string" ||
+    !isNonemptyString(value.id) ||
+    !isNonemptyString(value.jobId) ||
+    !isNonemptyString(value.resumeId) ||
     (value.targetId !== null && typeof value.targetId !== "string") ||
     typeof value.createdAt !== "string" ||
     value.algorithmVersion !== "weighted-v1" ||
@@ -177,6 +182,18 @@ function normalizeReport(value: unknown): MatchReport | null {
   }
   const result = normalizeMatchResult(value.result);
   if (!result) return null;
+  if (
+    value.jobId !== jobEvaluationId(value.jobSnapshot.job) ||
+    value.resumeId !== value.resumeSnapshot.file.id ||
+    value.resumeSnapshot.file.id !== value.resumeSnapshot.profile.resumeId
+  ) {
+    return null;
+  }
+
+  const jobSnapshot = clone(value.jobSnapshot);
+  const profileSnapshot = clone(value.resumeSnapshot.profile);
+  const expectedResult = matchJobResume(jobSnapshot, profileSnapshot);
+  if (JSON.stringify(result) !== JSON.stringify(expectedResult)) return null;
 
   // All nested values are cloned so normalization never aliases persisted input.
   return {
@@ -187,10 +204,10 @@ function normalizeReport(value: unknown): MatchReport | null {
     targetId: value.targetId,
     createdAt: value.createdAt,
     algorithmVersion: "weighted-v1",
-    jobSnapshot: clone(value.jobSnapshot),
+    jobSnapshot,
     resumeSnapshot: {
       file: clone(value.resumeSnapshot.file),
-      profile: clone(value.resumeSnapshot.profile),
+      profile: profileSnapshot,
     },
     result,
   };
@@ -245,10 +262,13 @@ export function normalizeReportState(value: unknown): ReportState {
   }
 
   const reports: MatchReport[] = [];
+  const reportIds = new Set<string>();
   if (Array.isArray(value.reports)) {
     for (const candidate of value.reports) {
       const report = normalizeReport(candidate);
-      if (report) reports.push(report);
+      if (!report || reportIds.has(report.id)) continue;
+      reportIds.add(report.id);
+      reports.push(report);
     }
   }
 
@@ -299,10 +319,11 @@ export function getReport(state: ReportState, reportId: string): MatchReport | n
 }
 
 export function upsertReport(state: ReportState, report: MatchReport): ReportState {
+  if (state.reports.some(item => item.id === report.id)) return state;
   const snapshot = clone(report);
   return {
     ...state,
-    reports: [snapshot, ...state.reports.filter(item => item.id !== report.id)],
+    reports: [snapshot, ...state.reports],
   };
 }
 
