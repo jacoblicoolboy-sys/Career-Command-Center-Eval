@@ -12,6 +12,7 @@ import {
   LoaderCircle,
   Search,
   ShieldCheck,
+  Sparkles,
   UploadCloud,
   XCircle,
 } from "lucide-react";
@@ -29,6 +30,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { RESUME_FILES, RESUME_FOLDER, type ResumeFile } from "@contracts/resumes";
 import { cn } from "@/lib/utils";
+import { useHashRoute, type GoFn } from "@/lib/navigation";
+import { findCachedJob } from "@/lib/careerStorage";
+import { LOCAL_JOB_SOURCE_LABEL, findFixtureJobById } from "@/data/jobFixtures";
+import type { OfficialJob } from "@contracts/jobs";
 
 type Filter = "all" | "pdf" | "word" | "image";
 type PreviewState = { file: ResumeFile; url: string; error: string; loading: boolean };
@@ -78,7 +83,15 @@ function FileIcon({ file }: { file: ResumeFile }) {
   return <FileText className="size-5" />;
 }
 
-export default function ResumeLibrary() {
+function resolveJob(jobId: string): OfficialJob | null {
+  if (!jobId) return null;
+  return findCachedJob(jobId) ?? findFixtureJobById(jobId);
+}
+
+export default function ResumeLibrary({ go }: { go: GoFn }) {
+  const { params } = useHashRoute();
+  const jobId = (params.get("jobId") ?? "").trim();
+  const linkedJob = useMemo(() => resolveJob(jobId), [jobId]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [preview, setPreview] = useState<PreviewState | null>(null);
@@ -253,6 +266,55 @@ export default function ResumeLibrary() {
         title="简历库"
         desc="近几年简历原件集中归档。保留原始文件名、格式和目录，不做内容改写；后续如何整理由你决定。"
       />
+
+      {jobId && (
+        linkedJob ? (
+          <section className="mb-5 rounded-md border border-live/35 bg-live/5 p-4" aria-label="当前岗位选择简历">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="label-tech">CURRENT JOB · 正在为岗位选择简历</p>
+                <h3 className="mt-1 break-all text-base font-bold text-slate-100">
+                  {linkedJob.company} · {linkedJob.title}
+                </h3>
+                <p className="mt-1 text-xs leading-5 text-dim">
+                  {linkedJob.location}
+                  {linkedJob.salaryRange ? ` · ${linkedJob.salaryRange}` : " · 薪资未知"}
+                  {" · "}
+                  {linkedJob.source === "local-fixture" ? LOCAL_JOB_SOURCE_LABEL : "官网岗位"}
+                  {" · "}jobId {linkedJob.id}
+                </p>
+                <p className="mt-1 text-xs text-dim">
+                  选择简历后只把 jobId 与 resumeId 传给求职助手；原简历文件不会被修改。
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => go("jobs", { jobId: linkedJob.id, returnTo: "jobs" })}>
+                  返回岗位
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => go("resumes")}>
+                  清除岗位上下文
+                </Button>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <section role="alert" className="mb-5 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <div>
+                <p className="font-semibold">未找到 jobId「{jobId}」对应的岗位记录。</p>
+                <p className="mt-1 text-xs leading-5">
+                  可能来自其他浏览器，或本地岗位缓存已被清理。你仍可浏览、预览和下载简历，但无法完成本岗位的匹配。
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => go("jobs")}>去机会检索</Button>
+              <Button size="sm" variant="ghost" onClick={() => go("resumes")}>清除参数继续浏览</Button>
+            </div>
+          </section>
+        )
+      )}
 
       <div className="panel-card mb-5 p-5 sm:p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -434,7 +496,23 @@ export default function ResumeLibrary() {
                       </div>
                     </div>
                   </div>
-                  <div className="mt-3 flex gap-2 pl-8 sm:justify-end">
+                  <div className="mt-3 flex flex-wrap gap-2 pl-8 sm:justify-end">
+                    {jobId && linkedJob && (
+                      <Button
+                        size="sm"
+                        className="min-h-11 flex-1 sm:flex-none"
+                        onClick={() =>
+                          go("careerCopilot", {
+                            view: "match",
+                            jobId: linkedJob.id,
+                            resumeId: file.id,
+                          })
+                        }
+                      >
+                        <Sparkles />
+                        用于此岗位匹配
+                      </Button>
+                    )}
                     {canPreview(file) && (
                       <Button variant="outline" size="sm" onClick={() => openPreview(file)} className="min-h-11 flex-1 sm:flex-none">
                         <ExternalLink />预览
