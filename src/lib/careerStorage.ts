@@ -240,6 +240,9 @@ export interface TargetViewState {
   priority: string;
   status: string;
   query: string;
+  noteQuery?: string;
+  tag?: string;
+  searchRange?: "all" | "never" | "today" | "7d" | "30d";
 }
 
 export const DEFAULT_TARGET_VIEW: TargetViewState = {
@@ -271,6 +274,11 @@ export function loadTargetView(
       priority: asString(parsed.priority),
       status: asString(parsed.status),
       query: asString(parsed.query),
+      ...(typeof parsed.noteQuery === "string" ? { noteQuery: parsed.noteQuery } : {}),
+      ...(typeof parsed.tag === "string" ? { tag: parsed.tag } : {}),
+      ...(["all", "never", "today", "7d", "30d"].includes(asString(parsed.searchRange))
+        ? { searchRange: asString(parsed.searchRange) as TargetViewState["searchRange"] }
+        : {}),
     };
   } catch {
     return { ...DEFAULT_TARGET_VIEW };

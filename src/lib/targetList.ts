@@ -80,6 +80,7 @@ const PERSONAL_FIELDS = [
   "customIndustry",
   "customDirection",
   "customWebsite",
+  "lastSearchedAt",
 ] as const;
 
 export function updateTargetItem(
@@ -95,6 +96,7 @@ export function updateTargetItem(
       | "customIndustry"
       | "customDirection"
       | "customWebsite"
+      | "lastSearchedAt"
     >
   >,
   nowISO: string,
@@ -168,18 +170,42 @@ export function targetDisplay(item: TargetListItem): TargetDisplay {
   };
 }
 
+export type TargetSearchRange = "all" | "never" | "today" | "7d" | "30d";
+
 export interface TargetListFilters {
   industry?: string;
   direction?: string;
   companyType?: string;
   priority?: string;
   status?: string;
+  query?: string;
+  tag?: string;
+  searchRange?: TargetSearchRange;
+  /** 测试可注入固定当前时间；默认使用真实当前时间。 */
+  now?: number;
+}
+
+function searchTime(value: string | undefined): number | null {
+  if (!value) return null;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : null;
 }
 
 export function filterTargetItems(
   items: TargetListItem[],
   filters: TargetListFilters,
 ): TargetListItem[] {
+  const query = filters.query?.trim().toLocaleLowerCase("zh-CN") || "";
+  const tag = filters.tag?.trim().toLocaleLowerCase("zh-CN") || "";
+  const now = filters.now ?? Date.now();
+  const todayStart = new Date(now);
+  todayStart.setHours(0, 0, 0, 0);
+  const cutoffs: Partial<Record<TargetSearchRange, number>> = {
+    today: todayStart.getTime(),
+    "7d": now - 7 * 24 * 60 * 60 * 1000,
+    "30d": now - 30 * 24 * 60 * 60 * 1000,
+  };
+
   return items.filter(item => {
     const display = targetDisplay(item);
     if (filters.industry && display.industry !== filters.industry) return false;
@@ -188,8 +214,34 @@ export function filterTargetItems(
     if (filters.companyType === "growth" && display.companyType !== "成长／潜力观察公司") return false;
     if (filters.priority && item.priority !== filters.priority) return false;
     if (filters.status && item.status !== filters.status) return false;
+
+    const haystack = `${item.companyName} ${item.note} ${item.tags.join(" ")}`.toLocaleLowerCase("zh-CN");
+    if (query && !haystack.includes(query)) return false;
+    if (tag && !item.tags.some(value => value.toLocaleLowerCase("zh-CN").includes(tag))) return false;
+
+    const range = filters.searchRange ?? "all";
+    const lastSearch = searchTime(item.lastSearchedAt);
+    if (range === "never" && lastSearch !== null) return false;
+    if (range !== "all" && range !== "never") {
+      const cutoff = cutoffs[range];
+      if (lastSearch === null || cutoff === undefined || lastSearch < cutoff) return false;
+    }
     return true;
   });
+}
+
+export function dateTimeToLocalInput(value: string | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (input: number) => String(input).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function localInputToIso(value: string): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
 export function parseTags(text: string): string[] {
