@@ -69,6 +69,12 @@ describe("target list operations", () => {
     expect(searched.target?.notes).toBe("保留这段备注");
     expect(searched.target?.tags).toEqual(["重点", "游戏"]);
 
+    const corrected = updateTargetInList(searched.targets, added.target.id, {
+      lastSearchedAt: "2026-11-28T11:30:00.000Z",
+    });
+    expect(corrected[0].lastSearchedAt).toBe("2026-11-28T11:30:00.000Z");
+    expect(corrected[0].notes).toBe("保留这段备注");
+
     const pending = updateTargetInList(edited, added.target.id, { status: "pending" });
     const searchedPending = markTargetSearchStarted(pending, added.target.id, "2026-11-28T10:00:00.000Z");
     expect(searchedPending.target?.status).toBe("searched");
@@ -140,6 +146,41 @@ describe("storage corruption and availability", () => {
     const saved = saveTargets([], storage);
     expect(saved.ok).toBe(false);
     expect(saved.warning).toContain("刷新后可能丢失");
+  });
+
+  it("restores unversioned and v0 lists while filling missing target fields", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(CAREER_FLOW_KEYS.targets, JSON.stringify([{ id: "legacy-1", companyId: "company-1", notes: "旧备注" }]));
+    const unversioned = loadTargets(storage);
+    expect(unversioned.items[0]).toMatchObject({
+      id: "legacy-1",
+      companyId: "company-1",
+      notes: "旧备注",
+      priority: "medium",
+      status: "pending",
+      tags: [],
+    });
+    expect(unversioned.warning).toContain("无版本号");
+
+    storage.setItem(CAREER_FLOW_KEYS.targets, JSON.stringify({
+      version: 0,
+      data: [{ id: "legacy-2", companyId: "company-2", priority: "high" }],
+    }));
+    const v0 = loadTargets(storage);
+    expect(v0.items[0]).toMatchObject({ id: "legacy-2", priority: "high", status: "pending", notes: "" });
+    expect(v0.warning).toContain("v0");
+  });
+
+  it("accepts a legacy report without schemaVersion and fills editable fields", () => {
+    const storage = new MemoryStorage();
+    const report = createMatchReport(makeJob(), makeResume(), { id: "report-old", generatedAt: "2026-11-28T08:00:00.000Z" });
+    const legacy = { ...report } as Record<string, unknown>;
+    delete legacy.schemaVersion;
+    delete legacy.customSummary;
+    delete legacy.supplement;
+    storage.setItem(CAREER_FLOW_KEYS.reports, JSON.stringify({ version: 1, data: [legacy] }));
+    const loaded = loadReports(storage);
+    expect(loaded.items[0]).toMatchObject({ id: "report-old", customSummary: "", supplement: "" });
   });
 
   it("does not let one malformed report discard a valid historical report", () => {

@@ -130,6 +130,21 @@ describe("report snapshots and export", () => {
     expect(report.score).toBe(100);
   });
 
+  it("escapes special Markdown from current edits and handles empty editable fields", () => {
+    const report = createMatchReport(makeJob(), makeResume(), { id: "report-markdown-special" });
+    report.customizations[0].checked = true;
+    report.customizations[0].text = "第一行\n# 不是标题 *重点* [链接](https://example.invalid)";
+    report.customSummary = "";
+    report.supplement = "补充第一行\n- 不是列表\n> 不是引用";
+    const markdown = reportToMarkdown(report);
+
+    expect(markdown).toContain("- [x] 第一行<br>\\# 不是标题 \\*重点\\* \\[链接\\](https://example.invalid)");
+    expect(markdown).toContain("## 定制摘要\n\n未填写");
+    expect(markdown).toContain("补充第一行\n\\- 不是列表\n\\> 不是引用");
+    expect(markdown).not.toContain("\n# 不是标题");
+    expect(markdown).not.toContain("\n- 不是列表");
+  });
+
   it("exports required job, resume, time, summary, customization and supplement fields", () => {
     const report = createMatchReport(makeJob(), makeResume(), {
       id: "report-export",

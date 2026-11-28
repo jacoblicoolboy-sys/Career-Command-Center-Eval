@@ -75,10 +75,24 @@ function readVersioned(
 
   try {
     const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (Array.isArray(parsed)) {
+      return {
+        status: "ok",
+        value: parsed,
+        warning: "检测到无版本号的旧版本地列表，已尝试恢复；下次保存时会写入 v1 格式。",
+      };
+    }
+    if (!parsed || typeof parsed !== "object") {
       return { status: "corrupt", value: null, warning: "本地数据格式损坏，已使用空列表；损坏内容未被主动删除。" };
     }
     const envelope = parsed as { version?: unknown; data?: unknown };
+    if (envelope.version === 0) {
+      return {
+        status: "ok",
+        value: envelope.data,
+        warning: "已读取 v0 本地数据并补齐可用字段；下次保存时会迁移为 v1。",
+      };
+    }
     if (envelope.version !== CAREER_FLOW_STORAGE_VERSION) {
       return {
         status: "version",
@@ -117,10 +131,11 @@ export function readCollection<T>(
       discarded += 1;
     }
   }
+  const discardWarning = discarded ? `已忽略 ${discarded} 条损坏或缺少关联 ID 的记录，其余有效记录仍可使用。` : "";
   return {
     items,
     status: discarded ? "invalid" : "ok",
-    warning: discarded ? `已忽略 ${discarded} 条损坏或缺少关联 ID 的记录，其余有效记录仍可使用。` : "",
+    warning: [raw.warning, discardWarning].filter(Boolean).join(" "),
     discarded,
   };
 }
@@ -312,7 +327,7 @@ function sanitizeCustomization(value: unknown): CustomizationItem | null {
 export function sanitizeReport(value: unknown): MatchReport | null {
   const item = record(value);
   if (
-    !item || item.schemaVersion !== 1 ||
+    !item || (item.schemaVersion !== 1 && item.schemaVersion !== undefined) ||
     typeof item.id !== "string" || !item.id ||
     typeof item.jobId !== "string" || !item.jobId ||
     typeof item.resumeId !== "string" || !item.resumeId ||
@@ -329,8 +344,8 @@ export function sanitizeReport(value: unknown): MatchReport | null {
           !dimension || typeof dimension.key !== "string" ||
           !DIMENSION_KEYS.includes(dimension.key as MatchReport["dimensions"][number]["key"]) ||
           typeof dimension.label !== "string" ||
-          typeof dimension.weight !== "number" ||
-          typeof dimension.score !== "number"
+          typeof dimension.weight !== "number" || !Number.isFinite(dimension.weight) ||
+          typeof dimension.score !== "number" || !Number.isFinite(dimension.score)
         ) return [];
         const key = dimension.key as MatchReport["dimensions"][number]["key"];
         const score = Math.max(0, Math.min(100, Math.round(dimension.score)));
@@ -472,7 +487,7 @@ export function addTargetToList(
 export function updateTargetInList(
   targets: TargetCompany[],
   targetId: string,
-  patch: Partial<Pick<TargetCompany, "priority" | "status" | "notes" | "tags">>,
+  patch: Partial<Pick<TargetCompany, "priority" | "status" | "notes" | "tags" | "lastSearchedAt">>,
 ): TargetCompany[] {
   return targets.map(target => target.id === targetId ? { ...target, ...patch } : target);
 }

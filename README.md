@@ -29,7 +29,7 @@ npm run dev
 
 这是模块之间的关联流程，不是统一求职总览。各模块仍可从原有导航独立进入：
 
-1. **目标公司**（`#companies`）：发现公司、我的名单两个视图；公开目录与个人名单分离。
+1. **目标公司**（`#companies`）：发现公司、我的名单两个视图；公开目录与个人名单分离。名单支持优先级、状态、备注、标签、行业及最近检索时间筛选，检索时间可由实际检索自动更新，也可手动校正。
 2. **机会检索**（`#jobs`）：从名单带入公司名和 `targetId`，继续使用原官网检索、收藏和投递状态。实际发起检索才记录时间，跳转本身不代表获得岗位。
 3. **简历库**（`#resumes?jobId=...`）：保留搜索、筛选、预览和下载；确认后携带 `jobId + resumeId` 进入求职助手。
 4. **求职助手**（`#careerCopilot?jobId=...&resumeId=...`）：生成确定性匹配报告，保存岗位／简历快照，编辑定制事项、摘要和补充说明，并导出 Markdown。原有简历定制 iframe 保留在“原有简历定制助手”页签。
@@ -46,7 +46,7 @@ npm run dev
 
 ### 本地存储版本
 
-新增存储统一使用 `{ "version": 1, "data": ... }` 信封，版本常量为 `CAREER_FLOW_STORAGE_VERSION = 1`（`src/lib/careerFlowStore.ts`）。读取时区分空数据、损坏 JSON、版本不支持、非数组和存储不可用；单条异常记录会被忽略并提示，其余有效记录继续恢复。
+新增存储统一使用 `{ "version": 1, "data": ... }` 信封，版本常量为 `CAREER_FLOW_STORAGE_VERSION = 1`（`src/lib/careerFlowStore.ts`）。无版本数组和 v0 列表会在读取时尝试迁移并补齐缺失字段，下次保存写入 v1；无法识别的高版本、损坏 JSON、非数组和存储不可用会明确提示且不覆盖原数据。单条异常记录会被忽略并提示，其余有效记录继续恢复。
 
 | 用途 | localStorage 键 |
 |---|---|
@@ -67,7 +67,7 @@ npm run dev
 npm run test:career-flow:browser
 ```
 
-脚本使用独立浏览器上下文验证路径 A／B、自定义公司、刷新、无效 ID、重复待办、Markdown 下载和 390px 移动视口，截图与 JSON 证据默认写入 `/tmp/career-flow-artifacts`。可用 `CAREER_FLOW_BASE_URL` 和 `CAREER_FLOW_ARTIFACTS` 修改地址与输出目录。
+脚本分别运行路径 A／B 的独立浏览器会话，验证自定义公司、刷新、无效 ID、重复待办、Markdown 下载和移动视口，截图与 `verification-A.json`／`verification-B.json` 证据默认写入 `/tmp/career-flow-artifacts`。可用 `CAREER_FLOW_BASE_URL` 和 `CAREER_FLOW_ARTIFACTS` 修改地址与输出目录；设置 `CAREER_FLOW_BROWSER_URL=http://127.0.0.1:9222` 可复用已有 Chromium 调试会话。
 
 ## 验证
 

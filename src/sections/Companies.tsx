@@ -32,7 +32,6 @@ import {
 import {
   COMPANY_DIRECTORY_SOURCE,
   COMPANY_DIRECTORY_UPDATED_AT,
-  COMPANY_INDUSTRIES,
   COMPANY_SEEDS,
   searchCompanyDirectory,
 } from "@/data/companies";
@@ -48,6 +47,12 @@ import {
   saveTargets,
   updateTargetInList,
 } from "@/lib/careerFlowStore";
+import {
+  dateTimeToLocalInput,
+  filterTargetCompanies,
+  localInputToIso,
+  type TargetSearchRange,
+} from "@/lib/targetFilters";
 import type { SectionProps } from "./types";
 
 const TYPE_LABELS: Record<CompanyType, string> = {
@@ -87,7 +92,7 @@ function ExternalCompanyLink({ href, children }: { href?: string; children: Reac
 interface TargetCardProps {
   target: TargetCompany;
   company?: Company;
-  onPatch: (id: string, patch: Partial<Pick<TargetCompany, "priority" | "status" | "notes" | "tags">>) => void;
+  onPatch: (id: string, patch: Partial<Pick<TargetCompany, "priority" | "status" | "notes" | "tags" | "lastSearchedAt">>) => void;
   onRemove: (id: string) => void;
   onSearch: (company: Company | undefined, target: TargetCompany) => void;
 }
@@ -178,6 +183,17 @@ function TargetCard({ target, company, onPatch, onRemove, onSearch }: TargetCard
             className="mt-1 h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-slate-800 placeholder:text-slate-400"
           />
         </label>
+        <label className="text-xs text-dim">
+          最近检索时间（可手动校正）
+          <input
+            type="datetime-local"
+            aria-label={`${companyName} 最近检索时间`}
+            value={dateTimeToLocalInput(target.lastSearchedAt)}
+            onChange={event => onPatch(target.id, { lastSearchedAt: localInputToIso(event.target.value) })}
+            className="mt-1 h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-slate-800"
+          />
+          <span className="mt-1 block text-[11px] leading-4 text-dim">实际发起检索时自动更新；清空可标记为尚未发起。</span>
+        </label>
       </div>
       <label className="mt-4 block text-xs text-dim">
         个人备注（只写入我的名单，不修改公共公司目录）
@@ -214,6 +230,11 @@ export default function Companies({ go, params }: SectionProps) {
   const [listIndustry, setListIndustry] = useState(params.get("listIndustry") || "");
   const [listPriority, setListPriority] = useState(params.get("priority") || "");
   const [listStatus, setListStatus] = useState(params.get("status") || "");
+  const [listTag, setListTag] = useState(params.get("tag") || "");
+  const [listSearchRange, setListSearchRange] = useState<TargetSearchRange>(() => {
+    const value = params.get("searched");
+    return value === "never" || value === "today" || value === "7d" || value === "30d" ? value : "all";
+  });
 
   const [customName, setCustomName] = useState(nameQuery);
   const [customIndustry, setCustomIndustry] = useState("");
@@ -229,6 +250,8 @@ export default function Companies({ go, params }: SectionProps) {
     [customCompanies],
   );
   const companyMap = useMemo(() => new Map(allCompanies.map(company => [company.id, company])), [allCompanies]);
+  const industryOptions = useMemo(() => [...new Set(allCompanies.map(company => company.industry))]
+    .sort((a, b) => a.localeCompare(b, "zh-CN")), [allCompanies]);
   const targetCompanyIds = useMemo(() => new Set(targets.map(target => target.companyId)), [targets]);
 
   const discovered = useMemo(() => searchCompanyDirectory(allCompanies, nameQuery, {
@@ -244,16 +267,14 @@ export default function Companies({ go, params }: SectionProps) {
     if (canCreateCustom) setCustomName(nameQuery);
   }, [canCreateCustom, nameQuery]);
 
-  const filteredTargets = useMemo(() => targets.filter(target => {
-    const company = companyMap.get(target.companyId);
-    const haystack = `${company?.name || ""} ${target.notes} ${target.tags.join(" ")}`.toLocaleLowerCase("zh-CN");
-    return (
-      (!listQuery.trim() || haystack.includes(listQuery.trim().toLocaleLowerCase("zh-CN"))) &&
-      (!listIndustry || company?.industry === listIndustry) &&
-      (!listPriority || target.priority === listPriority) &&
-      (!listStatus || target.status === listStatus)
-    );
-  }), [targets, companyMap, listQuery, listIndustry, listPriority, listStatus]);
+  const filteredTargets = useMemo(() => filterTargetCompanies(targets, allCompanies, {
+    query: listQuery,
+    industry: listIndustry,
+    priority: listPriority,
+    status: listStatus,
+    tag: listTag,
+    searchRange: listSearchRange,
+  }), [targets, allCompanies, listQuery, listIndustry, listPriority, listStatus, listTag, listSearchRange]);
 
   const contextQuery = useMemo(() => {
     const query = new URLSearchParams({ view });
@@ -262,6 +283,8 @@ export default function Companies({ go, params }: SectionProps) {
       if (listIndustry) query.set("listIndustry", listIndustry);
       if (listPriority) query.set("priority", listPriority);
       if (listStatus) query.set("status", listStatus);
+      if (listTag) query.set("tag", listTag);
+      if (listSearchRange !== "all") query.set("searched", listSearchRange);
     } else {
       if (nameQuery) query.set("q", nameQuery);
       if (industry) query.set("industry", industry);
@@ -269,7 +292,7 @@ export default function Companies({ go, params }: SectionProps) {
       if (companyType) query.set("type", companyType);
     }
     return query.toString();
-  }, [view, listQuery, listIndustry, listPriority, listStatus, nameQuery, industry, direction, companyType]);
+  }, [view, listQuery, listIndustry, listPriority, listStatus, listTag, listSearchRange, nameQuery, industry, direction, companyType]);
 
   useEffect(() => {
     if (!window.location.hash.startsWith("#companies")) return;
@@ -304,7 +327,7 @@ export default function Companies({ go, params }: SectionProps) {
     reportSave(saveTargets(next));
   }
 
-  function patchTarget(targetId: string, patch: Partial<Pick<TargetCompany, "priority" | "status" | "notes" | "tags">>) {
+  function patchTarget(targetId: string, patch: Partial<Pick<TargetCompany, "priority" | "status" | "notes" | "tags" | "lastSearchedAt">>) {
     persistTargets(updateTargetInList(targets, targetId, patch));
   }
 
@@ -479,8 +502,7 @@ export default function Companies({ go, params }: SectionProps) {
                 行业
                 <select value={industry} onChange={event => setIndustry(event.target.value)} aria-label="按行业筛选公司" className="mt-1 h-10 w-full rounded-md border border-line bg-white px-2 text-sm text-slate-800">
                   <option value="">全部行业</option>
-                  {COMPANY_INDUSTRIES.map(item => <option key={item} value={item}>{item}</option>)}
-                  {customCompanies.some(company => company.industry === "行业待补充") && <option value="行业待补充">行业待补充</option>}
+                  {industryOptions.map(item => <option key={item} value={item}>{item}</option>)}
                 </select>
               </label>
               <label className="text-xs text-dim">
@@ -594,7 +616,15 @@ export default function Companies({ go, params }: SectionProps) {
                       <Button size="sm" variant={added ? "secondary" : "default"} disabled={added} onClick={() => addCompany(company)} aria-label={`将 ${company.name} 加入目标名单`}>
                         {added ? <Check className="size-4" /> : <Plus className="size-4" />}{added ? "已在名单" : "加入目标名单"}
                       </Button>
-                      {added && target && <Button size="sm" variant="outline" onClick={() => { setView("list"); setListQuery(company.name); }}>查看名单条目</Button>}
+                      {added && target && <Button size="sm" variant="outline" onClick={() => {
+                        setView("list");
+                        setListQuery(company.name);
+                        setListIndustry("");
+                        setListPriority("");
+                        setListStatus("");
+                        setListTag("");
+                        setListSearchRange("all");
+                      }}>查看名单条目</Button>}
                       <Button size="sm" variant="outline" onClick={() => goToJobs(company, target)} aria-label={`去 ${company.name} 职位检索`}>
                         <Search className="size-4" />去职位检索
                       </Button>
@@ -620,14 +650,14 @@ export default function Companies({ go, params }: SectionProps) {
       ) : (
         <>
           <section className="panel-card mb-5 p-4 sm:p-5" aria-label="我的名单筛选">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="text-xs text-dim">搜索名单
-                <Input value={listQuery} onChange={event => setListQuery(event.target.value)} placeholder="公司、备注或标签" className="mt-1 h-10 bg-white" aria-label="搜索我的名单" />
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="text-xs text-dim">公司／备注关键词
+                <Input value={listQuery} onChange={event => setListQuery(event.target.value)} placeholder="公司名或个人备注" className="mt-1 h-10 bg-white" aria-label="搜索我的名单" />
               </label>
               <label className="text-xs text-dim">行业
                 <select value={listIndustry} onChange={event => setListIndustry(event.target.value)} aria-label="按行业筛选名单" className="mt-1 h-10 w-full rounded-md border border-line bg-white px-2 text-sm text-slate-800">
                   <option value="">全部行业</option>
-                  {COMPANY_INDUSTRIES.map(item => <option key={item} value={item}>{item}</option>)}
+                  {industryOptions.map(item => <option key={item} value={item}>{item}</option>)}
                 </select>
               </label>
               <label className="text-xs text-dim">优先级
@@ -642,10 +672,22 @@ export default function Companies({ go, params }: SectionProps) {
                   {TARGET_STATUSES.map(item => <option key={item} value={item}>{TARGET_STATUS_LABELS[item]}</option>)}
                 </select>
               </label>
+              <label className="text-xs text-dim">标签
+                <Input value={listTag} onChange={event => setListTag(event.target.value)} placeholder="如：重点、AI 应用" className="mt-1 h-10 bg-white" aria-label="按标签筛选名单" />
+              </label>
+              <label className="text-xs text-dim">最近检索
+                <select value={listSearchRange} onChange={event => setListSearchRange(event.target.value as TargetSearchRange)} aria-label="按最近检索时间筛选名单" className="mt-1 h-10 w-full rounded-md border border-line bg-white px-2 text-sm text-slate-800">
+                  <option value="all">全部时间</option>
+                  <option value="never">尚未发起</option>
+                  <option value="today">今天</option>
+                  <option value="7d">最近 7 天</option>
+                  <option value="30d">最近 30 天</option>
+                </select>
+              </label>
             </div>
             <div className="mt-3 flex items-center justify-between gap-2 text-xs text-dim">
               <span>显示 {filteredTargets.length} / {targets.length} 条 · 修改自动保存在本机</span>
-              <button type="button" className="min-h-9 px-2 text-live hover:underline" onClick={() => { setListQuery(""); setListIndustry(""); setListPriority(""); setListStatus(""); }}>清空名单筛选</button>
+              <button type="button" className="min-h-9 px-2 text-live hover:underline" onClick={() => { setListQuery(""); setListIndustry(""); setListPriority(""); setListStatus(""); setListTag(""); setListSearchRange("all"); }}>清空名单筛选</button>
             </div>
           </section>
 

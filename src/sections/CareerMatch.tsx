@@ -124,7 +124,7 @@ function ReportView({
       <section className="panel-card mb-5 overflow-hidden">
         <div className="border-b border-line px-5 py-4">
           <h3 className="text-base font-bold text-slate-100">四维计分依据</h3>
-          <p className="mt-1 text-xs text-dim">权重：技能 50% · 经验 20% · 薪资 15% · 地点 15%。未知维度按 50 分中性值并列入信息不足。</p>
+          <p className="mt-1 text-xs text-dim">权重：技能 50% · 经验 20% · 薪资 15% · 地点 15%。未知维度按 50 分中性值并列入信息不足；窄屏可在表格内横向滚动查看依据。</p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] border-collapse text-left text-sm">
@@ -156,7 +156,7 @@ function ReportView({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-slate-100">定制事项</h3>
-            <p className="mt-1 text-xs text-dim">根据差距生成，可勾选并直接编辑；请只保留真实经历，不虚构技能、年限或数字。</p>
+            <p className="mt-1 text-xs text-dim">根据差距生成，可勾选并直接编辑，修改自动保存到本机；请只保留真实经历，不虚构技能、年限或数字。</p>
           </div>
           <Tag tone="safe">{report.customizations.filter(item => item.checked).length}/{report.customizations.length} 已勾选</Tag>
         </div>
@@ -222,13 +222,18 @@ export default function CareerMatch({ go, params }: SectionProps) {
   const [reports, setReports] = useState<MatchReport[]>(initial.reports.items);
   const [storageWarning, setStorageWarning] = useState([initial.reports.warning, initial.jobs.warning].filter(Boolean).join(" "));
   const [actionNotice, setActionNotice] = useState(params.get("created") === "1" ? "匹配报告已生成并保存在当前浏览器。" : "");
-  const reportId = params.get("reportId");
-  const jobId = params.get("jobId");
-  const resumeId = params.get("resumeId");
+  const reportContextRequested = params.has("reportId");
+  const jobContextRequested = params.has("jobId");
+  const resumeContextRequested = params.has("resumeId");
+  const hasJobOrResumeContext = jobContextRequested || resumeContextRequested;
+  const hasAnyFlowContext = reportContextRequested || hasJobOrResumeContext;
+  const reportId = params.get("reportId") || null;
+  const jobId = params.get("jobId") || null;
+  const resumeId = params.get("resumeId") || null;
   const selectedReport = reports.find(report => report.id === reportId);
   const requestedJob = findJobById(jobId, initial.jobs.items, reports);
   const requestedResume = getResumeProfile(resumeId);
-  const missingReport = Boolean(reportId) && !selectedReport;
+  const missingReport = reportContextRequested && !selectedReport;
 
   function persistReports(next: MatchReport[]) {
     setReports(next);
@@ -297,7 +302,7 @@ export default function CareerMatch({ go, params }: SectionProps) {
             </div>
           )}
 
-          {!reportId && (jobId || resumeId) && (
+          {!reportContextRequested && hasJobOrResumeContext && (
             <section className="panel-card mb-5 p-5 sm:p-6">
               <h3 className="text-base font-bold text-slate-100">确认本次匹配输入</h3>
               {(!jobId || !resumeId) ? (
@@ -342,7 +347,7 @@ export default function CareerMatch({ go, params }: SectionProps) {
             </section>
           )}
 
-          {!jobId && !resumeId && !reportId && (
+          {!hasAnyFlowContext && (
             <section className="mb-5 grid gap-3 sm:grid-cols-3">
               <div className="panel-card p-4"><p className="text-xs text-dim">1 · 岗位</p><p className="mt-1 text-sm font-semibold text-slate-200">从机会检索选择</p><Button variant="link" size="sm" className="mt-2 px-0" onClick={() => go("jobs")}>去岗位检索<ArrowRight className="size-4" /></Button></div>
               <div className="panel-card p-4"><p className="text-xs text-dim">2 · 简历</p><p className="mt-1 text-sm font-semibold text-slate-200">在简历库确认匹配</p><Button variant="link" size="sm" className="mt-2 px-0" onClick={() => go("resumes")}>去简历库<ArrowRight className="size-4" /></Button></div>

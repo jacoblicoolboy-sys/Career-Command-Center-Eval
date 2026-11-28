@@ -574,16 +574,26 @@ export function createMatchReport(
   };
 }
 
-function markdownCell(value: unknown): string {
+function markdownText(value: unknown): string {
   return String(value ?? "")
-    .replace(/\r?\n/g, "<br>")
-    .replace(/\|/g, "\\|");
+    .replace(/\r\n?/g, "\n")
+    .replace(/\\/g, "\\\\")
+    .replace(/([`*_\[\]<>#>])/g, "\\$1")
+    .replace(/^(\s*)([-+])(?=\s)/gm, "$1\\$2");
+}
+
+function markdownInline(value: unknown): string {
+  return markdownText(value).replace(/\n/g, "<br>");
+}
+
+function markdownCell(value: unknown): string {
+  return markdownInline(value).replace(/\|/g, "\\|");
 }
 
 function markdownList(items: MatchEvidence[], status: EvidenceStatus): string {
   const filtered = items.filter(item => item.status === status);
   return filtered.length
-    ? filtered.map(item => `- [${DIMENSION_LABELS[item.dimension]}] ${item.text}`).join("\n")
+    ? filtered.map(item => `- [${DIMENSION_LABELS[item.dimension]}] ${markdownInline(item.text)}`).join("\n")
     : "- 无";
 }
 
@@ -591,35 +601,35 @@ export function reportToMarkdown(report: MatchReport): string {
   const checked = report.customizations.filter(item => item.checked);
   const unchecked = report.customizations.filter(item => !item.checked);
   const customizationLines = [
-    ...checked.map(item => `- [x] ${item.text}`),
-    ...unchecked.map(item => `- [ ] ${item.text}`),
+    ...checked.map(item => `- [x] ${markdownInline(item.text)}`),
+    ...unchecked.map(item => `- [ ] ${markdownInline(item.text)}`),
   ].join("\n");
 
   return [
-    `# ${report.job.company} · ${report.job.title} 匹配与定制说明`,
+    `# ${markdownInline(report.job.company)} · ${markdownInline(report.job.title)} 匹配与定制说明`,
     "",
     "> 本地评测数据：由确定性规则根据岗位与人工维护的简历摘要生成，不是大模型分析，也不代表录用概率。报告使用生成时快照，后续修改不会改写历史。",
     "",
     "## 基本信息",
     "",
-    `- 岗位：${report.job.company} / ${report.job.title}`,
-    `- 岗位 ID：${report.jobId}`,
-    `- 简历：${report.resume.name}`,
-    `- 简历 ID：${report.resumeId}`,
-    `- 报告 ID：${report.id}`,
-    `- 生成时间：${report.generatedAt}`,
+    `- 岗位：${markdownInline(report.job.company)} / ${markdownInline(report.job.title)}`,
+    `- 岗位 ID：${markdownInline(report.jobId)}`,
+    `- 简历：${markdownInline(report.resume.name)}`,
+    `- 简历 ID：${markdownInline(report.resumeId)}`,
+    `- 报告 ID：${markdownInline(report.id)}`,
+    `- 生成时间：${markdownInline(report.generatedAt)}`,
     `- 匹配总分：${report.score}/100`,
     "",
     "## 匹配摘要",
     "",
-    report.summary,
+    markdownText(report.summary),
     "",
     "## 四维结果",
     "",
     "| 维度 | 权重 | 得分 | 加权贡献 | 依据 |",
     "| --- | ---: | ---: | ---: | --- |",
     ...report.dimensions.map(item =>
-      `| ${item.label} | ${item.weight}% | ${item.score} | ${item.weightedScore} | ${markdownCell(item.summary)} |`,
+      `| ${markdownCell(item.label)} | ${item.weight}% | ${item.score} | ${item.weightedScore} | ${markdownCell(item.summary)} |`,
     ),
     "",
     "## 已满足项",
@@ -640,11 +650,11 @@ export function reportToMarkdown(report: MatchReport): string {
     "",
     "## 定制摘要",
     "",
-    report.customSummary || "未填写",
+    report.customSummary ? markdownText(report.customSummary) : "未填写",
     "",
     "## 补充说明",
     "",
-    report.supplement || "无",
+    report.supplement ? markdownText(report.supplement) : "无",
     "",
   ].join("\n");
 }

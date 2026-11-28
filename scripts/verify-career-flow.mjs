@@ -1,25 +1,42 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
 
 const baseUrl = process.env.CAREER_FLOW_BASE_URL || "http://127.0.0.1:3000";
 const chromePath = process.env.CHROME_PATH || "/usr/local/bin/chromium";
 const artifacts = process.env.CAREER_FLOW_ARTIFACTS || "/tmp/career-flow-artifacts";
+const flow = process.argv[2] === "B" ? "B" : "A";
 await mkdir(artifacts, { recursive: true });
 const downloads = path.join(artifacts, `downloads-${Date.now()}`);
 await mkdir(downloads, { recursive: true });
+if (process.env.CAREER_FLOW_BROWSER_URL) {
+  await chmod(artifacts, 0o777).catch(() => undefined);
+  await chmod(downloads, 0o777).catch(() => undefined);
+}
 
-const browser = await puppeteer.launch({
-  executablePath: chromePath,
-  headless: true,
-  args: ["--no-sandbox", "--disable-dev-shm-usage"],
-});
+const browserUrl = process.env.CAREER_FLOW_BROWSER_URL || "";
+const ownsBrowser = !browserUrl;
+const browser = ownsBrowser
+  ? await puppeteer.launch({
+      executablePath: chromePath,
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    })
+  : await puppeteer.connect({ browserURL: browserUrl, defaultViewport: null });
 const evidence = [];
 const pageErrors = [];
+let markdownFiles = [];
+
+function record(text) {
+  evidence.push(text);
+  console.log(`STEP ${text}`);
+}
 
 function watch(page, name) {
   page.on("pageerror", error => pageErrors.push(`${name}: ${error.message}`));
+  page.on("crash", () => console.log(`PAGE CRASH ${name}`));
+  page.on("close", () => console.log(`PAGE CLOSE ${name}`));
 }
 
 async function open(page, hash) {
@@ -39,6 +56,12 @@ async function open(page, hash) {
     await screenshot(page, "open-failure.png");
     throw error;
   }
+}
+
+async function resetEvalStorage(page) {
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForSelector("header", { timeout: 30000 });
 }
 
 async function waitText(page, text, timeout = 30000) {
@@ -74,7 +97,9 @@ async function setNativeValue(page, selector, value) {
   await page.$eval(selector, (element, next) => {
     const prototype = element instanceof HTMLTextAreaElement
       ? HTMLTextAreaElement.prototype
-      : HTMLInputElement.prototype;
+      : element instanceof HTMLSelectElement
+        ? HTMLSelectElement.prototype
+        : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(element, next);
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
@@ -119,13 +144,15 @@ async function clickCardButton(page, company, text) {
 }
 
 try {
-  const contextA = await browser.createBrowserContext();
+  const contextA = ownsBrowser ? await browser.createBrowserContext() : browser.defaultBrowserContext();
   const page = await contextA.newPage();
   watch(page, "path-a");
   await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
 
+  if (flow === "A") {
   // Path A: known company, direct job search without adding it to the target list.
   await open(page, "#companies?view=discover");
+  await resetEvalStorage(page);
   await page.waitForSelector('input[aria-label="搜索本地公司目录"]');
   await page.type('input[aria-label="搜索本地公司目录"]', "米哈游");
   await page.waitForSelector('[data-company-id="mihoyo"]');
@@ -133,7 +160,7 @@ try {
   await page.waitForFunction(() => location.hash.startsWith("#jobs?"));
   assert.equal(await page.$eval("#job-company", element => element.value), "米哈游");
   assert.ok(page.url().includes("from=companies"));
-  evidence.push("A1 known company fills job search and keeps return context");
+  record("A1 known company fills job search and keeps return context");
 
   await clickText(page, "加载本地评测岗位");
   await waitText(page, "以下 3 个岗位是可维护的虚构 fixture");
@@ -146,7 +173,7 @@ try {
   await page.waitForFunction(() => location.hash.startsWith("#careerCopilot?"));
   await waitText(page, "确认本次匹配输入");
   assert.ok(page.url().includes("resumeId=resume-"));
-  evidence.push("A2 jobId and resumeId are carried into assistant");
+  record("A2 jobId and resumeId are carried into assistant");
 
   await clickText(page, "生成确定性匹配报告");
   await waitText(page, "四维计分依据");
@@ -159,7 +186,7 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await waitText(page, "四维计分依据");
   assert.ok((await page.$eval('textarea[aria-label="定制摘要"]', element => element.value)).includes("浏览器验证"));
-  evidence.push("A3 deterministic report, editable summary and supplement survive refresh");
+  record("A3 deterministic report, editable summary and supplement survive refresh");
   await screenshot(page, "path-a-report.png");
 
   const cdp = await page.createCDPSession();
@@ -171,7 +198,7 @@ try {
     ...(contextA.id ? { browserContextId: contextA.id } : {}),
   });
   await clickText(page, "导出 Markdown");
-  let markdownFiles = [];
+  markdownFiles = [];
   for (let attempt = 0; attempt < 50; attempt += 1) {
     markdownFiles = (await readdir(downloads)).filter(name => name.endsWith(".md"));
     if (markdownFiles.length) break;
@@ -182,7 +209,7 @@ try {
   assert.ok(markdown.includes("匹配总分"));
   assert.ok(markdown.includes("浏览器验证补充说明"));
   assert.ok(markdown.includes("## 定制事项"));
-  evidence.push(`A4 Markdown downloaded with report and supplement (${markdownFiles[0]})`);
+  record(`A4 Markdown downloaded with report and supplement (${markdownFiles[0]})`);
 
   await clickText(page, "创建投递跟进");
   await page.waitForFunction(() => location.hash.startsWith("#actions?"));
@@ -210,30 +237,39 @@ try {
     [...document.querySelectorAll('textarea[aria-label^="编辑跟进备注"]')]
       .some(element => element.value.includes("浏览器验证备注")),
   );
-  evidence.push("A5 follow-up prefill, valid date, notes and creation succeed");
+  record("A5 follow-up prefill, valid date, notes and creation succeed");
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await waitText(page, "全部关联任务");
   await waitText(page, "跟进投递：米哈游");
   await waitText(page, "这份报告已有跟进任务，不能重复创建");
-  evidence.push("A6 follow-up survives refresh and duplicate creation is blocked with feedback");
+  record("A6 follow-up survives refresh and duplicate creation is blocked with feedback");
 
   await clickText(page, "匹配报告");
   await waitText(page, "四维计分依据");
   await page.reload({ waitUntil: "domcontentloaded" });
   await waitText(page, "四维计分依据");
   assert.ok(page.url().includes(`reportId=${reportId}`));
-  evidence.push("A7 task-to-report deep link and direct report refresh work");
+  record("A7 task-to-report deep link and direct report refresh work");
 
   await open(page, "#careerCopilot?reportId=missing-report");
   await waitText(page, "找不到 reportId");
   await open(page, "#jobs?jobId=missing-job");
   await waitText(page, "岗位 ID 不存在");
   await open(page, "#resumes?jobId=missing-job");
-  await waitText(page, "找不到 jobId 对应的岗位");
+  await waitText(page, "jobId 缺失或对应岗位不存在");
   await open(page, "#actions?reportId=missing-report&jobId=missing-job&resumeId=missing-resume");
   await waitText(page, "找不到 reportId 对应的匹配报告");
-  evidence.push("edge cases: missing report/job/resume IDs show explicit recovery messages");
+  record("edge cases: missing report/job/resume IDs show explicit recovery messages");
+  await open(page, "#jobs?jobId=");
+  await waitText(page, "岗位链接缺少 jobId");
+  await open(page, "#jobs?targetId=");
+  await waitText(page, "目标公司链接缺少 targetId");
+  await open(page, "#resumes?jobId=");
+  await waitText(page, "jobId 缺失或对应岗位不存在");
+  await open(page, "#careerCopilot?reportId=");
+  await waitText(page, "找不到 reportId");
+  record("edge cases: empty jobId, targetId and reportId parameters are explained");
 
   await open(page, "#companies?view=discover");
   const customName = "本地未知评测公司";
@@ -254,17 +290,21 @@ try {
   await clickText(page, "我的名单");
   await page.waitForFunction(name => document
     .querySelector(`textarea[aria-label="${name} 个人备注"]`)?.value === "自定义公司的独立备注", {}, customName);
-  evidence.push("custom company: name-only creation, later public-info completion and independent personal notes work");
+  record("custom company: name-only creation, later public-info completion and independent personal notes work");
+  }
 
-  await contextA.close();
-
-  // Path B: filter and add multiple growth companies, edit, refresh and return.
-  const contextB = await browser.createBrowserContext();
-  const listPage = await contextB.newPage();
+  if (flow === "B") {
+  // Path B starts from a fresh browser process and empty temporary profile.
+  const listPage = page;
   watch(listPage, "path-b");
   await listPage.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
+  console.log("STEP B0 opening company discovery");
   await open(listPage, "#companies?view=discover");
-  await listPage.select('select[aria-label="按职业方向筛选公司"]', "AI／大模型");
+  await resetEvalStorage(listPage);
+  console.log("STEP B0 header visible");
+  await listPage.waitForSelector('select[aria-label="按职业方向筛选公司"]');
+  console.log("STEP B0 filters visible");
+  await setNativeValue(listPage, 'select[aria-label="按职业方向筛选公司"]', "AI／大模型");
   await listPage.select('select[aria-label="按公司类型筛选"]', "growth");
   await listPage.waitForSelector('[data-company-id="moonshot-ai"]');
   await listPage.waitForSelector('[data-company-id="deepseek"]');
@@ -296,7 +336,20 @@ try {
   assert.equal(await listPage.$eval('select[aria-label="月之暗面 优先级"]', element => element.value), "high");
   assert.equal(await listPage.$eval('select[aria-label="深度求索 优先级"]', element => element.value), "low");
   assert.equal(await listPage.$eval('select[aria-label="按行业筛选名单"]', element => element.value), "人工智能与大模型");
-  evidence.push("B1 two filtered companies, priorities, notes and tags survive refresh");
+  await listPage.type('input[aria-label="按标签筛选名单"]', "重点");
+  await listPage.waitForFunction(() => document.querySelectorAll("article[data-target-id]").length === 1);
+  assert.ok(await listPage.evaluate(() => {
+    const cards = [...document.querySelectorAll("article[data-target-id]")];
+    return cards.length === 1 && cards[0].textContent.includes("月之暗面");
+  }));
+  await listPage.reload({ waitUntil: "domcontentloaded" });
+  await listPage.waitForFunction(() => document.querySelectorAll("article[data-target-id]").length === 1);
+  assert.equal(await listPage.$eval('input[aria-label="按标签筛选名单"]', element => element.value), "重点");
+  await replaceInput(listPage, 'input[aria-label="按标签筛选名单"]', "");
+  await listPage.select('select[aria-label="按最近检索时间筛选名单"]', "never");
+  await listPage.waitForFunction(() => document.querySelectorAll("article[data-target-id]").length === 2);
+  await listPage.select('select[aria-label="按最近检索时间筛选名单"]', "all");
+  record("B1 two filtered companies, priorities, notes, tags, tag filtering and never-searched filtering survive refresh");
   await screenshot(listPage, "path-b-list.png");
 
   // First return uses browser back, exercising history and hash context.
@@ -310,7 +363,17 @@ try {
     document.querySelector('textarea[aria-label="月之暗面 个人备注"]')?.value.includes("路径 B：优先核对"),
   );
   assert.ok(listPage.url().includes("#companies?"));
-  evidence.push("B2 first target search and browser-back restore list and notes");
+  record("B2 first target search and browser-back restore list and notes");
+
+  await listPage.select('select[aria-label="按最近检索时间筛选名单"]', "7d");
+  await listPage.waitForFunction(() => document.querySelectorAll("article[data-target-id]").length === 1);
+  assert.ok(await listPage.evaluate(() => {
+    const cards = [...document.querySelectorAll("article[data-target-id]")];
+    return cards.length === 1 && cards[0].textContent.includes("月之暗面");
+  }));
+  await listPage.select('select[aria-label="按最近检索时间筛选名单"]', "all");
+  await listPage.type('input[aria-label="按标签筛选名单"]', "观察");
+  await listPage.waitForFunction(() => document.querySelectorAll("article[data-target-id]").length === 1);
 
   // Second return uses the explicit return button.
   const deepCardAgain = await cardByCompany(listPage, "深度求索");
@@ -337,7 +400,16 @@ try {
   );
   assert.ok(listPage.url().includes("view=list"));
   assert.ok(new URL(listPage.url()).hash.includes("listIndustry="));
-  evidence.push("B3 second target search and explicit return preserve browsing context");
+  assert.equal(await listPage.$eval('input[aria-label="按标签筛选名单"]', element => element.value), "观察");
+  await listPage.waitForFunction(() => document.querySelectorAll("article[data-target-id]").length === 1);
+  await replaceInput(listPage, 'input[aria-label="按标签筛选名单"]', "");
+
+  await setNativeValue(listPage, 'input[aria-label="月之暗面 最近检索时间"]', "2026-11-28T09:30");
+  await listPage.reload({ waitUntil: "domcontentloaded" });
+  await listPage.waitForFunction(() => document.querySelector('input[aria-label="月之暗面 最近检索时间"]')?.value === "2026-11-28T09:30");
+  await listPage.select('select[aria-label="按最近检索时间筛选名单"]', "7d");
+  await listPage.waitForFunction(() => document.querySelectorAll("article[data-target-id]").length === 2);
+  record("B3 second search return preserves tag context; manual search-time edit and time filter survive refresh");
 
   await listPage.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
   const listOverflow = await noBodyOverflow(listPage, "mobile company list");
@@ -367,21 +439,22 @@ try {
   await screenshot(listPage, "mobile-actions.png");
   await clickText(listPage, "创建跟进待办");
   await waitText(listPage, "跟进待办已创建并保存在当前浏览器");
-  evidence.push(`mobile 390px: full job → resume → report → follow-up flow completed without body overflow (${listOverflow.document}/${jobsOverflow.document}/${resumeOverflow.document}/${reportOverflow.document}/${actionsOverflow.document}px)`);
-
-  await contextB.close();
+  record(`mobile 390px: full job → resume → report → follow-up flow completed without body overflow (${listOverflow.document}/${jobsOverflow.document}/${resumeOverflow.document}/${reportOverflow.document}/${actionsOverflow.document}px)`);
+  }
 
   assert.deepEqual(pageErrors, [], `Browser page errors: ${pageErrors.join("\n")}`);
   const result = {
     ok: true,
+    flow,
     baseUrl,
     evidence,
     pageErrors,
     artifacts,
     markdownFiles,
   };
-  await writeFile(path.join(artifacts, "verification.json"), JSON.stringify(result, null, 2));
+  await writeFile(path.join(artifacts, `verification-${flow}.json`), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
 } finally {
-  await browser.close();
+  if (ownsBrowser) await browser.close().catch(() => undefined);
+  else browser.disconnect();
 }

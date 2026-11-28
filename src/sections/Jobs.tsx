@@ -303,14 +303,16 @@ export default function Jobs({ go, params }: SectionProps) {
     reports: loadReports(),
   }))[0];
   const [targets, setTargets] = useState(initialStores.targets.items);
-  const targetId = params.get("targetId");
+  const targetContextRequested = params.has("targetId");
+  const targetId = params.get("targetId") || null;
   const target = targets.find(item => item.id === targetId);
   const targetCompany = target
     ? [...initialStores.customCompanies.items, ...COMPANY_SEEDS]
         .find(company => company.id === target.companyId) ||
       JOB_COMPANIES.find(company => company.id === target.companyId)
     : undefined;
-  const linkedJobId = params.get("jobId");
+  const jobContextRequested = params.has("jobId");
+  const linkedJobId = params.get("jobId") || null;
   const [linkedJob] = useState<CareerJob | undefined>(() =>
     findJobById(linkedJobId, initialStores.jobCache.items, initialStores.reports.items),
   );
@@ -343,8 +345,10 @@ export default function Jobs({ go, params }: SectionProps) {
     ].filter(Boolean).join(" "),
   );
   const [contextWarning] = useState(() => {
+    if (targetContextRequested && !targetId) return "目标公司链接缺少 targetId；当前仍可使用岗位检索，但不会更新名单状态。请返回目标名单重新选择。";
     if (targetId && !target) return "目标名单条目不存在或已被移除；仍可按当前公司名检索，但不会更新名单状态。请返回目标名单重新选择。";
     if (targetId && target && !targetCompany) return "名单关联的公司目录记录缺失；个人备注仍保留在本地存储中，但当前无法自动带出公司名。请返回名单检查。";
+    if (jobContextRequested && !linkedJobId) return "岗位链接缺少 jobId，无法恢复关联岗位。请返回岗位检索重新选择；URL 不包含完整岗位内容。";
     if (linkedJobId && !findJobById(linkedJobId, initialStores.jobCache.items, initialStores.reports.items)) {
       return "岗位 ID 不存在，或本地岗位缓存与历史报告均已损坏／清理。请返回岗位检索重新选择；未加载整份岗位内容到 URL。";
     }
@@ -414,9 +418,9 @@ export default function Jobs({ go, params }: SectionProps) {
   }
 
   function returnToCompanies() {
-    const allowedKeys = ["view", "q", "industry", "direction", "type", "listQ", "listIndustry", "priority", "status"];
+    const allowedKeys = ["view", "q", "industry", "direction", "type", "listQ", "listIndustry", "priority", "status", "tag", "searched"];
     const query = safeReturnQuery(params.get("return"), allowedKeys);
-    query.set("view", query.get("view") || (targetId ? "list" : "discover"));
+    query.set("view", query.get("view") || (targetContextRequested ? "list" : "discover"));
     query.set("restore", "1");
     go("companies", query);
   }
@@ -563,7 +567,7 @@ export default function Jobs({ go, params }: SectionProps) {
         desc="常用公司直接查官网；也可输入其他企业名称，先发现官方招聘入口再检索。官网结果缓存 10 分钟，可手动刷新。"
       />
 
-      {(targetId || params.get("from") === "companies") && (
+      {(targetContextRequested || params.get("from") === "companies") && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-panel2/70 px-4 py-3">
           <div className="min-w-0 text-xs leading-5 text-dim">
             <p className="font-semibold text-slate-200">来自目标公司的逐家检索</p>

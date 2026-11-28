@@ -28,6 +28,10 @@ describe("section deep links", () => {
     expect(parseSectionHash("#careerCopilot").params.toString()).toBe("");
     expect(parseSectionHash("").id).toBe("");
     expect(parseSectionHash("#/jobs?jobId=job-1").id).toBe("jobs");
+    const emptyIds = parseSectionHash("#jobs?jobId=&targetId=");
+    expect(emptyIds.params.has("jobId")).toBe(true);
+    expect(emptyIds.params.has("targetId")).toBe(true);
+    expect(emptyIds.params.get("jobId")).toBe("");
   });
 
   it("filters return context to known company list keys", () => {

@@ -89,7 +89,8 @@ export default function ResumeLibrary({ go, params }: SectionProps) {
     jobs: loadJobCache(),
     reports: loadReports(),
   }))[0];
-  const jobId = params.get("jobId");
+  const jobContextRequested = params.has("jobId");
+  const jobId = params.get("jobId") || null;
   const [linkedJob] = useState(() =>
     findJobById(jobId, initialCareerData.jobs.items, initialCareerData.reports.items),
   );
@@ -295,7 +296,7 @@ export default function ResumeLibrary({ go, params }: SectionProps) {
         desc="近几年简历原件集中归档。保留原始文件名、格式和目录，不做内容改写；后续如何整理由你决定。"
       />
 
-      {jobId && (
+      {jobContextRequested && (
         <section className="mb-5 rounded-lg border border-live/40 bg-live/10 p-4" aria-label="当前匹配岗位">
           {linkedJob ? (
             <>
@@ -312,7 +313,7 @@ export default function ResumeLibrary({ go, params }: SectionProps) {
           ) : (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-crit">找不到 jobId 对应的岗位</p>
+                <p className="text-sm font-semibold text-crit">jobId 缺失或对应岗位不存在</p>
                 <p className="mt-1 text-xs leading-5 text-dim">岗位可能已从本地缓存清除，或链接参数不完整。简历库原有功能仍可使用，请返回岗位重新选择。</p>
               </div>
               <Button variant="outline" size="sm" onClick={() => go("jobs")}><ArrowLeft />返回机会检索</Button>
@@ -503,7 +504,7 @@ export default function ResumeLibrary({ go, params }: SectionProps) {
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2 pl-8 sm:justify-end">
-                    {jobId && linkedJob && (
+                    {jobContextRequested && linkedJob && (
                       getResumeProfile(file.id) ? (
                         <Button
                           variant={selectedResumeId === file.id ? "default" : "secondary"}
@@ -547,7 +548,7 @@ export default function ResumeLibrary({ go, params }: SectionProps) {
         )}
       </div>
 
-      {jobId && linkedJob && (
+      {jobContextRequested && linkedJob && (
         <div className="sticky bottom-4 z-20 mt-4 flex flex-col gap-3 rounded-lg border border-live/40 bg-[#102a32]/95 p-4 shadow-xl backdrop-blur sm:flex-row sm:items-center sm:justify-between" role="region" aria-label="确认简历匹配">
           <div className="min-w-0 text-xs leading-5 text-dim">
             <p className="font-semibold text-slate-100">{selectedResume ? `已选择：${selectedResume.name}` : "尚未选择简历"}</p>
