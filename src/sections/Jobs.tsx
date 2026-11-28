@@ -39,7 +39,7 @@ import {
   getJobId,
   resolveJob,
 } from "@/features/career-flow/jobs";
-import { recordTargetSearchStarted } from "@/features/career-flow/targets";
+import { loadTargets, recordTargetSearchStarted } from "@/features/career-flow/targets";
 import { parseReturnTo, useRouteParams } from "@/features/career-flow/navigation";
 import { isRecord, stringValue } from "@/features/career-flow/storage";
 import type { CareerJobSnapshot, GoToSection } from "@/features/career-flow/types";
@@ -81,6 +81,20 @@ function readSavedJobs(): SavedJob[] {
   } catch {
     return [];
   }
+}
+
+function targetSearchFailureMessage(targetId: string): string {
+  const loaded = loadTargets();
+  if (loaded.status === "unavailable") {
+    return "浏览器本地存储不可用，最近检索时间未能写入名单；岗位检索仍可继续。";
+  }
+  if (loaded.status === "corrupt" || loaded.status === "unsupported-version") {
+    return "名单本地数据无法读取，最近检索时间未写入；可返回目标名单使用安全恢复。";
+  }
+  if (!loaded.items.some(target => target.id === targetId)) {
+    return "targetId 对应的名单条目不存在或已被移除；仍可检索岗位，返回名单后可重新添加。";
+  }
+  return "最近检索时间未能写入名单，可能是存储空间不足；岗位检索仍可继续。";
 }
 
 function splitLines(text: string) {
@@ -318,6 +332,7 @@ export default function Jobs({ go }: { go?: GoToSection }) {
   );
   const [preparedJobs, setPreparedJobs] = useState<CareerJobSnapshot[]>([]);
   const [targetNotice, setTargetNotice] = useState("");
+  const [targetWarning, setTargetWarning] = useState("");
   const searchStartedRef = useRef(false);
   const firstSavedWrite = useRef(true);
 
@@ -327,6 +342,8 @@ export default function Jobs({ go }: { go?: GoToSection }) {
     const updated = recordTargetSearchStarted(targetId);
     if (updated) {
       setTargetNotice("已记录本次检索发起时间；是否获得岗位结果以页面返回为准。");
+    } else {
+      setTargetWarning(targetSearchFailureMessage(targetId));
     }
   }, [targetId]);
 
@@ -395,6 +412,8 @@ export default function Jobs({ go }: { go?: GoToSection }) {
     const snapshot = cacheJob(job);
     navigate("resumes", {
       jobId: snapshot.jobId,
+      company: companyInput.trim() || snapshot.company,
+      keyword: keyword.trim() || undefined,
       from: "jobs",
       targetId: targetId || undefined,
       returnTo: returnTo || undefined,
@@ -454,8 +473,13 @@ export default function Jobs({ go }: { go?: GoToSection }) {
     setGroupIndex(0);
     setTab("search");
     if (targetId) {
-      recordTargetSearchStarted(targetId);
-      setTargetNotice("已记录本次检索发起时间；是否获得岗位结果以页面返回为准。");
+      const updated = recordTargetSearchStarted(targetId);
+      if (updated) {
+        setTargetNotice("已记录本次检索发起时间；是否获得岗位结果以页面返回为准。");
+        setTargetWarning("");
+      } else {
+        setTargetWarning(targetSearchFailureMessage(targetId));
+      }
     }
     try {
       const params = new URLSearchParams({
@@ -550,6 +574,7 @@ export default function Jobs({ go }: { go?: GoToSection }) {
           <div>
             <p className="font-semibold">已从目标名单带入「{companyInput}」</p>
             <p>{targetNotice || "可直接检索，也可使用下方明确标注的本地评测岗位继续流程。"}</p>
+            {targetWarning && <p role="alert" className="mt-1 font-medium text-amber-800">{targetWarning}</p>}
           </div>
           <Button type="button" size="sm" variant="outline" onClick={returnToTargetList} className="min-h-9 shrink-0 border-sky-300 bg-white">
             <ArrowLeft className="size-4" />返回目标名单
@@ -575,7 +600,7 @@ export default function Jobs({ go }: { go?: GoToSection }) {
         <section className="mb-6 rounded-xl border border-amber-300 bg-white p-4 shadow-sm sm:p-5" aria-label="关联岗位详情">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-900">从简历、报告或待办返回的岗位</h3>
-            <Button type="button" size="sm" variant="ghost" onClick={() => navigate("jobs", { company: deepLinkedJob.company, returnTo: returnTo || undefined })}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => navigate("jobs", { company: companyInput, keyword, targetId: targetId || undefined, returnTo: returnTo || undefined })}>
               清除岗位定位
             </Button>
           </div>

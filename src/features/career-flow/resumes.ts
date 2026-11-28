@@ -4,6 +4,8 @@ import type { ResumeAssessmentProfile, ResumeSnapshot } from "./types";
 
 export const RESUME_CACHE_STORAGE_KEY = "career-resume-reference-cache-v1";
 
+const memoryResumes = new Map<string, ResumeFile>();
+
 const COMMON_SKILLS = [
   "产品经理",
   "需求分析",
@@ -154,12 +156,18 @@ function validateResumeFile(value: unknown): ResumeFile | null {
 export function cacheResumeFiles(
   files: ResumeFile[],
   storage?: StorageLike | null,
-): void {
+): boolean {
+  for (const file of files) memoryResumes.set(file.id, file);
   const loaded = readCollection(RESUME_CACHE_STORAGE_KEY, "resumes", validateResumeFile, storage);
-  if (loaded.status === "corrupt" || loaded.status === "unsupported-version") return;
+  if (loaded.status === "corrupt" || loaded.status === "unsupported-version") return false;
   const merged = new Map(loaded.items.map(file => [file.id, file]));
   for (const file of files) merged.set(file.id, file);
-  writeCollection(RESUME_CACHE_STORAGE_KEY, "resumes", [...merged.values()].slice(-100), storage);
+  return writeCollection(
+    RESUME_CACHE_STORAGE_KEY,
+    "resumes",
+    [...merged.values()].slice(-100),
+    storage,
+  ).ok;
 }
 
 export function resolveResume(
@@ -172,6 +180,8 @@ export function resolveResume(
   if (seed) return seed;
   const uploaded = uploadedFiles.find(file => file.id === resumeId);
   if (uploaded) return uploaded;
+  const memory = memoryResumes.get(resumeId);
+  if (memory) return memory;
   const cached = readCollection(
     RESUME_CACHE_STORAGE_KEY,
     "resumes",

@@ -88,6 +88,8 @@ export default function ResumeLibrary({ go }: { go?: GoToSection }) {
   const routeParams = useRouteParams();
   const jobId = routeParams.get("jobId") || "";
   const returnTo = routeParams.get("returnTo") || "";
+  const companyContext = routeParams.get("company") || "";
+  const keywordContext = routeParams.get("keyword") || "";
   const selectionRequested = Boolean(
     jobId || routeParams.get("from") === "jobs" || routeParams.get("selectResume") === "1",
   );
@@ -162,7 +164,12 @@ export default function ResumeLibrary({ go }: { go?: GoToSection }) {
 
   function returnToJob() {
     if (job) {
-      navigate("jobs", { jobId: job.jobId, returnTo: returnTo || undefined });
+      navigate("jobs", {
+        jobId: job.jobId,
+        company: companyContext || job.company,
+        keyword: keywordContext || undefined,
+        returnTo: returnTo || undefined,
+      });
     } else {
       navigate("jobs");
     }
@@ -174,6 +181,8 @@ export default function ResumeLibrary({ go }: { go?: GoToSection }) {
     navigate("careerCopilot", {
       jobId: job.jobId,
       resumeId: file.id,
+      company: companyContext || job.company,
+      keyword: keywordContext || undefined,
       from: "resumes",
       returnTo: returnTo || undefined,
     });

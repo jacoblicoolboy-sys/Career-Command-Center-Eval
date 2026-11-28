@@ -170,8 +170,13 @@ const NAV_GROUP_DEFS: NavGroupDef[] = NAV_GROUPS.map(group => ({
   }),
 }));
 
+function currentLocationSignature(): string {
+  return `${window.location.hash}|${window.location.search}`;
+}
+
 export default function Home() {
   const [active, setActive] = useState<string>(initialSection);
+  const [routeSignature, setRouteSignature] = useState<string>(currentLocationSignature);
   const [platformAuthEnabled, setPlatformAuthEnabled] = useState(false);
   const clock = useClock();
 
@@ -190,6 +195,7 @@ export default function Home() {
       "",
       `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ""}${window.location.hash}`,
     );
+    setRouteSignature(`${nextHash}|${cleanSearch ? `?${cleanSearch}` : ""}`);
 
     if (window.location.hash !== nextHash) {
       window.location.hash = nextHash;
@@ -200,8 +206,8 @@ export default function Home() {
   useEffect(() => {
     const onRouteChange = () => {
       const { section } = readRoute(window.location.hash, window.location.search);
-      if (SECTION_COMPONENTS[section]) setActive(section);
-      else if (section) setActive(DEFAULT_SECTION);
+      setActive(SECTION_COMPONENTS[section] ? section : DEFAULT_SECTION);
+      setRouteSignature(currentLocationSignature());
     };
     window.addEventListener("hashchange", onRouteChange);
     window.addEventListener("popstate", onRouteChange);
@@ -273,7 +279,7 @@ export default function Home() {
           isEmbeddedProject ? "px-0 py-0" : "px-4 py-6 md:px-8 md:py-8",
         )}>
           <div className={cn("mx-auto", isEmbeddedProject ? "max-w-none" : "max-w-4xl")}>
-            <ActiveSection go={go} />
+            <ActiveSection key={`${active}:${routeSignature}`} go={go} />
           </div>
           {!isEmbeddedProject && (
             <footer className="mx-auto mt-10 max-w-4xl border-t border-line pt-4 pb-2">

@@ -196,6 +196,7 @@ export default function TargetCompanies({ go }: { go: GoToSection }) {
   const routeSignature = routeKey(routeParams);
   const [viewState, setViewState] = useState<ViewState>(() => viewFromParams(routeParams));
   const [message, setMessage] = useState("");
+  const [messageWarning, setMessageWarning] = useState(false);
   const [lastRemoved, setLastRemoved] = useState<{ record: TargetCompanyRecord; index: number } | null>(null);
 
   const targetStore = usePersistentCollection(
@@ -208,6 +209,11 @@ export default function TargetCompanies({ go }: { go: GoToSection }) {
     "companies",
     validateCustomCompany,
   );
+
+  function notify(text: string, warning = false) {
+    setMessage(text);
+    setMessageWarning(warning);
+  }
 
   useEffect(() => {
     setViewState(viewFromParams(routeParams));
@@ -260,18 +266,23 @@ export default function TargetCompanies({ go }: { go: GoToSection }) {
 
   function addToTargets(company: CompanyDirectoryEntry) {
     if (targetByCompany.has(company.id)) {
-      setMessage(`「${company.name}」已经在我的名单中。`);
+      notify(`「${company.name}」已经在我的名单中。`);
       return;
     }
     const now = new Date().toISOString();
-    targetStore.update(current => [...current, createTargetRecord(company.id, now)]);
-    setMessage(`已将「${company.name}」加入目标名单。`);
+    const saved = targetStore.update(current => [...current, createTargetRecord(company.id, now)]);
+    notify(
+      saved
+        ? `已将「${company.name}」加入目标名单。`
+        : `「${company.name}」已在当前页面加入，但浏览器存储写入失败，刷新后可能丢失。`,
+      !saved,
+    );
   }
 
   function createCustomAndAdd() {
     const name = viewState.q.trim();
     if (name.length < 2) {
-      setMessage("请输入至少两个字的公司名，再创建自定义条目。");
+      notify("请输入至少两个字的公司名，再创建自定义条目。", true);
       return;
     }
     const existing = findCompanyByName(name, allCompanies);
@@ -280,14 +291,20 @@ export default function TargetCompanies({ go }: { go: GoToSection }) {
       return;
     }
     const custom = createCustomCompany(name);
-    customStore.update(current => [...current, custom]);
-    targetStore.update(current => [...current, createTargetRecord(custom.id)]);
-    setMessage(`已创建自定义公司「${name}」并加入名单；行业、官网等资料可稍后补充。`);
+    const customSaved = customStore.update(current => [...current, custom]);
+    const targetSaved = targetStore.update(current => [...current, createTargetRecord(custom.id)]);
+    const saved = customSaved && targetSaved;
+    notify(
+      saved
+        ? `已创建自定义公司「${name}」并加入名单；行业、官网等资料可稍后补充。`
+        : `「${name}」已在当前页面创建并加入，但至少一项本地数据写入失败，刷新后可能丢失。`,
+      !saved,
+    );
   }
 
   function goToJobs(companyName: string, target?: TargetCompanyRecord) {
     if (companyName.trim().length < 2) {
-      setMessage("公司资料缺少有效名称，无法带入岗位检索；请先补充公司名。");
+      notify("公司资料缺少有效名称，无法带入岗位检索；请先补充公司名。", true);
       return;
     }
     const returnParams = new URLSearchParams(viewToParams({ ...viewState, view: "list" }));
@@ -309,21 +326,26 @@ export default function TargetCompanies({ go }: { go: GoToSection }) {
 
   function removeTarget(target: TargetCompanyRecord) {
     const index = targetStore.items.findIndex(item => item.id === target.id);
-    targetStore.update(current => current.filter(item => item.id !== target.id));
+    const saved = targetStore.update(current => current.filter(item => item.id !== target.id));
     setLastRemoved({ record: target, index: Math.max(0, index) });
-    setMessage("已从我的名单移除；公共公司目录未改变。");
+    notify(
+      saved
+        ? "已从我的名单移除；公共公司目录未改变。"
+        : "条目已从当前页面移除，但浏览器存储写入失败；刷新后可能重新出现。",
+      !saved,
+    );
   }
 
   function undoRemove() {
     if (!lastRemoved) return;
-    targetStore.update(current => {
+    const saved = targetStore.update(current => {
       if (current.some(item => item.id === lastRemoved.record.id)) return current;
       const next = [...current];
       next.splice(Math.min(lastRemoved.index, next.length), 0, lastRemoved.record);
       return next;
     });
     setLastRemoved(null);
-    setMessage("已恢复名单条目。");
+    notify(saved ? "已恢复名单条目。" : "条目已在当前页面恢复，但浏览器存储写入失败。", !saved);
   }
 
   function updateCustomCompany(id: string, patch: Partial<CompanyDirectoryEntry>) {
@@ -343,8 +365,8 @@ export default function TargetCompanies({ go }: { go: GoToSection }) {
         desc="先发现并维护目标公司，再按自己的节奏逐家进入机会检索。公共目录与个人名单分开保存。"
       />
       <LocalDataBanner />
-      <StorageWarning status={targetStore.status} dropped={targetStore.dropped} writeError={targetStore.writeError} />
-      <StorageWarning status={customStore.status} dropped={customStore.dropped} writeError={customStore.writeError} />
+      <StorageWarning status={targetStore.status} dropped={targetStore.dropped} writeError={targetStore.writeError} onRepair={targetStore.repair} onReset={targetStore.reset} />
+      <StorageWarning status={customStore.status} dropped={customStore.dropped} writeError={customStore.writeError} onRepair={customStore.repair} onReset={customStore.reset} />
 
       {returnRoute && (
         <button
@@ -378,7 +400,10 @@ export default function TargetCompanies({ go }: { go: GoToSection }) {
       </div>
 
       {message && (
-        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-safe/30 bg-safe/10 px-3 py-2.5 text-sm text-safe">
+        <div role={messageWarning ? "alert" : "status"} className={cn(
+          "mb-4 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2.5 text-sm",
+          messageWarning ? "border-amber-300 bg-amber-50 text-amber-900" : "border-safe/30 bg-safe/10 text-safe",
+        )}>
           <span className="min-w-0 flex-1">{message}</span>
           {lastRemoved && (
             <button type="button" onClick={undoRemove} className="inline-flex items-center gap-1 text-xs font-semibold hover:underline">
