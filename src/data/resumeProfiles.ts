@@ -1,117 +1,199 @@
-import type { ResumeProfile, SalaryRange } from "@contracts/careerFlow";
+import type { ResumeProfile } from "@contracts/careerFlow";
 import { RESUME_FILES } from "@contracts/resumes";
-import { RESUME_ADVANTAGES } from "./content";
 
-const BASE_SALARY: SalaryRange = {
-  min: 15,
-  max: 25,
-  currency: "CNY",
-  period: "month",
-  raw: "15–25K／月（评测期望）",
-};
+/**
+ * 8 份评测简历的前端匹配档案。
+ *
+ * 说明：
+ * - 只服务本地确定性匹配，不解析、不改写 public/resumes 下的 PDF/DOCX 原件。
+ * - 内容依据仓库中的仿真履历整理，属于评测专用仿真数据。
+ * - 期望薪资与城市用于演示“信息不足 / 不匹配”规则，不代表真实市场报价。
+ */
+export const RESUME_PROFILES: ResumeProfile[] = [
+  {
+    resumeId: "resume-001",
+    name: "2022 产品运营版",
+    fileName: "2022-03-15_产品运营_陈明远.docx",
+    year: "2022",
+    skills: ["内容运营", "创作者增长", "数据监控", "内容生态", "数据运营"],
+    experienceYears: 4,
+    expectedSalary: "14-20K",
+    preferredLocations: ["北京", "广州", "云城"],
+    summary: "内容生态与创作者运营方向，覆盖内容质量评估、创作者分级与数据看板。",
+    highlights: ["创作者分级与 MCN 引入", "内容质量评估标准", "数据监控体系"],
+    source: "eval-simulation",
+  },
+  {
+    resumeId: "resume-002",
+    name: "2023 海外内容运营版",
+    fileName: "2023-02-13_海外内容运营_陈明远.pdf",
+    year: "2023",
+    skills: ["海外运营", "内容运营", "英语", "跨区域客户管理", "内容生态"],
+    experienceYears: 5,
+    expectedSalary: "16-22K",
+    preferredLocations: ["北京", "广州", "云城", "远程"],
+    summary: "海外内容运营与跨区域客户管理方向，英语可作工作语言。",
+    highlights: ["海外 7 国客户对接", "英语工作语言", "内容运营"],
+    source: "eval-simulation",
+  },
+  {
+    resumeId: "resume-003",
+    name: "2023 平台产品经理版",
+    fileName: "2023-12-22_产品经理_平台方向.pdf",
+    year: "2023",
+    skills: ["产品经理", "平台产品", "搜索", "数据产品", "AB实验", "SQL"],
+    experienceYears: 5,
+    expectedSalary: "18-25K",
+    preferredLocations: ["北京", "云城"],
+    summary: "搜索与平台产品方向，具备评测、归因、策略与 AB 实验闭环经验。",
+    highlights: ["千万级搜索 PV", "搜索质量评估", "AB 实验"],
+    source: "eval-simulation",
+  },
+  {
+    resumeId: "resume-004",
+    name: "2024 产品经理版",
+    fileName: "2024-04-15_产品经理_陈明远.pdf",
+    year: "2024",
+    skills: [
+      "产品经理",
+      "商业化",
+      "广告 SDK",
+      "AB实验",
+      "SQL",
+      "海外",
+      "数据产品",
+    ],
+    experienceYears: 6,
+    expectedSalary: "20-28K",
+    preferredLocations: ["北京", "云城", "广州"],
+    summary: "商业化广告 SDK 与海外客户方向，有 ARP 提升与客诉治理结果。",
+    highlights: ["ARP 提升 7%", "客诉率下降 18%", "海外 7 国客户"],
+    source: "eval-simulation",
+  },
+  {
+    resumeId: "resume-005",
+    name: "2025 通用版",
+    fileName: "2025-06-05_通用版_陈明远.pdf",
+    year: "2025",
+    skills: [
+      "AI 产品",
+      "大模型",
+      "RAG",
+      "Agent 编排",
+      "Prompt",
+      "游戏",
+      "产品经理",
+      "知识库",
+      "大模型评测",
+      "SDK",
+    ],
+    experienceYears: 7,
+    expectedSalary: "18-25K",
+    preferredLocations: ["北京", "广州", "云城", "远程"],
+    summary: "AI 游戏助手中台方向，覆盖 RAG、Agent 编排、大模型评测与多游戏 SDK 交付。",
+    highlights: ["6+ 款头部游戏 SDK", "Agent 编排", "大模型评测闭环"],
+    source: "eval-simulation",
+  },
+  {
+    resumeId: "resume-006",
+    name: "2025 英文版",
+    fileName: "2025-06-16_产品运营_英文版.pdf",
+    year: "2025",
+    skills: [
+      "AI 产品",
+      "海外",
+      "英语",
+      "内容运营",
+      "跨区域客户管理",
+      "产品经理",
+    ],
+    experienceYears: 7,
+    expectedSalary: "18-26K",
+    preferredLocations: ["北京", "上海", "广州", "远程"],
+    summary: "英文简历版本，突出海外协作、英语沟通与 AI 产品经历。",
+    highlights: ["English working proficiency", "Overseas collaboration", "AI product"],
+    source: "eval-simulation",
+  },
+  {
+    resumeId: "resume-007",
+    name: "2025 产品经理示例大学版",
+    fileName: "2025-07-22_产品经理_陈明远_示例大学.pdf",
+    year: "2025",
+    skills: [
+      "产品经理",
+      "AI 产品",
+      "大模型",
+      "RAG",
+      "Agent 编排",
+      "游戏",
+      "数据分析",
+      "SQL",
+    ],
+    experienceYears: 7,
+    expectedSalary: "20-28K",
+    preferredLocations: ["北京", "广州"],
+    summary: "游戏 × AI 产品经理版本，强调大模型应用落地与跨团队交付。",
+    highlights: ["游戏 AI 中台", "RAG / Agent", "数据分析"],
+    source: "eval-simulation",
+  },
+  {
+    resumeId: "resume-008",
+    name: "2023 银行方向脱敏评测版",
+    fileName: "2023-12-22_产品经理_银行方向_陈明远_评测仿真.pdf",
+    year: "2023",
+    skills: ["产品经理", "银行", "金融", "数据产品", "需求分析", "SQL"],
+    experienceYears: 5,
+    expectedSalary: "18-25K",
+    preferredLocations: ["北京", "上海", "广州", "云城"],
+    summary: "银行方向脱敏改编版，用于验证跨行业匹配与信息不足场景。",
+    highlights: ["银行方向脱敏", "需求分析", "数据产品"],
+    source: "eval-simulation",
+  },
+];
 
-type ProfileSeed = Omit<
-  ResumeProfile,
-  "id" | "name" | "path" | "sha256" | "source" | "experienceYears" | "expectedSalary"
-> & {
-  experienceYears?: number | null;
-  expectedSalary?: SalaryRange | null;
-};
+export function findResumeProfile(resumeId: string): ResumeProfile | null {
+  return RESUME_PROFILES.find(profile => profile.resumeId === resumeId) ?? null;
+}
 
-function profile(fileId: string, seed: ProfileSeed): ResumeProfile {
-  const file = RESUME_FILES.find(item => item.id === fileId);
-  if (!file) throw new Error(`Missing evaluation resume fixture: ${fileId}`);
+export function findResumeFile(resumeId: string) {
+  return RESUME_FILES.find(file => file.id === resumeId) ?? null;
+}
+
+/** 上传简历没有本地评测档案时，用文件元数据补一个“信息不足”的快照。 */
+export function fallbackResumeProfile(resumeId: string): ResumeProfile | null {
+  const file = findResumeFile(resumeId);
+  if (!file) return null;
   return {
-    ...seed,
-    id: file.id,
+    resumeId: file.id,
     name: file.name,
-    path: file.path,
-    sha256: file.sha256,
-    experienceYears: seed.experienceYears === undefined ? 7 : seed.experienceYears,
-    expectedSalary:
-      seed.expectedSalary === undefined
-        ? { ...BASE_SALARY }
-        : seed.expectedSalary,
-    source: "curated-eval-profile",
+    fileName: file.name,
+    year: file.year,
+    skills: [],
+    experienceYears: null,
+    expectedSalary: null,
+    preferredLocations: [],
+    summary: "该简历没有本地评测档案，仅能读到文件元数据。",
+    highlights: [],
+    source: "eval-simulation",
   };
 }
 
 /**
- * 仅用于确定性流程的人工维护摘要。它们不是 PDF/DOCX 实时解析结果，
- * 也不会回写或修改 public/resumes 中的原始文件。
+ * 上传简历或未知 resumeId 的兜底档案：所有信息缺失，匹配报告会明确标记信息不足。
+ * 这不是解析简历内容，也不会读取原文件。
  */
-export const RESUME_PROFILES: ResumeProfile[] = [
-  profile("resume-001", {
-    title: "产品运营／内容运营",
-    summary: "偏内容生态、创作者运营与产品协同的评测简历版本，具备数据监控和跨团队执行经历。",
-    skills: ["产品运营", "内容运营", "创作者增长", "用户运营", "活动运营", "数据分析", "SQL", "AB实验"],
-    preferredLocations: ["北京", "广州", "云城"],
-    education: "本科（评测信息）",
-    highlights: ["创作者分级与内容质量评估", "创作者后台、数据看板和审核工具建设"],
-  }),
-  profile("resume-002", {
-    title: "海外内容运营",
-    summary: "偏海外内容、跨区域沟通与本地化运营的评测简历版本，保留英语工作语言和海外业务经历。",
-    skills: ["海外内容运营", "内容运营", "英语", "本地化", "跨文化沟通", "创作者增长", "数据分析"],
-    expectedSalary: { ...BASE_SALARY, min: 18, max: 25, raw: "18–25K／月（评测期望）" },
-    preferredLocations: ["北京", "深圳", "广州"],
-    education: "本科（评测信息）",
-    highlights: ["海外 7 国客户对接", "内容策略与跨区域协同"],
-  }),
-  profile("resume-003", {
-    title: "产品经理（平台方向）",
-    summary: "偏平台产品、复杂需求抽象和中后台建设的评测简历版本，强调搜索、内容与商业化平台经验。",
-    skills: ["产品经理", "平台产品", "B端产品", "中后台", "需求分析", "项目管理", "SQL", "AB实验", "搜索产品"],
-    preferredLocations: ["北京", "上海", "广州"],
-    education: "本科（评测信息）",
-    highlights: ["复杂需求分析与通用能力抽象", "多项目并行交付与质量保障"],
-  }),
-  profile("resume-004", {
-    title: "AI 产品经理／平台产品",
-    summary: RESUME_ADVANTAGES.join(""),
-    skills: ["产品经理", "AI产品", "RAG", "Agent编排", "大模型评测", "Prompt", "SQL", "AB实验", "搜索产品", "广告SDK", "项目管理"],
-    expectedSalary: { ...BASE_SALARY, min: 18, max: 25, raw: "18–25K／月（评测期望）" },
-    preferredLocations: ["北京", "广州", "深圳", "云城"],
-    education: "本科（评测信息）",
-    highlights: ["AI 问答、知识库、Agent 与 SDK 交付", "评测集、Badcase 归因和 Prompt／编排调优闭环"],
-  }),
-  profile("resume-005", {
-    title: "通用产品经理",
-    summary: "通用版评测简历，覆盖 AI 中台、搜索、内容生态、广告商业化和海外协作，可用于不同岗位的基础匹配。",
-    skills: ["产品经理", "AI产品", "RAG", "Agent编排", "大模型评测", "Prompt", "SQL", "AB实验", "内容生态", "广告SDK", "海外运营"],
-    preferredLocations: ["北京", "上海", "广州", "深圳"],
-    education: "本科（评测信息）",
-    highlights: ["7 年互联网产品与策略运营经验", "AI、平台、搜索和商业化复合经历"],
-  }),
-  profile("resume-006", {
-    title: "产品运营（英文版）",
-    summary: "英文文件名对应的评测摘要，突出内容运营、海外协作和英语沟通；并非从英文原件实时提取。",
-    skills: ["产品运营", "内容运营", "海外运营", "英语", "本地化", "跨文化沟通", "数据分析", "用户增长"],
-    preferredLocations: ["北京", "上海", "深圳", "广州"],
-    education: "本科（评测信息）",
-    highlights: ["海外内容与客户协作", "内容运营和数据分析"],
-  }),
-  profile("resume-007", {
-    title: "产品经理（示例大学版本）",
-    summary: "带示例大学标识的评测简历版本，保留 AI 产品、平台与数据能力；示例教育信息不代表真实院校。",
-    skills: ["产品经理", "AI产品", "RAG", "Agent", "大模型评测", "SQL", "AB实验", "平台产品"],
-    preferredLocations: ["北京", "广州", "深圳"],
-    education: "示例大学·本科（评测专用）",
-    highlights: ["AI 游戏助手中台与多游戏 SDK 交付", "搜索质量评估和数据实验"],
-  }),
-  profile("resume-008", {
-    title: "产品经理（银行方向·脱敏评测）",
-    summary: "银行方向脱敏改编的评测简历摘要，突出金融业务理解、B 端流程、合规意识和数据协同；不包含真实客户信息。",
-    skills: ["产品经理", "银行", "金融业务", "风控", "合规", "B端产品", "中后台", "需求分析", "数据分析", "SQL", "项目管理"],
-    expectedSalary: { ...BASE_SALARY, min: 18, max: 25, raw: "18–25K／月（评测期望）" },
-    preferredLocations: ["北京", "上海", "深圳"],
-    education: "本科（脱敏评测信息）",
-    highlights: ["银行业务流程与脱敏案例", "跨部门需求、合规和交付协同"],
-  }),
-];
-
-const PROFILE_MAP = new Map(RESUME_PROFILES.map(resume => [resume.id, resume]));
-
-export function getResumeProfile(resumeId: string | null | undefined): ResumeProfile | undefined {
-  return resumeId ? PROFILE_MAP.get(resumeId) : undefined;
+export function unknownResumeProfile(resumeId: string): ResumeProfile {
+  return {
+    resumeId,
+    name: `未知简历（${resumeId}）`,
+    fileName: resumeId,
+    year: "未知",
+    skills: [],
+    experienceYears: null,
+    expectedSalary: null,
+    preferredLocations: [],
+    summary: "当前浏览器没有这份简历的评测档案，未读取原文件内容。",
+    highlights: [],
+    source: "eval-simulation",
+  };
 }

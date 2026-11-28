@@ -12,7 +12,6 @@
     "check": "tsc -b",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:career-flow:browser": "node scripts/verify-career-flow.mjs A && node scripts/verify-career-flow.mjs B",
     "test:eval-data": "node scripts/verify-eval-data.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

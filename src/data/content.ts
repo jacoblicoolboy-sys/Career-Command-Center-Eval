@@ -12,7 +12,6 @@ export type SectionIcon =
   | "radar"
   | "profile"
   | "search"
-  | "target"
   | "tasks"
   | "archive"
   | "compass"
@@ -25,7 +24,8 @@ export type SectionIcon =
   | "loan"
   | "strategy"
   | "history"
-  | "cpu";
+  | "cpu"
+  | "target";
 
 export type SectionTone =
   | "cyan"
@@ -55,7 +55,7 @@ export const SECTIONS: SectionDef[] = [
   { id: "loanStatistics", code: "LOAN", name: "贷款统计", icon: "loan", tone: "emerald" },
   { id: "overview", code: "MISSION", name: "任务总览", icon: "radar", tone: "cyan" },
   { id: "situation", code: "SITREP", name: "我的现状", icon: "profile", tone: "violet" },
-  { id: "companies", code: "TARGETS", name: "目标公司", icon: "target", tone: "emerald" },
+  { id: "targetCompanies", code: "TARGETS", name: "目标公司", icon: "target", tone: "rose" },
   { id: "jobs", code: "INTEL", name: "机会检索", icon: "search", tone: "sky" },
   { id: "actions", code: "OPS", name: "行动待办", icon: "tasks", tone: "orange" },
   { id: "resumes", code: "ARCHIVE", name: "简历库", icon: "archive", tone: "rose" },

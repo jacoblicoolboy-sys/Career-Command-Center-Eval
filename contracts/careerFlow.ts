@@ -1,170 +1,228 @@
-import type { OfficialJob } from "./jobs";
+/**
+ * 求职流程共享契约（评测专用）。
+ *
+ * 这里只放前端跨模块共享的 TypeScript 类型与稳定 ID 约定：
+ * 目标公司名单、岗位/简历匹配报告、定制事项和投递跟进任务。
+ * 所有个人数据均为浏览器本地评测数据，不声明跨设备同步。
+ */
 
-export const COMPANY_DIRECTIONS = [
-  "AI／大模型",
+export const CAREER_DIRECTIONS = [
+  "AI/大模型",
   "游戏互动娱乐",
   "智能汽车",
   "内容平台",
   "企业服务",
 ] as const;
 
-export type CompanyDirection = (typeof COMPANY_DIRECTIONS)[number];
+export type CareerDirection = (typeof CAREER_DIRECTIONS)[number];
 
-export const COMPANY_TYPES = ["mature", "growth", "unknown"] as const;
-export type CompanyType = (typeof COMPANY_TYPES)[number];
+export type CompanyType = "head" | "growth";
 
-export const TARGET_PRIORITIES = ["high", "medium", "low"] as const;
-export type TargetPriority = (typeof TARGET_PRIORITIES)[number];
+export const COMPANY_TYPE_LABEL: Record<CompanyType, string> = {
+  head: "头部／成熟公司",
+  growth: "成长／潜力观察公司",
+};
 
-export const TARGET_STATUSES = [
-  "pending",
-  "searched",
-  "interested",
-  "paused",
-] as const;
-export type TargetStatus = (typeof TARGET_STATUSES)[number];
+/** 本地公司目录条目：公共基础信息，不包含任何个人优先级或备注。 */
+export interface CompanyDirectoryEntry {
+  id: string;
+  name: string;
+  aliases: string[];
+  industry: string;
+  direction: CareerDirection;
+  companyType: CompanyType;
+  /** 公司官网；缺失时明确为 null，界面显示“未知”。 */
+  website: string | null;
+  /** 招聘页；缺失时明确为 null，不猜测地址。 */
+  careersUrl: string | null;
+  /** 公开可核查的总部城市；缺失时为 null。 */
+  city: string | null;
+  /** 公司规模；没有可核查来源时为 null。 */
+  size: string | null;
+  /** 融资/上市信息；没有可核查来源时为 null。 */
+  funding: string | null;
+  sourceLabel: string;
+  sourceUrl: string | null;
+  /** 目录快照更新日期（YYYY-MM-DD）。 */
+  updatedAt: string;
+  /** 成长／潜力观察公司必须填写收录理由，且不得包装成投资或发展结论。 */
+  inclusionReason?: string;
+  /** 公开资料中的一句话说明；缺失时为空字符串。 */
+  note: string;
+}
 
-export const TARGET_PRIORITY_LABELS: Record<TargetPriority, string> = {
+export type TargetPriority = "high" | "medium" | "low";
+export type TargetSearchStatus = "pending" | "searched" | "interested" | "paused";
+
+export const TARGET_PRIORITY_LABEL: Record<TargetPriority, string> = {
   high: "高",
   medium: "中",
   low: "低",
 };
 
-export const TARGET_STATUS_LABELS: Record<TargetStatus, string> = {
+export const TARGET_STATUS_LABEL: Record<TargetSearchStatus, string> = {
   pending: "待检索",
   searched: "已发起检索",
   interested: "有意向",
   paused: "暂缓",
 };
 
-/** 公共目录信息。个人优先级、备注等不要写在这里。 */
-export interface Company {
-  id: string;
-  name: string;
-  aliases?: string[];
-  industry: string;
-  directions: CompanyDirection[];
-  type: CompanyType;
-  website?: string;
-  careersUrl?: string;
-  source: string;
-  sourceUrl?: string;
-  updatedAt: string;
-  growthReason?: string;
-  isCustom?: boolean;
-}
-
-/** 我的名单只保存与公司目录关联的个人数据。 */
-export interface TargetCompany {
+/**
+ * “我的名单”条目：只保存个人判断与关联 ID。
+ * 公共公司信息通过 companyId 从公司目录读取，备注/标签不会写回目录。
+ */
+export interface TargetListItem {
   id: string;
   companyId: string;
+  companyName: string;
+  isCustom: boolean;
   priority: TargetPriority;
-  status: TargetStatus;
-  notes: string;
+  status: TargetSearchStatus;
+  note: string;
   tags: string[];
-  addedAt: string;
+  createdAt: string;
+  updatedAt: string;
   lastSearchedAt?: string;
-}
-
-export interface SalaryRange {
-  min: number;
-  max: number;
-  currency: "CNY";
-  period: "month";
-  raw?: string;
-}
-
-/** 统一后的前端岗位。id 是跨模块关联键，不通过 URL 传整份岗位。 */
-export interface CareerJob extends OfficialJob {
-  skills: string[];
-  experienceYears?: number | null;
-  salary?: SalaryRange | null;
-  salaryText?: string;
-  locations?: string[];
-  source: "official" | "fixture";
-}
-
-/** 人工维护的评测简历结构化摘要，不是对原件的实时解析结果。 */
-export interface ResumeProfile {
-  id: string;
-  name: string;
-  path: string;
-  sha256: string;
-  title: string;
-  summary: string;
-  skills: string[];
-  experienceYears: number | null;
-  expectedSalary: SalaryRange | null;
-  preferredLocations: string[];
-  education: string;
-  highlights: string[];
-  source: "curated-eval-profile";
+  lastSearchKeyword?: string;
+  /** 自定义公司才使用的补充字段；不进入公共目录。 */
+  customIndustry?: string;
+  customDirection?: string;
+  customWebsite?: string;
 }
 
 export type MatchDimensionKey = "skills" | "experience" | "salary" | "location";
-export type EvidenceStatus = "met" | "missing" | "unknown";
 
-export interface MatchEvidence {
-  id: string;
-  dimension: MatchDimensionKey;
-  status: EvidenceStatus;
-  text: string;
-}
+export type MatchDimensionStatus =
+  | "matched"
+  | "partial"
+  | "unmatched"
+  | "insufficient";
 
-export interface MatchDimension {
+export interface MatchDimensionResult {
   key: MatchDimensionKey;
   label: string;
+  /** 百分比权重：技能 50、经验 20、薪资 15、地点 15。 */
   weight: number;
+  /** 0～100，永远经过范围约束。 */
   score: number;
-  weightedScore: number;
-  status: "good" | "partial" | "missing" | "unknown";
+  status: MatchDimensionStatus;
+  /** 具体依据，直接展示给用户。 */
+  evidence: string;
+  /** 维度级的缺失信息提示。 */
+  missing: string[];
+}
+
+export interface JobSnapshot {
+  jobId: string;
+  company: string;
+  title: string;
+  location: string;
+  description: string;
+  requirement: string;
+  skills: string[];
+  salaryRange: string | null;
+  experienceYears: number | null;
+  url: string;
+  source: "official" | "local-fixture" | "unknown";
+}
+
+export interface ResumeSnapshot {
+  resumeId: string;
+  name: string;
+  skills: string[];
+  experienceYears: number | null;
+  expectedSalary: string | null;
+  preferredLocations: string[];
   summary: string;
+  source: "eval-simulation" | "unknown";
+}
+
+/**
+ * 评测简历库的本地档案：用于匹配计算，不读取、不修改 PDF／DOCX 原件。
+ * 8 份种子简历与 contracts/resumes.ts 的 resumeId 一一对应。
+ */
+export interface ResumeProfile extends ResumeSnapshot {
+  resumeId: string;
+  fileName: string;
+  year: string;
+  highlights: string[];
+  source: "eval-simulation";
 }
 
 export interface CustomizationItem {
   id: string;
   text: string;
-  checked: boolean;
+  done: boolean;
+  source: "gap" | "manual";
 }
 
-/** 生成时固化岗位与简历；之后修改目录、名单或缓存不会改写历史报告。 */
-export interface MatchReport {
-  schemaVersion: 1;
-  id: string;
-  jobId: string;
-  resumeId: string;
-  generatedAt: string;
-  job: CareerJob;
-  resume: ResumeProfile;
-  score: number;
-  dimensions: MatchDimension[];
-  evidence: MatchEvidence[];
+export interface MatchCustomization {
   summary: string;
-  customizations: CustomizationItem[];
-  customSummary: string;
-  supplement: string;
+  items: CustomizationItem[];
+  updatedAt: string;
 }
 
-/** 行动待办只保存任务与关联 ID，不复制岗位投递状态。 */
-export interface FollowUpTask {
+export interface MatchReport {
   id: string;
-  reportId: string;
   jobId: string;
   resumeId: string;
+  createdAt: string;
+  /** 0～100 的确定性总分。 */
+  score: number;
+  dimensions: MatchDimensionResult[];
+  satisfied: string[];
+  unmet: string[];
+  insufficient: string[];
+  /** 生成时快照；后续编辑岗位、名单或报告定制项都不会改写这里。 */
+  jobSnapshot: JobSnapshot;
+  resumeSnapshot: ResumeSnapshot;
+  customization: MatchCustomization;
+  engine: "deterministic-local-rules-v1";
+  persistenceLabel: string;
+}
+
+export interface FollowUpDraft {
   title: string;
-  notes: string;
   dueDate: string;
-  completed: boolean;
+  note: string;
+}
+
+/** 行动待办中的投递跟进任务；投递状态仍由岗位模块维护。 */
+export interface FollowUpTask extends FollowUpDraft {
+  id: string;
+  jobId: string;
+  resumeId: string;
+  reportId: string;
+  done: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
-export const MATCH_DIMENSION_WEIGHTS: Record<MatchDimensionKey, number> = {
+export interface CareerStorageEnvelope<T> {
+  version: number;
+  updatedAt: string;
+  items: T[];
+}
+
+export const CAREER_STORAGE = {
+  targetList: "ops-target-companies-v1",
+  targetView: "ops-target-view-v1",
+  matchReports: "ops-match-reports-v1",
+  followUps: "ops-followups-v1",
+  jobCache: "ops-job-cache-v1",
+  jobSearch: "ops-job-search-v1",
+  /** 兼容岗位库原有收藏键，不改动其数据结构。 */
+  savedJobs: "ops-jobs-v2",
+} as const;
+
+export const CAREER_STORAGE_VERSION = 1;
+
+export const LOCAL_PERSISTENCE_LABEL =
+  "本地评测数据 · 仅保存在当前浏览器 · 不跨设备同步";
+
+export const MATCH_WEIGHTS: Record<MatchDimensionKey, number> = {
   skills: 50,
   experience: 20,
   salary: 15,
   location: 15,
 };
-
-/** 缺失信息不按完全匹配处理，也不直接当作零分；统一使用可解释的中性分。 */
-export const UNKNOWN_DIMENSION_SCORE = 50;

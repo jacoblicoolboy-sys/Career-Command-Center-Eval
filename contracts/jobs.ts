@@ -59,6 +59,15 @@ export type OfficialJob = {
   description: string;
   requirement: string;
   url: string;
+  /**
+   * 以下字段仅用于前端评测流程（本地样例或跨模块匹配），
+   * 官网抓取结果可能没有这些字段；缺失时匹配报告会标记“信息不足”。
+   */
+  skills?: string[];
+  salaryRange?: string;
+  experienceYears?: number;
+  source?: "official" | "local-fixture";
+  sourceLabel?: string;
 };
 
 export type JobKeywordGroup = {
@@ -97,9 +106,10 @@ export type JobSearchResult = {
   fetchedAt: string;
   cacheExpiresAt: string;
   fromCache?: boolean;
-  source?: "official" | "fixture";
   notice?: string;
   warnings?: string[];
+  /** 结果来源：官网实时检索或本地评测样例。 */
+  source?: "official" | "local-fixture";
 };
 
 // 固定词表，不使用模型；相似岗位只从官网真实返回结果中筛选。
