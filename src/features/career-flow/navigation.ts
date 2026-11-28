@@ -98,3 +98,18 @@ export function replaceHashParams(section: string, params: RouteParams): void {
     `${window.location.pathname}${window.location.search}${nextHash}`,
   );
 }
+
+/**
+ * 离散导航（例如生成报告）新增历史条目，并通知 Home 与 useRouteParams。
+ * 筛选输入仍使用 replaceHashParams，避免每次按键都污染历史。
+ */
+export function pushHashParams(section: string, params: RouteParams): void {
+  if (typeof window === "undefined") return;
+  const nextHash = buildSectionHash(section, params);
+  window.history.pushState(
+    window.history.state,
+    "",
+    `${window.location.pathname}${window.location.search}${nextHash}`,
+  );
+  window.dispatchEvent(new Event("popstate"));
+}

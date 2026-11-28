@@ -12,7 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LocalDataBanner, StorageWarning } from "./FlowUi";
-import { useRouteParams } from "@/features/career-flow/navigation";
+import { parseReturnTo, useRouteParams } from "@/features/career-flow/navigation";
 import { usePersistentCollection } from "@/features/career-flow/storage";
 import { validateReport, REPORT_STORAGE_KEY } from "@/features/career-flow/reports";
 import {
@@ -43,6 +43,7 @@ function TaskCard({
   onSave,
   onDelete,
   go,
+  returnTo,
 }: {
   task: FollowUpTask;
   highlighted: boolean;
@@ -51,6 +52,7 @@ function TaskCard({
   onSave: (patch: Pick<FollowUpTask, "title" | "notes" | "dueDate">) => boolean;
   onDelete: () => void;
   go: GoToSection;
+  returnTo: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(task.title);
@@ -72,6 +74,8 @@ function TaskCard({
     if (ok) {
       setError("");
       setEditing(false);
+    } else {
+      setError("修改仅保留在当前页面，未能写入浏览器本地存储。");
     }
   }
 
@@ -120,10 +124,10 @@ function TaskCard({
                 <span className="font-mono text-[10px] text-dim">reportId: {task.reportId}</span>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="outline" onClick={() => go("jobs", { jobId: task.jobId })} className="min-h-9">
+                <Button type="button" size="sm" variant="outline" onClick={() => go("jobs", { jobId: task.jobId, returnTo: returnTo || undefined })} className="min-h-9">
                   <ExternalLink className="size-3.5" />查看岗位
                 </Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => go("careerCopilot", { reportId: task.reportId })} className="min-h-9">
+                <Button type="button" size="sm" variant="outline" onClick={() => go("careerCopilot", { reportId: task.reportId, returnTo: returnTo || undefined })} className="min-h-9">
                   <ClipboardList className="size-3.5" />匹配报告
                 </Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(true)} className="min-h-9">
@@ -146,6 +150,8 @@ export default function FollowUpTasks({ go }: { go: GoToSection }) {
   const jobId = params.get("jobId") || "";
   const resumeId = params.get("resumeId") || "";
   const reportId = params.get("reportId") || "";
+  const returnTo = params.get("returnTo") || "";
+  const returnRoute = parseReturnTo(returnTo, ["targetCompanies"]);
   const hasDeepLink = Boolean(jobId || resumeId || reportId);
   const today = localToday();
 
@@ -161,6 +167,7 @@ export default function FollowUpTasks({ go }: { go: GoToSection }) {
   const [dueDate, setDueDate] = useState(prefill?.dueDate || "");
   const [formError, setFormError] = useState("");
   const [createdTaskId, setCreatedTaskId] = useState("");
+  const [createdPersisted, setCreatedPersisted] = useState(false);
   const [showForm, setShowForm] = useState(Boolean(prefill && !existingTask));
 
   const missing: string[] = [];
@@ -194,8 +201,9 @@ export default function FollowUpTasks({ go }: { go: GoToSection }) {
       ? current
       : [task, ...current]);
     setCreatedTaskId(task.id);
+    setCreatedPersisted(saved);
     setShowForm(false);
-    setFormError(saved ? "" : "任务已在当前页面创建，但浏览器存储不可用，刷新后可能丢失。");
+    setFormError(saved ? "" : "任务仅保留在当前页面，未能写入浏览器本地存储，刷新后可能丢失。");
     window.setTimeout(() => {
       document.getElementById(`follow-up-${task.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     }, 50);
@@ -229,14 +237,26 @@ export default function FollowUpTasks({ go }: { go: GoToSection }) {
             这里只管理跟进事项、完成状态、备注和提醒日期；投递状态仍在机会检索的岗位库中维护。
           </p>
         </div>
-        <Button type="button" size="sm" variant="outline" onClick={() => go("careerCopilot", { view: "match" })}>
-          查看匹配报告<ArrowRight className="size-4" />
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => go("careerCopilot", reportId ? { reportId, returnTo: returnTo || undefined } : { view: "match" })}>
+            查看匹配报告<ArrowRight className="size-4" />
+          </Button>
+          {returnRoute && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => go(returnRoute.section, Object.fromEntries(returnRoute.params.entries()))}
+            >
+              返回目标名单
+            </Button>
+          )}
+        </div>
       </div>
 
       <LocalDataBanner />
-      <StorageWarning status={reportStore.status} dropped={reportStore.dropped} />
-      <StorageWarning status={taskStore.status} dropped={taskStore.dropped} writeError={taskStore.writeError} />
+      <StorageWarning status={reportStore.status} dropped={reportStore.dropped} onRepair={reportStore.repair} onReset={reportStore.reset} />
+      <StorageWarning status={taskStore.status} dropped={taskStore.dropped} writeError={taskStore.writeError} onRepair={taskStore.repair} onReset={taskStore.reset} />
 
       {hasDeepLink && (missing.length > 0 || reportMissing || mismatch) && (
         <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">
@@ -295,14 +315,19 @@ export default function FollowUpTasks({ go }: { go: GoToSection }) {
           {formError && <p role="alert" className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-crit">{formError}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button type="button" onClick={submit} className="min-h-11">创建跟进任务</Button>
-            <Button type="button" variant="ghost" onClick={() => go("careerCopilot", { reportId })} className="min-h-11">返回报告</Button>
+            <Button type="button" variant="ghost" onClick={() => go("careerCopilot", { reportId, returnTo: returnTo || undefined })} className="min-h-11">返回报告</Button>
           </div>
         </section>
       )}
 
       {createdTaskId && (
-        <p role="status" className="mb-4 rounded-md border border-safe/30 bg-safe/10 px-3 py-2 text-sm text-safe">
-          跟进任务已创建并保存在当前浏览器。可在下方继续编辑日期、内容和备注。
+        <p role={createdPersisted ? "status" : "alert"} className={cn(
+          "mb-4 rounded-md border px-3 py-2 text-sm",
+          createdPersisted ? "border-safe/30 bg-safe/10 text-safe" : "border-amber-300 bg-amber-50 text-amber-900",
+        )}>
+          {createdPersisted
+            ? "跟进任务已创建并保存在当前浏览器。可在下方继续编辑日期、内容和备注。"
+            : "跟进任务仅在当前页面创建，未能写入浏览器本地存储；刷新后可能丢失。请检查存储权限或空间后重试。"}
         </p>
       )}
 
@@ -317,6 +342,7 @@ export default function FollowUpTasks({ go }: { go: GoToSection }) {
             onSave={patch => saveTask(task, patch)}
             onDelete={() => remove(task)}
             go={go}
+            returnTo={returnTo}
           />
         ))}
       </div>

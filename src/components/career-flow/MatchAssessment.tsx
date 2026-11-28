@@ -20,7 +20,7 @@ import {
 } from "./FlowUi";
 import { resolveJob } from "@/features/career-flow/jobs";
 import { resolveResume } from "@/features/career-flow/resumes";
-import { parseReturnTo, replaceHashParams, useRouteParams } from "@/features/career-flow/navigation";
+import { parseReturnTo, pushHashParams, useRouteParams } from "@/features/career-flow/navigation";
 import { usePersistentCollection } from "@/features/career-flow/storage";
 import {
   REPORT_STORAGE_KEY,
@@ -86,6 +86,7 @@ function ReportView({
   onBackToJob,
   onBackToResume,
   onStartNew,
+  onReturnTargets,
 }: {
   report: MatchReport;
   onChange: (next: MatchReport) => void;
@@ -94,6 +95,7 @@ function ReportView({
   onBackToJob: () => void;
   onBackToResume: () => void;
   onStartNew: () => void;
+  onReturnTargets?: () => void;
 }) {
   const { result, jobSnapshot: job, resumeSnapshot: resume } = report;
 
@@ -243,6 +245,9 @@ function ReportView({
         <Button type="button" variant="outline" onClick={onExport} data-testid="export-report" className="min-h-11"><Download className="size-4" />导出 Markdown 定制说明</Button>
         <Button type="button" variant="ghost" onClick={onBackToJob} className="min-h-11"><ArrowLeft className="size-4" />返回岗位</Button>
         <Button type="button" variant="ghost" onClick={onBackToResume} className="min-h-11">返回简历库</Button>
+        {onReturnTargets && (
+          <Button type="button" variant="ghost" onClick={onReturnTargets} className="min-h-11">返回目标名单</Button>
+        )}
       </div>
     </div>
   );
@@ -276,6 +281,8 @@ export default function MatchAssessment({ go }: { go: GoToSection }) {
   const jobId = params.get("jobId") || "";
   const resumeId = params.get("resumeId") || "";
   const returnTo = params.get("returnTo") || "";
+  const companyContext = params.get("company") || "";
+  const keywordContext = params.get("keyword") || "";
 
   const reportStore = usePersistentCollection(REPORT_STORAGE_KEY, "reports", validateReport);
   const existingReport = reportId
@@ -321,10 +328,15 @@ export default function MatchAssessment({ go }: { go: GoToSection }) {
     const saved = reportStore.update(current => [unique, ...current].slice(0, 50));
     setReport(unique);
     setNotice(saved ? "报告已保存到当前浏览器。" : "报告已在当前页面生成，但浏览器存储不可用，刷新后可能丢失。");
-    replaceHashParams("careerCopilot", {
-      reportId: unique.reportId,
-      returnTo: returnTo || undefined,
-    });
+    if (saved) {
+      // 新增历史记录：浏览器后退可回到岗位/简历确认，而不是直接跳过输入页。
+      pushHashParams("careerCopilot", {
+        reportId: unique.reportId,
+        company: companyContext || unique.jobSnapshot.company,
+        keyword: keywordContext || undefined,
+        returnTo: returnTo || undefined,
+      });
+    }
   }
 
   function createFollowUp() {
@@ -339,19 +351,31 @@ export default function MatchAssessment({ go }: { go: GoToSection }) {
 
   function backToJob() {
     const id = report?.jobId || jobId;
-    navigate("jobs", { jobId: id || undefined, returnTo: returnTo || undefined });
+    const company = report?.jobSnapshot.company || companyContext;
+    navigate("jobs", {
+      jobId: id || undefined,
+      company: company || undefined,
+      keyword: keywordContext || undefined,
+      returnTo: returnTo || undefined,
+    });
   }
 
   function backToResume() {
     const id = report?.jobId || jobId;
-    navigate("resumes", { jobId: id || undefined, returnTo: returnTo || undefined });
+    const company = report?.jobSnapshot.company || companyContext;
+    navigate("resumes", {
+      jobId: id || undefined,
+      company: company || undefined,
+      keyword: keywordContext || undefined,
+      returnTo: returnTo || undefined,
+    });
   }
 
   if (report) {
     return (
       <div className="mx-auto w-full max-w-5xl px-4 py-6 md:px-8">
         <LocalDataBanner />
-        <StorageWarning status={reportStore.status} dropped={reportStore.dropped} writeError={reportStore.writeError} />
+        <StorageWarning status={reportStore.status} dropped={reportStore.dropped} writeError={reportStore.writeError} onRepair={reportStore.repair} onReset={reportStore.reset} />
         {notice && <p role="status" className="mb-4 rounded-md border border-safe/30 bg-safe/10 px-3 py-2 text-sm text-safe">{notice}</p>}
         <ReportView
           report={report}
@@ -360,6 +384,7 @@ export default function MatchAssessment({ go }: { go: GoToSection }) {
           onCreateFollowUp={createFollowUp}
           onBackToJob={backToJob}
           onBackToResume={backToResume}
+          onReturnTargets={returnRoute ? returnToTargetList : undefined}
           onStartNew={() => navigate("careerCopilot", {
             jobId: report.jobId,
             resumeId: report.resumeId,
@@ -379,7 +404,7 @@ export default function MatchAssessment({ go }: { go: GoToSection }) {
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6 md:px-8">
       <LocalDataBanner />
-      <StorageWarning status={reportStore.status} dropped={reportStore.dropped} writeError={reportStore.writeError} />
+      <StorageWarning status={reportStore.status} dropped={reportStore.dropped} writeError={reportStore.writeError} onRepair={reportStore.repair} onReset={reportStore.reset} />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>

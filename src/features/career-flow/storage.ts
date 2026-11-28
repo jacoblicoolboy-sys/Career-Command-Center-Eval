@@ -157,6 +157,10 @@ export interface PersistentCollection<T> {
   dropped: number;
   writeError: boolean;
   update: (updater: T[] | ((current: T[]) => T[])) => boolean;
+  /** 将已通过校验的内存记录重新写回，清除坏条目/旧结构警告。 */
+  repair: () => boolean;
+  /** 只清空当前模块对应的集合，不触碰其他 localStorage 键。 */
+  reset: () => boolean;
 }
 
 /**
@@ -171,7 +175,17 @@ export function usePersistentCollection<T>(
   const [initial] = useState(() => readCollection(key, collectionKey, validate));
   const [items, setItems] = useState<T[]>(initial.items);
   const itemsRef = useRef(items);
+  const [status, setStatus] = useState<StorageStatus>(initial.status);
+  const [dropped, setDropped] = useState(initial.dropped);
   const [writeError, setWriteError] = useState(false);
+
+  const markWritten = useCallback((ok: boolean) => {
+    setWriteError(!ok);
+    if (ok) {
+      setStatus("ok");
+      setDropped(0);
+    }
+  }, []);
 
   const update = useCallback(
     (updater: T[] | ((current: T[]) => T[])) => {
@@ -182,18 +196,34 @@ export function usePersistentCollection<T>(
       itemsRef.current = next;
       setItems(next);
       const result = writeCollection(key, collectionKey, next);
-      setWriteError(!result.ok);
+      markWritten(result.ok);
       return result.ok;
     },
-    [collectionKey, key],
+    [collectionKey, key, markWritten],
   );
+
+  const repair = useCallback(() => {
+    const result = writeCollection(key, collectionKey, itemsRef.current);
+    markWritten(result.ok);
+    return result.ok;
+  }, [collectionKey, key, markWritten]);
+
+  const reset = useCallback(() => {
+    itemsRef.current = [];
+    setItems([]);
+    const result = writeCollection(key, collectionKey, []);
+    markWritten(result.ok);
+    return result.ok;
+  }, [collectionKey, key, markWritten]);
 
   return {
     items,
-    status: initial.status,
-    dropped: initial.dropped,
+    status,
+    dropped,
     writeError,
     update,
+    repair,
+    reset,
   };
 }
 
