@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AudioLines,
   BarChart3,
+  Building2,
   ChartGantt,
   Compass,
   Cpu,
@@ -31,6 +32,7 @@ import Actions from "@/sections/Actions";
 import AutoLab from "@/sections/AutoLab";
 import CareerCopilot from "@/sections/CareerCopilot";
 import Changelog from "@/sections/Changelog";
+import Companies from "@/sections/Companies";
 import GitHubPanel from "@/sections/GitHubPanel";
 import Jobs from "@/sections/Jobs";
 import LoanStatistics from "@/sections/LoanStatistics";
@@ -43,9 +45,12 @@ import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
 import VoiceDialogue from "@/sections/VoiceDialogue";
 import XhsData from "@/sections/XhsData";
+import type { GoToSection, SectionProps } from "@/sections/types";
+import { buildSectionHash, parseSectionHash, toSearchParams } from "@/lib/careerNavigation";
 
-const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) => void }>> = {
+const SECTION_COMPONENTS: Record<string, React.ComponentType<SectionProps>> = {
   overview: Overview,
+  companies: Companies,
   jobs: Jobs,
   situation: Situation,
   actions: Actions,
@@ -72,6 +77,7 @@ const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
   radar: Radar,
   profile: UserRound,
   search: SearchCheck,
+  target: Building2,
   tasks: ListChecks,
   archive: FolderArchive,
   compass: Compass,
@@ -119,20 +125,25 @@ const NAV_GROUPS: Array<{ title: string; ids: string[] }> = [
   { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "changelog"] },
   // loanStatistics 是第二轮新增并要求保留的既有板块；放在“项目与实验”组末尾，不改变第三轮指定的 12 个板块归属。
   { title: "项目与实验", ids: ["progress-board", "autoLab", "xhsData", "modelSettings", "github", "loanStatistics"] },
-  { title: "求职作战", ids: ["situation", "jobs", "resumes", "careerCopilot", "strategy"] },
+  { title: "求职作战", ids: ["situation", "companies", "jobs", "resumes", "careerCopilot", "strategy"] },
 ];
 
 const SECTION_MAP = new globalThis.Map(
   SECTIONS.map(section => [section.id, section] as const),
 );
 
-function initialSection(): string {
-  // 保留工作台既有的 hash 路由，同时兼容合入包要求的 /progress-board 直达路径。
+function readRoute(): { active: string; params: URLSearchParams } {
+  // 保留工作台既有的 hash 路由，同时兼容 /progress-board 直达路径。
   const pathname = window.location.pathname.replace(/\/+$/, "");
-  if (pathname === "/progress-board") return "progress-board";
-  const hash = window.location.hash.replace("#", "");
+  if (pathname === "/progress-board") {
+    return { active: "progress-board", params: new URLSearchParams() };
+  }
+  const { id, params } = parseSectionHash(window.location.hash);
   // 无 hash、未知 hash 都默认/回退到记事本；有效模块链接仍由 SECTION_COMPONENTS 放行。
-  return SECTION_COMPONENTS[hash] ? hash : DEFAULT_SECTION;
+  return {
+    active: SECTION_COMPONENTS[id] ? id : DEFAULT_SECTION,
+    params,
+  };
 }
 
 // 导航渲染只吃这份已解析好的数据：板块名、代号、图标、配色
@@ -154,23 +165,22 @@ const NAV_GROUP_DEFS: NavGroupDef[] = NAV_GROUPS.map(group => ({
 }));
 
 export default function Home() {
-  const [active, setActive] = useState<string>(initialSection);
+  const [route, setRoute] = useState(readRoute);
   const [platformAuthEnabled, setPlatformAuthEnabled] = useState(false);
   const clock = useClock();
+  const active = route.active;
 
-  const go = useCallback((id: string) => {
+  const go = useCallback<GoToSection>((id, query) => {
     if (!SECTION_COMPONENTS[id]) return;
-    setActive(id);
-    window.location.hash = id;
+    const params = toSearchParams(query);
+    const hash = buildSectionHash(id, params);
+    setRoute({ active: id, params });
+    if (window.location.hash !== hash) window.location.hash = hash;
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
 
   useEffect(() => {
-    const onHash = () => {
-      const id = window.location.hash.replace("#", "");
-      if (SECTION_COMPONENTS[id]) setActive(id);
-      else if (id) setActive(DEFAULT_SECTION);
-    };
+    const onHash = () => setRoute(readRoute());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -237,7 +247,11 @@ export default function Home() {
           isEmbeddedProject ? "px-0 py-0" : "px-4 py-6 md:px-8 md:py-8",
         )}>
           <div className={cn("mx-auto", isEmbeddedProject ? "max-w-none" : "max-w-4xl")}>
-            <ActiveSection go={go} />
+            <ActiveSection
+              key={`${active}:${route.params.toString()}`}
+              go={go}
+              params={route.params}
+            />
           </div>
           {!isEmbeddedProject && (
             <footer className="mx-auto mt-10 max-w-4xl border-t border-line pt-4 pb-2">
