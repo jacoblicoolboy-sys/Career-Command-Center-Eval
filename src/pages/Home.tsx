@@ -5,6 +5,7 @@ import {
   ChartGantt,
   Compass,
   Cpu,
+  Building2,
   FlaskConical,
   FolderArchive,
   Github,
@@ -27,6 +28,8 @@ import {
 } from "@/components/SectionNav";
 import { SECTIONS, type SectionIcon, type SectionTone } from "@/data/content";
 import { cn } from "@/lib/utils";
+import { hasReportContext, parseHash } from "@/features/career-flow/hashRoute";
+import type { SectionRoute } from "@/features/career-flow/types";
 import Actions from "@/sections/Actions";
 import AutoLab from "@/sections/AutoLab";
 import CareerCopilot from "@/sections/CareerCopilot";
@@ -41,11 +44,15 @@ import ProjectProgressBoard from "@/sections/ProjectProgressBoard";
 import ResumeLibrary from "@/sections/ResumeLibrary";
 import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
+import TargetCompanies from "@/sections/TargetCompanies";
 import VoiceDialogue from "@/sections/VoiceDialogue";
 import XhsData from "@/sections/XhsData";
 
-const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) => void }>> = {
+type SectionProps = { go: (id: string) => void; route: SectionRoute };
+
+const SECTION_COMPONENTS: Record<string, React.ComponentType<SectionProps>> = {
   overview: Overview,
+  companies: TargetCompanies,
   jobs: Jobs,
   situation: Situation,
   actions: Actions,
@@ -70,6 +77,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: (id: string) 
 
 const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
   radar: Radar,
+  companies: Building2,
   profile: UserRound,
   search: SearchCheck,
   tasks: ListChecks,
@@ -114,25 +122,25 @@ function useClock() {
 
 const DEFAULT_SECTION = "notepad";
 
-// 第三轮导航分组：12 个既有板块全部保留，不新增/改名；顺序按用户指定类别组织。
+// 保留既有板块；目标公司是独立的求职作战模块，不合并到岗位检索。
 const NAV_GROUPS: Array<{ title: string; ids: string[] }> = [
   { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "changelog"] },
   // loanStatistics 是第二轮新增并要求保留的既有板块；放在“项目与实验”组末尾，不改变第三轮指定的 12 个板块归属。
   { title: "项目与实验", ids: ["progress-board", "autoLab", "xhsData", "modelSettings", "github", "loanStatistics"] },
-  { title: "求职作战", ids: ["situation", "jobs", "resumes", "careerCopilot", "strategy"] },
+  { title: "求职作战", ids: ["situation", "companies", "jobs", "resumes", "careerCopilot", "strategy"] },
 ];
 
 const SECTION_MAP = new globalThis.Map(
   SECTIONS.map(section => [section.id, section] as const),
 );
 
-function initialSection(): string {
-  // 保留工作台既有的 hash 路由，同时兼容合入包要求的 /progress-board 直达路径。
+function initialRoute(): SectionRoute {
+  // 保留工作台既有的 hash 路由，同时兼容 /progress-board 直达路径。
   const pathname = window.location.pathname.replace(/\/+$/, "");
-  if (pathname === "/progress-board") return "progress-board";
-  const hash = window.location.hash.replace("#", "");
-  // 无 hash、未知 hash 都默认/回退到记事本；有效模块链接仍由 SECTION_COMPONENTS 放行。
-  return SECTION_COMPONENTS[hash] ? hash : DEFAULT_SECTION;
+  const route = parseHash(window.location.hash);
+  if (SECTION_COMPONENTS[route.section]) return route;
+  if (pathname === "/progress-board") return parseHash("#progress-board");
+  return parseHash(`#${DEFAULT_SECTION}`);
 }
 
 // 导航渲染只吃这份已解析好的数据：板块名、代号、图标、配色
@@ -154,22 +162,23 @@ const NAV_GROUP_DEFS: NavGroupDef[] = NAV_GROUPS.map(group => ({
 }));
 
 export default function Home() {
-  const [active, setActive] = useState<string>(initialSection);
+  const [route, setRoute] = useState<SectionRoute>(initialRoute);
   const [platformAuthEnabled, setPlatformAuthEnabled] = useState(false);
   const clock = useClock();
+  const active = route.section;
 
   const go = useCallback((id: string) => {
-    if (!SECTION_COMPONENTS[id]) return;
-    setActive(id);
-    window.location.hash = id;
+    const next = parseHash(id);
+    if (!SECTION_COMPONENTS[next.section]) return;
+    setRoute(next);
+    if (window.location.hash !== `#${next.raw}`) window.location.hash = next.raw;
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
 
   useEffect(() => {
     const onHash = () => {
-      const id = window.location.hash.replace("#", "");
-      if (SECTION_COMPONENTS[id]) setActive(id);
-      else if (id) setActive(DEFAULT_SECTION);
+      const next = parseHash(window.location.hash);
+      setRoute(SECTION_COMPONENTS[next.section] ? next : parseHash(`#${DEFAULT_SECTION}`));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -189,7 +198,7 @@ export default function Home() {
   }, []);
 
   const ActiveSection = SECTION_COMPONENTS[active];
-  const isEmbeddedProject = active === "careerCopilot" || active === "autoLab" || active === "voiceDialogue" || active === "loanStatistics";
+  const isEmbeddedProject = (active === "careerCopilot" && !hasReportContext(route)) || active === "autoLab" || active === "voiceDialogue" || active === "loanStatistics";
 
   return (
     <div className="min-h-dvh">
@@ -237,12 +246,12 @@ export default function Home() {
           isEmbeddedProject ? "px-0 py-0" : "px-4 py-6 md:px-8 md:py-8",
         )}>
           <div className={cn("mx-auto", isEmbeddedProject ? "max-w-none" : "max-w-4xl")}>
-            <ActiveSection go={go} />
+            <ActiveSection go={go} route={route} />
           </div>
           {!isEmbeddedProject && (
             <footer className="mx-auto mt-10 max-w-4xl border-t border-line pt-4 pb-2">
               <p className="font-mono text-[11px] leading-5 text-dim">
-                LOCAL: 勾选与收藏记录保存在本机浏览器
+                LOCAL: 目标名单、匹配报告、定制与跟进为本地评测数据，不跨设备同步
                 <br />
                 GITHUB: 官方 API 只读连接 · 令牌不写入浏览器存储
               </p>

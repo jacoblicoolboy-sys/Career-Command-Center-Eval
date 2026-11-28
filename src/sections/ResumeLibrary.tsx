@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowLeft,
   Archive,
   CheckCircle2,
   Download,
@@ -8,6 +9,7 @@ import {
   FileImage,
   FileText,
   FileType2,
+  FileCheck2,
   FolderOpen,
   LoaderCircle,
   Search,
@@ -29,6 +31,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { RESUME_FILES, RESUME_FOLDER, type ResumeFile } from "@contracts/resumes";
 import { cn } from "@/lib/utils";
+import { buildHash, safeReturnTo } from "@/features/career-flow/hashRoute";
+import { resolveEvaluationJob } from "@/features/career-flow/jobs";
+import { RESUME_PROFILES, resolveResume } from "@/features/career-flow/resumeProfiles";
+import type { SectionRoute } from "@/features/career-flow/types";
 
 type Filter = "all" | "pdf" | "word" | "image";
 type PreviewState = { file: ResumeFile; url: string; error: string; loading: boolean };
@@ -78,7 +84,11 @@ function FileIcon({ file }: { file: ResumeFile }) {
   return <FileText className="size-5" />;
 }
 
-export default function ResumeLibrary() {
+export default function ResumeLibrary({ go, route }: { go: (id: string) => void; route: SectionRoute }) {
+  const hasJobContext = route.params.has("jobId");
+  const jobId = route.params.get("jobId");
+  const selectedJob = resolveEvaluationJob(jobId);
+  const returnTo = safeReturnTo(route.params.get("returnTo"), "#jobs");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [preview, setPreview] = useState<PreviewState | null>(null);
@@ -103,7 +113,7 @@ export default function ResumeLibrary() {
         }
       })
       .catch(reason => {
-        if (alive) setListError(reason instanceof Error ? reason.message : "上传记录暂时无法读取");
+        if (alive) setListError(`上传记录读取失败：${reason instanceof Error ? reason.message : "上传记录暂时无法读取"}。已有简历仍可浏览/下载；新上传需要对象存储与简历索引数据库可用。`);
       });
     return () => { alive = false; };
   }, []);
@@ -235,7 +245,8 @@ export default function ResumeLibrary() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      // 立即回收可能在 Chromium 开始写入前取消下载；延迟释放不改变原件内容。
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "下载失败，请稍后重试";
       // 复用列表顶部的错误提示区域，避免再用原生 alert。
@@ -246,6 +257,24 @@ export default function ResumeLibrary() {
     }
   }
 
+  function chooseForJob(file: ResumeFile) {
+    if (!jobId || !selectedJob) {
+      setListError("岗位关联不存在，请返回岗位检索重新选择。");
+      return;
+    }
+    const resume = resolveResume(file.id);
+    if (!resume) {
+      setListError("这份上传简历尚无离线评测画像，原件仍可预览或下载；请选择 8 份评测简历之一。");
+      return;
+    }
+    go(buildHash("careerCopilot", {
+      jobId,
+      resumeId: file.id,
+      targetId: route.params.get("targetId"),
+      returnTo: buildHash("resumes", route.params),
+    }));
+  }
+
   return (
     <div>
       <SectionHeader
@@ -253,6 +282,22 @@ export default function ResumeLibrary() {
         title="简历库"
         desc="近几年简历原件集中归档。保留原始文件名、格式和目录，不做内容改写；后续如何整理由你决定。"
       />
+
+      {hasJobContext && selectedJob && (
+        <section data-testid="resume-job-context" className="mb-5 rounded-lg border border-live/30 bg-live/10 p-4 sm:p-5">
+          <Tag tone="live">正在为岗位选择简历</Tag>
+          <h3 className="mt-2 break-all text-lg font-bold text-slate-100">{selectedJob.job.company} · {selectedJob.job.title}</h3>
+          <p className="mt-1 text-sm text-dim">{selectedJob.job.location || "地点未知"} · {selectedJob.source === "fixture" ? "本地评测 fixture" : "岗位快照"}</p>
+          <p className="mt-2 text-xs leading-5 text-dim">搜索、筛选、预览和下载原件保持可用。匹配使用对应评测画像，不会修改原简历文件。</p>
+          <Button type="button" variant="outline" size="sm" data-testid="resume-back-job" onClick={() => go(returnTo)} className="mt-3 min-h-10"><ArrowLeft />返回岗位</Button>
+        </section>
+      )}
+      {hasJobContext && !selectedJob && (
+        <div role="alert" className="mb-5 rounded-lg border border-crit/30 bg-crit/10 p-4 text-sm text-crit">
+          找不到岗位关联（jobId：{jobId || "缺失"}）。简历库原有功能仍可使用，但暂时不能用于此岗位匹配。
+          <div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={() => go(returnTo)}><ArrowLeft />返回来源</Button><Button type="button" variant="outline" size="sm" onClick={() => go("#jobs")}>去岗位检索</Button></div>
+        </div>
+      )}
 
       <div className="panel-card mb-5 p-5 sm:p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -338,7 +383,7 @@ export default function ResumeLibrary() {
 
         {listError && (
           <p role="alert" className="mt-3 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-xs leading-5 text-warn">
-            上传记录读取失败：{listError}。已有简历仍可浏览/下载；新上传需要对象存储与简历索引数据库可用。
+            {listError}
           </p>
         )}
 
@@ -434,15 +479,29 @@ export default function ResumeLibrary() {
                       </div>
                     </div>
                   </div>
-                  <div className="mt-3 flex gap-2 pl-8 sm:justify-end">
+                  <div className="mt-3 flex flex-wrap gap-2 pl-8 sm:justify-end">
+                    {hasJobContext && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        data-testid={`use-resume-${file.id}`}
+                        disabled={!selectedJob || !RESUME_PROFILES[file.id]}
+                        title={RESUME_PROFILES[file.id] ? "使用离线评测画像生成确定性匹配，不修改原件" : "上传简历没有离线评测画像"}
+                        onClick={() => chooseForJob(file)}
+                        className="min-h-11 w-full sm:w-auto"
+                      >
+                        <FileCheck2 />用于此岗位匹配
+                      </Button>
+                    )}
                     {canPreview(file) && (
-                      <Button variant="outline" size="sm" onClick={() => openPreview(file)} className="min-h-11 flex-1 sm:flex-none">
+                      <Button variant="outline" size="sm" data-testid={`preview-resume-${file.id}`} onClick={() => openPreview(file)} className="min-h-11 flex-1 sm:flex-none">
                         <ExternalLink />预览
                       </Button>
                     )}
                     <Button
                       variant={canPreview(file) ? "ghost" : "outline"}
                       size="sm"
+                      data-testid={`download-resume-${file.id}`}
                       className="min-h-11 flex-1 sm:flex-none"
                       onClick={() => downloadFile(file)}
                     >

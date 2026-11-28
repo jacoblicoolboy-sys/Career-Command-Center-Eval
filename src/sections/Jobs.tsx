@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowUpRight,
   BookmarkPlus,
   BriefcaseBusiness,
@@ -10,6 +11,7 @@ import {
   ChevronDown,
   Clock3,
   ExternalLink,
+  FileCheck2,
   LoaderCircle,
   MapPin,
   RotateCcw,
@@ -21,6 +23,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SectionHeader } from "@/components/chrome";
 import { cn } from "@/lib/utils";
+import { buildHash, safeReturnTo } from "@/features/career-flow/hashRoute";
+import { COMPANY_STORAGE_KEY, EMPTY_COMPANY_STATE, markTargetSearchStarted, normalizeCompanyState } from "@/features/career-flow/companyStore";
+import { fixturesForCompany, JOB_FIXTURES, jobEvaluationId, resolveEvaluationJob, saveEvaluationJob } from "@/features/career-flow/jobs";
+import { readVersioned, writeVersioned } from "@/features/career-flow/storage";
+import type { SectionRoute } from "@/features/career-flow/types";
 import {
   JOB_COMPANIES,
   type CompanyId,
@@ -40,7 +47,9 @@ type CandidateSelection = {
 
 function readSavedJobs(): SavedJob[] {
   try {
-    return JSON.parse(localStorage.getItem("ops-jobs-v2") || "[]");
+    const parsed: unknown = JSON.parse(localStorage.getItem("ops-jobs-v2") || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((job): job is SavedJob => Boolean(job && typeof job === "object" && "id" in job && "title" in job && typeof job.id === "string" && typeof job.title === "string"));
   } catch {
     return [];
   }
@@ -147,10 +156,14 @@ function ResultCard({
   job,
   saved,
   onSave,
+  onEvaluate,
+  isFixture = false,
 }: {
   job: OfficialJob;
   saved: boolean;
   onSave: () => void;
+  onEvaluate: () => void;
+  isFixture?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -158,21 +171,24 @@ function ResultCard({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span className="font-semibold text-[#bd3d2b]">{job.company}</span>
+            <span className="min-w-0 break-all font-semibold text-[#bd3d2b]">{job.company}</span>
             {job.category && <span>{job.category}</span>}
             {job.department && (
               <span className="max-w-full truncate">{job.department}</span>
             )}
           </div>
-          <a
-            href={job.url}
-            target="_blank"
-            rel="noreferrer"
-            className="group inline-flex max-w-full items-start gap-1.5 text-left text-base font-bold leading-6 text-slate-900 hover:text-[#bd3d2b] sm:text-lg"
-          >
-            <span>{job.title}</span>
-            <ArrowUpRight className="mt-1 size-4 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" />
-          </a>
+          {job.url ? (
+            <a
+              href={job.url}
+              target="_blank"
+              rel="noreferrer"
+              className="group inline-flex max-w-full items-start gap-1.5 text-left text-base font-bold leading-6 text-slate-900 hover:text-[#bd3d2b] sm:text-lg"
+            >
+              <span>{job.title}</span>
+              <ArrowUpRight className="mt-1 size-4 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" />
+            </a>
+          ) : <h3 className="text-base font-bold leading-6 text-slate-900 sm:text-lg">{job.title}</h3>}
+          {isFixture && <Badge variant="outline" className="mt-2 border-amber-300 bg-amber-50 text-amber-800">本地评测 fixture · 非真实在招岗位</Badge>}
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1">
               <MapPin className="size-3.5" />
@@ -186,7 +202,7 @@ function ResultCard({
             )}
           </div>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           <Button
             variant="outline"
             size="sm"
@@ -201,18 +217,19 @@ function ResultCard({
               )}
             />
           </Button>
-          <Button
-            variant={saved ? "secondary" : "outline"}
-            size="sm"
-            onClick={onSave}
-            disabled={saved}
-          >
-            {saved ? (
-              <Check className="size-4" />
-            ) : (
-              <BookmarkPlus className="size-4" />
-            )}
-            {saved ? "已收藏" : "收藏"}
+          {!isFixture && (
+            <Button
+              variant={saved ? "secondary" : "outline"}
+              size="sm"
+              onClick={onSave}
+              disabled={saved}
+            >
+              {saved ? <Check className="size-4" /> : <BookmarkPlus className="size-4" />}
+              {saved ? "已收藏" : "收藏"}
+            </Button>
+          )}
+          <Button size="sm" data-testid={`evaluate-job-${jobEvaluationId(job)}`} onClick={onEvaluate} className="min-h-9">
+            <FileCheck2 />选择简历评估
           </Button>
         </div>
       </div>
@@ -225,21 +242,26 @@ function ResultCard({
         {job.description || job.requirement}
       </p>
       {expanded && <JobDetail job={job} />}
-      <a
-        href={job.url}
-        target="_blank"
-        rel="noreferrer"
-        className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#bd3d2b] hover:underline"
-      >
-        打开公司官网岗位页 <ExternalLink className="size-3" />
-      </a>
+      {job.url && (
+        <a
+          href={job.url}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#bd3d2b] hover:underline"
+        >
+          打开公司官网岗位页 <ExternalLink className="size-3" />
+        </a>
+      )}
     </article>
   );
 }
 
-export default function Jobs() {
-  const [companyInput, setCompanyInput] = useState("腾讯");
-  const [keyword, setKeyword] = useState("产品经理");
+export default function Jobs({ go, route }: { go: (id: string) => void; route: SectionRoute }) {
+  const linkedCompany = route.params.get("company") || "";
+  const linkedTargetId = route.params.get("targetId");
+  const linkedJobId = route.params.get("jobId");
+  const [companyInput, setCompanyInput] = useState(linkedCompany || "腾讯");
+  const [keyword, setKeyword] = useState(route.params.get("keyword") ?? "产品经理");
   const [tab, setTab] = useState<"search" | "saved">("search");
   const [result, setResult] = useState<JobSearchResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -253,9 +275,21 @@ export default function Jobs() {
   const [savedFilter, setSavedFilter] = useState<"active" | "inactive">(
     "active"
   );
+  const [fixtureCompany, setFixtureCompany] = useState("");
+  const [contextError, setContextError] = useState("");
+  const lastAutoSearch = useRef("");
+  const requestSequence = useRef(0);
+  const localFixtures = useMemo(() => fixtureCompany ? fixturesForCompany(fixtureCompany) : [], [fixtureCompany]);
+  const showLocalFixtures = !loading && localFixtures.length > 0 && (!result || result.total === 0 || Boolean(error) || Boolean(candidateSelection));
+  const linkedJob = linkedJobId ? resolveEvaluationJob(linkedJobId) : null;
+  const returnTo = safeReturnTo(route.params.get("returnTo"));
 
   useEffect(() => {
-    localStorage.setItem("ops-jobs-v2", JSON.stringify(savedJobs));
+    try {
+      localStorage.setItem("ops-jobs-v2", JSON.stringify(savedJobs));
+    } catch {
+      setContextError("岗位收藏写入失败；当前修改仅在本次页面有效。");
+    }
   }, [savedJobs]);
 
   const savedUrls = useMemo(
@@ -280,8 +314,8 @@ export default function Jobs() {
   const activeKeywordGroup =
     keywordGroups[Math.min(groupIndex, Math.max(0, keywordGroups.length - 1))];
 
-  function resolveCompany(): CompanyId | "custom" | null {
-    const normalized = companyInput.trim().toLowerCase().replace(/\s/g, "");
+  function resolveCompany(value = companyInput): CompanyId | "custom" | null {
+    const normalized = value.trim().toLowerCase().replace(/\s/g, "");
     if (normalized.length < 2) return null;
     return (
       JOB_COMPANIES.find(company =>
@@ -297,6 +331,7 @@ export default function Jobs() {
     setCandidateSelection(null);
     setCandidateLoadingUrl("");
     setResult(null);
+    setFixtureCompany("");
     setGroupIndex(0);
   }
 
@@ -310,8 +345,9 @@ export default function Jobs() {
     resetSearchTarget();
   }
 
-  async function performSearch(forceRefresh: boolean, officialUrl = "") {
-    const companyId = resolveCompany();
+  async function performSearch(forceRefresh: boolean, officialUrl = "", companyValue = companyInput, keywordValue = keyword) {
+    const requestId = ++requestSequence.current;
+    const companyId = resolveCompany(companyValue);
     if (!companyId) {
       setError("请输入至少两个字的企业名称，例如“大疆创新”。");
       return;
@@ -319,20 +355,22 @@ export default function Jobs() {
     setLoading(true);
     setError("");
     setResult(null);
+    setFixtureCompany(companyValue.trim());
     setGroupIndex(0);
     setTab("search");
     try {
       const params = new URLSearchParams({
         company: companyId,
-        keyword: keyword.trim(),
+        keyword: keywordValue.trim(),
       });
       if (companyId === "custom") {
-        params.set("companyName", companyInput.trim());
+        params.set("companyName", companyValue.trim());
         if (officialUrl) params.set("officialUrl", officialUrl);
       }
       if (forceRefresh) params.set("refresh", "1");
       const response = await fetch(`/api/jobs/search?${params}`);
       const responseText = await response.text();
+      if (requestId !== requestSequence.current) return;
       let payload: Partial<JobSearchResult> & { error?: string };
       try {
         payload = JSON.parse(responseText) as Partial<JobSearchResult> & { error?: string };
@@ -346,8 +384,8 @@ export default function Jobs() {
       if (payload.requiresSelection) {
         setSelectedOfficialUrl(officialUrl || "");
         setCandidateSelection({
-          company: companyInput.trim(),
-          keyword: keyword.trim(),
+          company: companyValue.trim(),
+          keyword: keywordValue.trim(),
           candidates: payload.candidates || [],
           notice: payload.notice,
         });
@@ -359,12 +397,14 @@ export default function Jobs() {
       setSelectedOfficialUrl(nextResult.selectedOfficialUrl || officialUrl);
       setResult(nextResult);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "官网暂时无法访问，请稍后重试。"
-      );
+      if (requestId === requestSequence.current) {
+        setError(e instanceof Error ? e.message : "官网暂时无法访问，请稍后重试。");
+      }
     } finally {
-      setLoading(false);
-      setCandidateLoadingUrl("");
+      if (requestId === requestSequence.current) {
+        setLoading(false);
+        setCandidateLoadingUrl("");
+      }
     }
   }
 
@@ -393,6 +433,40 @@ export default function Jobs() {
     ]);
   }
 
+  function chooseResume(job: OfficialJob) {
+    const isPortableFixture = JOB_FIXTURES.some(item => item.job.id === job.id);
+    const saved = isPortableFixture ? { jobId: jobEvaluationId(job), warning: "" } : saveEvaluationJob(job);
+    if (saved.warning) {
+      setContextError(`无法保存岗位上下文：${saved.warning} 请允许浏览器本地存储后重试。`);
+      return;
+    }
+    go(buildHash("resumes", {
+      jobId: saved.jobId,
+      targetId: linkedTargetId,
+      returnTo: buildHash("jobs", route.params),
+    }));
+  }
+
+  const runLinkedSearch = useEffectEvent((rawRoute: string) => {
+    if (!linkedCompany || lastAutoSearch.current === rawRoute) return;
+    lastAutoSearch.current = rawRoute;
+    const nextKeyword = route.params.get("keyword") ?? "产品经理";
+    setCompanyInput(linkedCompany);
+    setKeyword(nextKeyword);
+    resetSearchTarget();
+    if (linkedTargetId) {
+      const current = readVersioned(COMPANY_STORAGE_KEY, 1, EMPTY_COMPANY_STATE, normalizeCompanyState).value;
+      if (current.targets.some(target => target.id === linkedTargetId)) {
+        const next = markTargetSearchStarted(current, linkedTargetId, new Date().toISOString());
+        const { warning } = writeVersioned(COMPANY_STORAGE_KEY, next);
+        if (warning) setContextError(warning);
+      }
+    }
+    void performSearch(false, "", linkedCompany, nextKeyword);
+  });
+
+  useEffect(() => runLinkedSearch(route.raw), [route.raw]);
+
   return (
     <div>
       <SectionHeader
@@ -400,6 +474,28 @@ export default function Jobs() {
         title="机会检索"
         desc="常用公司直接查官网；也可输入其他企业名称，先发现官方招聘入口再检索。官网结果缓存 10 分钟，可手动刷新。"
       />
+
+      {(linkedCompany || route.params.has("returnTo")) && (
+        <div className="mb-5 flex min-w-0 break-all flex-col gap-3 rounded-lg border border-live/30 bg-live/10 p-4 text-sm text-slate-200 sm:flex-row sm:items-center sm:justify-between">
+          <div><strong className="text-live">目标公司：{linkedCompany || "关联岗位"}</strong><p className="mt-1 text-xs text-dim">已保留目标名单关联。已发起检索不代表已经获得岗位结果；本地 fixture 会单独标注。</p></div>
+          <Button type="button" variant="outline" size="sm" data-testid="return-target-list" onClick={() => go(returnTo)} className="min-h-10 shrink-0"><ArrowLeft />返回目标名单</Button>
+        </div>
+      )}
+      {(contextError || (linkedJobId && !linkedJob)) && (
+        <div role="alert" className="mb-5 rounded-lg border border-crit/30 bg-crit/10 p-4 text-sm text-crit">
+          {contextError || `找不到 jobId 为 ${linkedJobId} 的岗位记录。记录可能未保存在此浏览器。`}
+          {linkedJobId && !linkedJob && <Button type="button" variant="link" onClick={() => go("#jobs")} className="ml-2">返回普通岗位检索</Button>}
+        </div>
+      )}
+      {linkedJob && (
+        <section data-testid="linked-job-detail" className="mb-6 rounded-xl border border-live/30 bg-white p-4 sm:p-5">
+          <Badge variant="outline">{linkedJob.source === "fixture" ? "本地评测岗位" : "浏览器内岗位快照"}</Badge>
+          <h3 className="mt-2 break-all text-lg font-bold text-slate-900">{linkedJob.job.company} · {linkedJob.job.title}</h3>
+          <p className="mt-1 text-sm text-slate-600">{linkedJob.job.location || "地点未知"} · {linkedJob.job.category}</p>
+          <JobDetail job={linkedJob.job} />
+          <Button type="button" data-testid={`evaluate-job-${jobEvaluationId(linkedJob.job)}`} onClick={() => chooseResume(linkedJob.job)} className="mt-4 min-h-11"><FileCheck2 />选择简历评估</Button>
+        </section>
+      )}
 
       <div className="mb-6 flex w-fit rounded-lg border border-[#dfdbd2] bg-[#f4f1ea] p-1">
         <button
@@ -572,6 +668,18 @@ export default function Jobs() {
               </p>
             </div>
           )}
+          {showLocalFixtures && (
+            <section data-testid="local-job-fixtures" className="mb-8 rounded-xl border border-amber-200 bg-amber-50/50 p-4 sm:p-5">
+              <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">本地评测数据 · 非官网结果</Badge>
+              <h3 className="mt-2 font-bold text-slate-900">离线测试数据准备</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-600">官网无结果、失败或需要确认入口时，仍可从这里选择结构一致的 fixture 验证后续匹配。它们不代表该公司当前有真实在招岗位。</p>
+              <div className="mt-2">
+                {localFixtures.map(item => (
+                  <ResultCard key={item.job.id} job={item.job} saved={false} onSave={() => undefined} onEvaluate={() => chooseResume(item.job)} isFixture />
+                ))}
+              </div>
+            </section>
+          )}
           {!loading && !result && !error && !candidateSelection && (
             <div className="rounded-xl border border-dashed border-[#d9d2c5] py-14 text-center">
               <BriefcaseBusiness className="mx-auto mb-3 size-7 text-slate-300" />
@@ -587,8 +695,9 @@ export default function Jobs() {
             <section>
               <div className="mb-2 flex flex-wrap items-end justify-between gap-2 border-b border-[#dcd6cb] pb-3">
                 <div>
-                  <h3 className="font-bold text-slate-900">
+                  <h3 className="break-all font-bold text-slate-900">
                     {result.company.name} · {result.keyword || "全部岗位"}
+
                   </h3>
                   <p className="mt-1 text-xs text-slate-400">
                     当前 {activeKeywordGroup?.total || 0} 条 · 共 {result.total}{" "}
@@ -681,6 +790,7 @@ export default function Jobs() {
                     job={job}
                     saved={savedUrls.has(job.url)}
                     onSave={() => saveJob(job)}
+                    onEvaluate={() => chooseResume(job)}
                   />
                 ))
               ) : (
@@ -737,10 +847,13 @@ export default function Jobs() {
                       {job.title} <ArrowUpRight className="inline size-4" />
                     </a>
                     <p className="mt-2 text-xs text-slate-500">
-                      {job.location} · 收藏于 {job.savedAt.slice(0, 10)}
+                      {job.location} · 收藏于 {typeof job.savedAt === "string" && job.savedAt ? job.savedAt.slice(0, 10) : "日期未知"}
                     </p>
                   </div>
-                  <div className="flex shrink-0 gap-2">
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <Button variant="default" size="sm" onClick={() => chooseResume(job)} data-testid={`evaluate-saved-${jobEvaluationId(job)}`} className="min-h-9">
+                      <FileCheck2 />选择简历评估
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"

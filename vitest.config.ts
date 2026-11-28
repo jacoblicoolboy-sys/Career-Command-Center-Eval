@@ -14,6 +14,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["api/**/*.test.ts", "api/**/*.spec.ts"],
+    // 4 核评测环境中限制冷启动竞争；不增加原测试超时或跳过任何文件。
+    maxWorkers: 2,
+    include: ["api/**/*.test.ts", "api/**/*.spec.ts", "src/**/*.test.ts", "src/**/*.spec.ts"],
   },
 });
