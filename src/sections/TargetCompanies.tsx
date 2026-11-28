@@ -41,7 +41,9 @@ import {
   addTargetItem,
   createCustomTargetItem,
   createTargetItemFromDirectory,
+  dateTimeToLocalInput,
   filterTargetItems,
+  localInputToIso,
   markTargetSearchStarted,
   parseTags,
   priorityLabel,
@@ -50,6 +52,7 @@ import {
   targetDisplay,
   targetSearchParams,
   updateTargetItem,
+  type TargetSearchRange,
 } from "@/lib/targetList";
 import {
   loadTargetList,
@@ -100,11 +103,13 @@ function FilterSelect({
   value,
   onChange,
   children,
+  ariaLabel,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   children: React.ReactNode;
+  ariaLabel?: string;
 }) {
   return (
     <label className="flex min-w-0 flex-col gap-1 text-xs text-dim">
@@ -112,6 +117,7 @@ function FilterSelect({
       <select
         value={value}
         onChange={event => onChange(event.target.value)}
+        aria-label={ariaLabel}
         className="h-10 min-w-0 rounded-md border border-line bg-panel px-3 text-sm text-slate-200"
       >
         {children}
@@ -223,20 +229,22 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
   const [items, setItems] = useState<TargetListItem[]>(initial.items);
   const [warning, setWarning] = useState(initial.error);
   const [notice, setNotice] = useState("");
-  const [storedView, setStoredView] = useState<TargetViewState["view"]>(
-    () => loadTargetView().view,
-  );
+  const initialView = useMemo(() => loadTargetView(), []);
+  const [storedView, setStoredView] = useState<TargetViewState["view"]>(initialView.view);
   const requestedView = params.get("view");
   const view: TargetViewState["view"] =
     requestedView === "list" || requestedView === "discover"
       ? requestedView
       : storedView;
-  const [query, setQuery] = useState(() => loadTargetView().query);
-  const [direction, setDirection] = useState(() => loadTargetView().direction);
-  const [industry, setIndustry] = useState(() => loadTargetView().industry);
-  const [companyType, setCompanyType] = useState(() => loadTargetView().companyType);
-  const [priority, setPriority] = useState(() => loadTargetView().priority);
-  const [status, setStatus] = useState(() => loadTargetView().status);
+  const [query, setQuery] = useState(initialView.query);
+  const [direction, setDirection] = useState(initialView.direction);
+  const [industry, setIndustry] = useState(initialView.industry);
+  const [companyType, setCompanyType] = useState(initialView.companyType);
+  const [priority, setPriority] = useState(initialView.priority);
+  const [status, setStatus] = useState(initialView.status);
+  const [noteQuery, setNoteQuery] = useState(initialView.noteQuery ?? "");
+  const [tag, setTag] = useState(initialView.tag ?? "");
+  const [searchRange, setSearchRange] = useState<TargetSearchRange>(initialView.searchRange ?? "all");
   const [customName, setCustomName] = useState("");
   const [customError, setCustomError] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -248,6 +256,7 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
     customIndustry: "",
     customDirection: "",
     customWebsite: "",
+    lastSearchedAt: "",
   });
 
   // 视图以 hash 的 ?view= 为准；同时写入本地浏览上下文，刷新后仍可恢复。
@@ -257,8 +266,8 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
   }
 
   useEffect(() => {
-    saveTargetView({ view, direction, industry, companyType, priority, status, query });
-  }, [view, direction, industry, companyType, priority, status, query]);
+    saveTargetView({ view, direction, industry, companyType, priority, status, query, noteQuery, tag, searchRange });
+  }, [view, direction, industry, companyType, priority, status, query, noteQuery, tag, searchRange]);
 
   const industryOptions = useMemo(
     () => [...new Set(COMPANY_DIRECTORY.map(entry => entry.industry))].sort(),
@@ -293,8 +302,8 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
   }, [query, direction, industry, companyType]);
 
   const listMatches = useMemo(
-    () => filterTargetItems(items, { industry, direction, companyType, priority, status }),
-    [items, industry, direction, companyType, priority, status],
+    () => filterTargetItems(items, { industry, direction, companyType, priority, status, query: noteQuery, tag, searchRange }),
+    [items, industry, direction, companyType, priority, status, noteQuery, tag, searchRange],
   );
 
   const addedIds = useMemo(
@@ -355,6 +364,7 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
       customIndustry: item.customIndustry ?? "",
       customDirection: item.customDirection ?? "",
       customWebsite: item.customWebsite ?? "",
+      lastSearchedAt: dateTimeToLocalInput(item.lastSearchedAt),
     });
   }
 
@@ -370,6 +380,7 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
         customIndustry: draft.customIndustry.trim() || undefined,
         customDirection: draft.customDirection.trim() || undefined,
         customWebsite: draft.customWebsite.trim() || undefined,
+        lastSearchedAt: localInputToIso(draft.lastSearchedAt) ?? "",
       },
       nowISO(),
     );
@@ -599,10 +610,37 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
                   <option key={item} value={item}>{item}</option>
                 ))}
               </FilterSelect>
+              <label className="flex min-w-0 flex-col gap-1 text-xs text-dim">
+                <span>公司／备注关键词</span>
+                <Input
+                  value={noteQuery}
+                  onChange={event => setNoteQuery(event.target.value)}
+                  placeholder="公司名或个人备注"
+                  aria-label="按备注筛选名单"
+                  className="h-10 bg-panel"
+                />
+              </label>
+              <label className="flex min-w-0 flex-col gap-1 text-xs text-dim">
+                <span>标签</span>
+                <Input
+                  value={tag}
+                  onChange={event => setTag(event.target.value)}
+                  placeholder="如：重点、AI"
+                  aria-label="按标签筛选名单"
+                  className="h-10 bg-panel"
+                />
+              </label>
+              <FilterSelect label="最近检索" value={searchRange} onChange={value => setSearchRange(value as TargetSearchRange)} ariaLabel="按最近检索时间筛选名单">
+                <option value="all">全部时间</option>
+                <option value="never">尚未发起</option>
+                <option value="today">今天</option>
+                <option value="7d">最近 7 天</option>
+                <option value="30d">最近 30 天</option>
+              </FilterSelect>
             </div>
             <div className="mt-3 flex items-center justify-between gap-2 text-xs text-dim">
               <span>显示 {listMatches.length} / {items.length} 家 · 筛选条件会随刷新恢复</span>
-              {(industry || priority || status || direction) && (
+              {(industry || priority || status || direction || noteQuery || tag || searchRange !== "all") && (
                 <button
                   type="button"
                   onClick={() => {
@@ -610,6 +648,9 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
                     setPriority("");
                     setStatus("");
                     setDirection("");
+                    setNoteQuery("");
+                    setTag("");
+                    setSearchRange("all");
                   }}
                   className="text-live hover:underline"
                 >
@@ -723,6 +764,17 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
                               <option key={value} value={value}>{TARGET_STATUS_LABEL[value]}</option>
                             ))}
                           </select>
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs text-dim">
+                          <span>最近检索时间（可手动校正）</span>
+                          <Input
+                            type="datetime-local"
+                            value={draft.lastSearchedAt}
+                            onChange={event => setDraft(prev => ({ ...prev, lastSearchedAt: event.target.value }))}
+                            aria-label={`${item.companyName} 最近检索时间`}
+                            className="h-10 bg-panel"
+                          />
+                          <span className="text-[11px] leading-4 text-dim">发起检索时自动更新；清空表示尚未发起，不会生成岗位结果。</span>
                         </label>
                         <label className="flex flex-col gap-1 text-xs text-dim sm:col-span-2">
                           <span>个人备注</span>

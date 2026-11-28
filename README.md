@@ -43,7 +43,7 @@
 | 键 | 内容 |
 |---|---|
 | `ops-target-companies-v1` | 我的目标公司名单（个人字段） |
-| `ops-target-view-v1` | 名单筛选与浏览上下文 |
+| `ops-target-view-v1` | 名单筛选与浏览上下文（含公司／备注关键词、标签和最近检索时间） |
 | `ops-match-reports-v1` | 匹配报告、岗位/简历快照、定制事项 |
 | `ops-followups-v1` | 投递跟进任务 |
 | `ops-job-cache-v1` | 岗位结果缓存（仅用于跨模块按 jobId 关联，不构成第二套岗位库） |
