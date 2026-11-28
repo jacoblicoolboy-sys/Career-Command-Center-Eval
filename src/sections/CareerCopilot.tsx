@@ -97,11 +97,14 @@ function MatchReportView({
   const [saveState, setSaveState] = useState("");
 
   function currentReport(): MatchReport {
+    const cleanedItems = items
+      .map(item => ({ ...item, text: item.text.trim() }))
+      .filter(item => item.text.length > 0);
     return {
       ...report,
       customization: {
         summary: summary.trim(),
-        items,
+        items: cleanedItems,
         updatedAt: new Date().toISOString(),
       },
     };
@@ -109,6 +112,7 @@ function MatchReportView({
 
   function saveCustomization() {
     const next = currentReport();
+    setItems(next.customization.items);
     onUpdate(next);
     setSaveState("定制修改已保存到当前浏览器。评分与岗位/简历快照不会被改写。");
   }
@@ -141,7 +145,7 @@ function MatchReportView({
               {report.jobSnapshot.title}
             </h2>
             <p className="mt-1 text-sm text-dim">
-              {report.jobSnapshot.company} · {report.jobSnapshot.location} · 简历 {report.resumeSnapshot.name}
+              {report.jobSnapshot.company} · {report.jobSnapshot.location || "地点未知"} · 简历 {report.resumeSnapshot.name}
             </p>
             <p className="mt-1 font-mono text-[11px] leading-5 text-dim">
               报告 {report.id} · 生成于 {new Date(report.createdAt).toLocaleString("zh-CN")}

@@ -7,11 +7,14 @@ import {
 import {
   cacheJobs,
   findCachedJob,
+  jobSearchCacheKey,
   loadFollowUpTasks,
+  loadJobSearchResult,
   loadMatchReports,
   loadTargetList,
   loadTargetView,
   parseFollowUpTask,
+  saveJobSearchResult,
   saveFollowUpTasks,
   saveMatchReports,
   saveTargetList,
@@ -214,6 +217,52 @@ describe("浏览器本地持久化", () => {
     const loaded = loadFollowUpTasks(storage);
     expect(loaded.items[0]).toMatchObject({ id: "fu-test-1", reportId: report.id, dueDate: draft.dueDate });
     expect(parseFollowUpTask({ id: "bad", title: "x", dueDate: "2026-02-31" })).toBeNull();
+  });
+
+  it("最近一次岗位检索结果可恢复，并按目标名单 ID 隔离", () => {
+    const storage = new MemoryStorage();
+    const result = searchLocalJobFixtures("腾讯", "", new Date(NOW));
+    expect(result.jobs.length).toBeGreaterThan(0);
+
+    expect(saveJobSearchResult(
+      result,
+      { companyName: " 腾讯 ", keyword: "", targetId: "tgt-tencent" },
+      storage,
+    ).ok).toBe(true);
+    const restored = loadJobSearchResult("腾讯", "", "tgt-tencent", storage);
+    expect(restored?.result.jobs.length).toBe(result.jobs.length);
+    expect(restored?.result.source).toBe("local-fixture");
+    expect(restored?.companyName).toBe("腾讯");
+
+    expect(loadJobSearchResult("腾讯", "", "tgt-other", storage)).toBeNull();
+    expect(jobSearchCacheKey(" 腾讯 ", "", " tgt-tencent ")).toBe(
+      jobSearchCacheKey("腾讯", "", "tgt-tencent"),
+    );
+
+    storage.setItem(CAREER_STORAGE.jobSearch, "{broken");
+    expect(loadJobSearchResult("腾讯", "", "tgt-tencent", storage)).toBeNull();
+  });
+
+  it("目标名单旧记录缺少可选字段时按默认值恢复", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      CAREER_STORAGE.targetList,
+      JSON.stringify({
+        version: CAREER_STORAGE_VERSION,
+        items: [{
+          id: "tgt-old",
+          companyId: "tencent",
+          companyName: "腾讯",
+          priority: "medium",
+          status: "pending",
+          createdAt: NOW,
+          updatedAt: NOW,
+        }],
+      }),
+    );
+    const loaded = loadTargetList(storage);
+    expect(loaded.items[0]).toMatchObject({ id: "tgt-old", tags: [], note: "" });
+    expect(loaded.items[0].lastSearchedAt).toBeUndefined();
   });
 
   it("岗位缓存按 ID 合并，跨模块可解析岗位", () => {

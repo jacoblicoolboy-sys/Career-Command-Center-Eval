@@ -264,6 +264,20 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
     () => [...new Set(COMPANY_DIRECTORY.map(entry => entry.industry))].sort(),
     [],
   );
+  const listIndustryOptions = useMemo(
+    () => [...new Set([
+      ...industryOptions,
+      ...items.map(item => item.customIndustry?.trim()).filter((value): value is string => Boolean(value)),
+    ])].sort(),
+    [industryOptions, items],
+  );
+  const listDirectionOptions = useMemo(
+    () => [...new Set([
+      ...CAREER_DIRECTIONS,
+      ...items.map(item => item.customDirection?.trim()).filter((value): value is string => Boolean(value)),
+    ])].sort(),
+    [items],
+  );
 
   const directoryMatches = useMemo(() => {
     const normalized = query.trim().toLowerCase().replace(/\s+/g, "");
@@ -563,7 +577,7 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <FilterSelect label="行业" value={industry} onChange={setIndustry}>
                 <option value="">全部行业</option>
-                {industryOptions.map(item => (
+                {listIndustryOptions.map(item => (
                   <option key={item} value={item}>{item}</option>
                 ))}
               </FilterSelect>
@@ -581,7 +595,7 @@ export default function TargetCompanies({ go }: { go: GoFn }) {
               </FilterSelect>
               <FilterSelect label="职业方向" value={direction} onChange={setDirection}>
                 <option value="">全部方向</option>
-                {CAREER_DIRECTIONS.map(item => (
+                {listDirectionOptions.map(item => (
                   <option key={item} value={item}>{item}</option>
                 ))}
               </FilterSelect>

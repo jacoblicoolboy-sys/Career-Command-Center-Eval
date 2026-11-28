@@ -28,6 +28,7 @@ import {
   createTargetItemFromDirectory,
   filterTargetItems,
   markTargetSearchStarted,
+  targetDisplay,
   targetSearchParams,
   updateTargetItem,
 } from "@/lib/targetList";
@@ -213,6 +214,60 @@ describe("路径 B：按方向发现多家公司 → 名单编辑 → 刷新恢�
     );
     expect(duplicate.added).toBe(false);
     expect(duplicate.items).toHaveLength(3);
+  });
+
+  it("方向筛选同时包含头部公司和成长／潜力观察公司", () => {
+    const directionMatches = COMPANY_DIRECTORY.filter(
+      entry => entry.direction === "智能汽车",
+    );
+    expect(directionMatches.some(entry => entry.companyType === "head")).toBe(true);
+    expect(directionMatches.some(entry => entry.companyType === "growth")).toBe(true);
+
+    const items = directionMatches.map(entry => createTargetItemFromDirectory(entry, NOW));
+    const headItems = filterTargetItems(items, { direction: "智能汽车", companyType: "head" });
+    const growthItems = filterTargetItems(items, { direction: "智能汽车", companyType: "growth" });
+    expect(headItems.length).toBeGreaterThan(0);
+    expect(growthItems.length).toBeGreaterThan(0);
+    expect(headItems.every(item => targetDisplay(item).companyType === "头部／成熟公司")).toBe(true);
+    expect(growthItems.every(item => targetDisplay(item).companyType === "成长／潜力观察公司")).toBe(true);
+  });
+
+  it("自定义公司补充行业后可按行业筛选，且不写入公共目录", () => {
+    const custom = updateTargetItem(
+      [createCustomTargetItem("某自定义公司", NOW)],
+      createCustomTargetItem("某自定义公司", NOW).id,
+      { customIndustry: "人工智能", customDirection: "AI/大模型", customWebsite: "https://example.com" },
+      NOW,
+    );
+    const filtered = filterTargetItems(custom, { industry: "人工智能", direction: "AI/大模型" });
+    expect(filtered).toHaveLength(1);
+    expect(findDirectoryCompany("某自定义公司")).toBeNull();
+  });
+
+  it("修改目标名单备注不会改写已生成报告的快照与评分", () => {
+    const storage = new MemoryStorage();
+    const job = findFixtureJobById("job-tencent-01")!;
+    const resume = findResumeProfile("resume-005")!;
+    const report = createMatchReport(job, resume, { now: new Date(NOW) });
+    const entry = findDirectoryCompany("腾讯")!;
+    let targets = [createTargetItemFromDirectory(entry, NOW)];
+    targets = markTargetSearchStarted(targets, targets[0].id, "AI", NOW);
+    saveTargetList(targets, storage);
+    saveMatchReports([report], storage);
+
+    const edited = updateTargetItem(
+      loadTargetList(storage).items,
+      targets[0].id,
+      { note: "报告生成后才写的备注", priority: "high" },
+      "2026-11-29T00:00:00.000Z",
+    );
+    saveTargetList(edited, storage);
+
+    const reloadedReport = loadMatchReports(storage).items[0];
+    expect(reloadedReport.score).toBe(report.score);
+    expect(reloadedReport.jobSnapshot).toEqual(report.jobSnapshot);
+    expect(reloadedReport.resumeSnapshot).toEqual(report.resumeSnapshot);
+    expect(loadTargetList(storage).items[0].note).toBe("报告生成后才写的备注");
   });
 
   it("筛选条件与浏览上下文刷新后恢复，逐家检索时备注仍保留", () => {

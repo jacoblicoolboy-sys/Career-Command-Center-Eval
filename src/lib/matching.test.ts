@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FollowUpTask, ResumeProfile } from "@contracts/careerFlow";
+import type { FollowUpTask, MatchReport, ResumeProfile } from "@contracts/careerFlow";
 import type { OfficialJob } from "@contracts/jobs";
 import { findFixtureJobById } from "@/data/jobFixtures";
 import { findResumeProfile } from "@/data/resumeProfiles";
@@ -80,6 +80,20 @@ describe("确定性匹配引擎", () => {
       expect(dimension.score).toBeGreaterThanOrEqual(0);
       expect(dimension.score).toBeLessThanOrEqual(100);
     }
+  });
+
+  it("更换岗位或简历后评分会合理变化", () => {
+    const aiJob = findFixtureJobById("job-tencent-01")!;
+    const contentJob = findFixtureJobById("job-xiaohongshu-01")!;
+    const aiResume = findResumeProfile("resume-005")!;
+    const bankResume = findResumeProfile("resume-008")!;
+    const base = createMatchReport(aiJob, aiResume, { now: NOW });
+    const changedJob = createMatchReport(contentJob, aiResume, { now: NOW });
+    const changedResume = createMatchReport(aiJob, bankResume, { now: NOW });
+    expect(changedJob.score).not.toBe(base.score);
+    expect(changedResume.score).not.toBe(base.score);
+    expect(changedJob.jobId).toBe(contentJob.id);
+    expect(changedResume.resumeId).toBe("resume-008");
   });
 
   it("处理技能同义词、大小写和重复关键词", () => {
@@ -256,6 +270,38 @@ describe("确定性匹配引擎", () => {
     expect(markdown).toContain("## 补充说明");
     expect(markdown).toContain("不跨设备同步");
     expect(markdownFileName(report)).toMatch(/^匹配定制-.+\.md$/);
+  });
+
+  it("Markdown 处理特殊字符、换行、空字段和空定制事项", () => {
+    const report = createMatchReport(
+      makeJob({
+        company: "A|B 公司",
+        title: "产品经理\n副标题",
+        location: "",
+        salaryRange: undefined,
+      }),
+      makeResume({ name: "简历|版本", summary: "" }),
+      { now: NOW },
+    );
+    const withCustomization: MatchReport = {
+      ...report,
+      customization: {
+        summary: "第一行\n第二行 | 竖线",
+        items: [
+          { id: "i1", text: "补充 A|B 证据\n并量化", done: true, source: "manual" },
+          { id: "i2", text: "   ", done: false, source: "manual" },
+        ],
+        updatedAt: NOW.toISOString(),
+      },
+    };
+    const markdown = buildMatchReportMarkdown(withCustomization);
+    expect(markdown).toContain("- 地点：未知");
+    expect(markdown).toContain("- 薪资：未知");
+    expect(markdown).toContain("第一行\n第二行 | 竖线");
+    expect(markdown).toContain("- [x] 补充 A\\|B 证据 并量化");
+    expect(markdown).not.toContain("- [ ]   ");
+    expect(markdown).toContain("A\\|B 公司");
+    expect(markdown).toContain("简历\\|版本");
   });
 
   it("跟进草稿与校验：必填、非法日期、重复创建", () => {

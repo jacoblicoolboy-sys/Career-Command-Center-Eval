@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   AlertCircle,
@@ -38,11 +38,13 @@ import {
 import {
   cacheJobs,
   findCachedJob,
+  loadJobSearchResult,
   loadTargetList,
+  saveJobSearchResult,
   saveTargetList,
 } from "@/lib/careerStorage";
 import { markTargetSearchStarted } from "@/lib/targetList";
-import { useHashRoute, type GoFn } from "@/lib/navigation";
+import { buildHash, useHashRoute, type GoFn } from "@/lib/navigation";
 
 type SavedJob = OfficialJob & { active: boolean; savedAt: string };
 
@@ -348,6 +350,7 @@ export default function Jobs({ go }: { go: GoFn }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [fallbackNotice, setFallbackNotice] = useState("");
+  const [restoredNotice, setRestoredNotice] = useState("");
   const [candidateSelection, setCandidateSelection] =
     useState<CandidateSelection | null>(null);
   const [selectedOfficialUrl, setSelectedOfficialUrl] = useState("");
@@ -357,20 +360,54 @@ export default function Jobs({ go }: { go: GoFn }) {
   const [savedFilter, setSavedFilter] = useState<"active" | "inactive">(
     "active"
   );
+  const lastAppliedSignature = useRef("");
 
-  // 从目标公司或其它模块带参数进入时，自动填入公司名/关键词，但仍由用户点击检索。
+  function paramsSignature(
+    company: string,
+    keywordValue: string,
+    jobId: string,
+    targetId: string,
+  ) {
+    return [company.trim(), keywordValue.trim(), jobId.trim(), targetId.trim()].join("|");
+  }
+
+  // 从目标公司或其它模块带参数进入时，自动填入公司名/关键词，并恢复最近一次检索结果。
   useEffect(() => {
-    if (!companyParam) return;
+    if (!companyParam) {
+      if (lastAppliedSignature.current) {
+        lastAppliedSignature.current = "";
+        setResult(null);
+        setError("");
+        setRestoredNotice("");
+      }
+      return;
+    }
+    const nextKeyword = params.has("keyword") ? keywordParam : "产品经理";
+    const signature = paramsSignature(companyParam, nextKeyword, jobIdParam, targetIdParam);
+    if (lastAppliedSignature.current === signature) return;
+    lastAppliedSignature.current = signature;
     setCompanyInput(companyParam);
-    setKeyword(params.has("keyword") ? keywordParam : "产品经理");
+    setKeyword(nextKeyword);
     setSelectedOfficialUrl("");
     setCandidateSelection(null);
     setCandidateLoadingUrl("");
-    setResult(null);
     setGroupIndex(0);
     setTab("search");
     setError("");
     setFallbackNotice("");
+    setRestoredNotice("");
+    const cached = loadJobSearchResult(companyParam, nextKeyword, targetIdParam);
+    if (cached) {
+      setResult(cached.result);
+      cacheJobs(cached.result.jobs);
+      setRestoredNotice(
+        `已恢复 ${new Date(cached.savedAt).toLocaleString("zh-CN")} 的最近一次检索结果（${
+          cached.result.source === "local-fixture" ? "本地评测样例" : "官网缓存"
+        }）。`,
+      );
+    } else {
+      setResult(null);
+    }
   }, [companyParam, keywordParam, jobIdParam, targetIdParam, params]);
 
   useEffect(() => {
@@ -422,6 +459,7 @@ export default function Jobs({ go }: { go: GoFn }) {
     setResult(null);
     setGroupIndex(0);
     setFallbackNotice("");
+    setRestoredNotice("");
   }
 
   function updateCompany(value: string) {
@@ -447,6 +485,33 @@ export default function Jobs({ go }: { go: GoFn }) {
     saveTargetList(next);
   }
 
+  function syncJobHash(company: string, keywordValue: string) {
+    lastAppliedSignature.current = paramsSignature(
+      company,
+      keywordValue,
+      jobIdParam,
+      targetIdParam,
+    );
+    const nextHash = buildHash("jobs", {
+      ...(targetIdParam ? { targetId: targetIdParam } : {}),
+      ...(returnTo ? { returnTo } : {}),
+      ...(jobIdParam ? { jobId: jobIdParam } : {}),
+      company,
+      keyword: keywordValue,
+    });
+    if (window.location.hash === nextHash) return;
+    window.history.replaceState(null, "", nextHash);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }
+
+  function persistSearchResult(nextResult: JobSearchResult) {
+    saveJobSearchResult(nextResult, {
+      companyName: companyInput.trim(),
+      keyword: keyword.trim(),
+      targetId: targetIdParam,
+    });
+  }
+
   async function performSearch(forceRefresh: boolean, officialUrl = "") {
     const companyId = resolveCompany();
     if (!companyId) {
@@ -456,9 +521,11 @@ export default function Jobs({ go }: { go: GoFn }) {
     setLoading(true);
     setError("");
     setFallbackNotice("");
+    setRestoredNotice("");
     setResult(null);
     setGroupIndex(0);
     setTab("search");
+    let timeoutId: number | undefined;
     try {
       const params = new URLSearchParams({
         company: companyId,
@@ -469,7 +536,11 @@ export default function Jobs({ go }: { go: GoFn }) {
         if (officialUrl) params.set("officialUrl", officialUrl);
       }
       if (forceRefresh) params.set("refresh", "1");
-      const response = await fetch(`/api/jobs/search?${params}`);
+      const controller = new AbortController();
+      timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+      const response = await fetch(`/api/jobs/search?${params}`, {
+        signal: controller.signal,
+      });
       const responseText = await response.text();
       let payload: Partial<JobSearchResult> & { error?: string };
       try {
@@ -489,6 +560,7 @@ export default function Jobs({ go }: { go: GoFn }) {
           candidates: payload.candidates || [],
           notice: payload.notice,
         });
+        syncJobHash(companyInput.trim(), keyword.trim());
         return;
       }
 
@@ -497,19 +569,29 @@ export default function Jobs({ go }: { go: GoFn }) {
       setSelectedOfficialUrl(nextResult.selectedOfficialUrl || officialUrl);
       cacheJobs(nextResult.jobs ?? []);
       setResult(nextResult);
+      persistSearchResult(nextResult);
+      syncJobHash(companyInput.trim(), keyword.trim());
       trackTargetSearch();
     } catch (e) {
-      const reason = e instanceof Error ? e.message : "官网暂时无法访问，请稍后重试。";
+      const timedOut = e instanceof Error && e.name === "AbortError";
+      const reason = timedOut
+        ? "官网检索超过 12 秒未返回"
+        : e instanceof Error
+          ? e.message
+          : "官网暂时无法访问，请稍后重试。";
       const local = searchLocalJobFixtures(companyInput, keyword);
       cacheJobs(local.jobs);
       setCandidateSelection(null);
       setSelectedOfficialUrl("");
       setResult(local);
+      persistSearchResult(local);
+      syncJobHash(companyInput.trim(), keyword.trim());
       setFallbackNotice(
         `官网检索不可用：${reason} 已切换为${LOCAL_JOB_SOURCE_LABEL}；这不是企业官网实时结果。`,
       );
       trackTargetSearch();
     } finally {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       setLoading(false);
       setCandidateLoadingUrl("");
     }
@@ -540,9 +622,12 @@ export default function Jobs({ go }: { go: GoFn }) {
     cacheJobs(next.jobs);
     setResult(next);
     setError("");
+    setRestoredNotice("");
     setFallbackNotice(
       `已加载${LOCAL_JOB_SOURCE_LABEL}；可继续选择岗位进入简历匹配流程。`,
     );
+    persistSearchResult(next);
+    syncJobHash(companyInput.trim(), keyword.trim());
     trackTargetSearch();
   }
 
@@ -569,7 +654,7 @@ export default function Jobs({ go }: { go: GoFn }) {
         desc="常用公司直接查官网；也可输入其他企业名称，先发现官方招聘入口再检索。官网结果缓存 10 分钟，可手动刷新。"
       />
 
-      {returnTo === "targetCompanies" && (
+      {(returnTo === "targetCompanies" || Boolean(targetIdParam)) && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-live/30 bg-live/5 p-3">
           <div className="min-w-0 text-xs leading-5 text-dim">
             {targetIdParam
@@ -796,6 +881,17 @@ export default function Jobs({ go }: { go: GoFn }) {
               </div>
               <Button size="sm" variant="outline" className="shrink-0 border-amber-300 bg-white" onClick={loadLocalFixtures}>
                 加载本地评测样例
+              </Button>
+            </div>
+          )}
+          {restoredNotice && (
+            <div role="status" className="mb-5 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-live/30 bg-live/5 p-3 text-xs leading-5 text-dim">
+              <span className="flex min-w-0 items-start gap-2">
+                <Clock3 className="mt-0.5 size-4 shrink-0 text-live" />
+                {restoredNotice}
+              </span>
+              <Button size="sm" variant="ghost" onClick={() => setRestoredNotice("")}>
+                知道了
               </Button>
             </div>
           )}

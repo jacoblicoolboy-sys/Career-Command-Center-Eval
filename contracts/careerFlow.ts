@@ -210,6 +210,7 @@ export const CAREER_STORAGE = {
   matchReports: "ops-match-reports-v1",
   followUps: "ops-followups-v1",
   jobCache: "ops-job-cache-v1",
+  jobSearch: "ops-job-search-v1",
   /** 兼容岗位库原有收藏键，不改动其数据结构。 */
   savedJobs: "ops-jobs-v2",
 } as const;

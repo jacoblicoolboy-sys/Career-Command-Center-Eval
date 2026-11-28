@@ -723,6 +723,10 @@ function tableCell(value: string): string {
   return value.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 }
 
+function bulletText(value: string): string {
+  return tableCell(value).trim();
+}
+
 /** 导出 Markdown 定制说明；不包含原简历全文，只使用本地快照与定制事项。 */
 export function buildMatchReportMarkdown(report: MatchReport): string {
   const statusLabel: Record<MatchDimensionStatus, string> = {
@@ -732,16 +736,18 @@ export function buildMatchReportMarkdown(report: MatchReport): string {
     insufficient: "信息不足",
   };
   const lines: string[] = [
-    `# 简历定制说明：${report.jobSnapshot.title}`,
+    `# 简历定制说明：${tableCell(report.jobSnapshot.title)}`,
     "",
     `> 本地评测数据，仅保存在当前浏览器，不跨设备同步。生成引擎：确定性本地规则（不使用大模型）。`,
     "",
     "## 基本信息",
     "",
-    `- 岗位：${report.jobSnapshot.title}`,
-    `- 公司：${report.jobSnapshot.company}`,
-    `- 岗位 ID：${report.jobSnapshot.jobId}`,
-    `- 简历：${report.resumeSnapshot.name}（${report.resumeSnapshot.resumeId}）`,
+    `- 岗位：${tableCell(report.jobSnapshot.title)}`,
+    `- 公司：${tableCell(report.jobSnapshot.company)}`,
+    `- 地点：${tableCell(report.jobSnapshot.location || "未知")}`,
+    `- 薪资：${tableCell(report.jobSnapshot.salaryRange || "未知")}`,
+    `- 岗位 ID：${tableCell(report.jobSnapshot.jobId)}`,
+    `- 简历：${tableCell(report.resumeSnapshot.name)}（${tableCell(report.resumeSnapshot.resumeId)}）`,
     `- 生成时间：${report.createdAt}`,
     `- 报告 ID：${report.id}`,
     `- 匹配总分：${report.score}/100（${matchLabel(report.score)}）`,
@@ -758,32 +764,34 @@ export function buildMatchReportMarkdown(report: MatchReport): string {
     "### 已满足项",
     "",
     ...(report.satisfied.length
-      ? report.satisfied.map(item => `- ${item}`)
+      ? report.satisfied.map(item => `- ${bulletText(item)}`)
       : ["- 暂无可确认的已满足项。"]),
     "",
     "### 未满足项",
     "",
     ...(report.unmet.length
-      ? report.unmet.map(item => `- ${item}`)
+      ? report.unmet.map(item => `- ${bulletText(item)}`)
       : ["- 暂无明确未满足项。"]),
     "",
     "### 信息不足项",
     "",
     ...(report.insufficient.length
-      ? report.insufficient.map(item => `- ${item}`)
+      ? report.insufficient.map(item => `- ${bulletText(item)}`)
       : ["- 暂无信息不足项。"]),
     "",
     "## 定制事项",
     "",
-    ...(report.customization.items.length
-      ? report.customization.items.map(
-          item => `- [${item.done ? "x" : " "}] ${item.text}`,
-        )
+    ...(report.customization.items.some(item => item.text.trim())
+      ? report.customization.items
+          .filter(item => item.text.trim())
+          .map(
+            item => `- [${item.done ? "x" : " "}] ${bulletText(item.text)}`,
+          )
       : ["- 暂无定制事项。"]),
     "",
     "## 补充说明",
     "",
-    report.customization.summary || "（无）",
+    report.customization.summary.trim() || "（无）",
     "",
     "## 事实边界",
     "",

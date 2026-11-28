@@ -13,7 +13,7 @@ import {
   CAREER_STORAGE_VERSION,
   MATCH_WEIGHTS,
 } from "@contracts/careerFlow";
-import type { OfficialJob } from "@contracts/jobs";
+import type { OfficialJob, JobSearchResult, JobSearchStatus } from "@contracts/jobs";
 
 /**
  * 浏览器本地持久化工具。
@@ -539,4 +539,149 @@ export function findCachedJob(
   storage: StorageLike | null = getBrowserStorage(),
 ): OfficialJob | null {
   return loadCachedJobs(storage).items.find(job => job.id === jobId) ?? null;
+}
+
+// ---------------- 最近一次岗位检索结果（刷新/返回恢复上下文） ----------------
+
+const JOB_SEARCH_STATUSES = new Set([
+  "ok",
+  "not-confirmed",
+  "no-jobs",
+  "no-exact-matches",
+  "dynamic-unreadable",
+]);
+
+export interface JobSearchCacheEntry {
+  key: string;
+  companyName: string;
+  keyword: string;
+  targetId: string;
+  savedAt: string;
+  result: JobSearchResult;
+}
+
+export function jobSearchCacheKey(
+  companyName: string,
+  keyword: string,
+  targetId = "",
+): string {
+  const normalize = (value: string) =>
+    value.trim().toLowerCase().replace(/\s+/g, "");
+  return `${normalize(companyName)}|${normalize(keyword)}|${targetId.trim()}`;
+}
+
+function parseJobSearchResult(raw: unknown): JobSearchResult | null {
+  if (!isRecord(raw) || !isRecord(raw.company)) return null;
+  const companyName = asString(raw.company.name).trim();
+  if (!companyName) return null;
+  const jobs = Array.isArray(raw.jobs)
+    ? raw.jobs
+        .map(parseCachedJob)
+        .filter((job): job is OfficialJob => job !== null)
+    : [];
+  const keyword = asString(raw.keyword);
+  const rawGroups = Array.isArray(raw.keywordGroups) ? raw.keywordGroups : [];
+  const keywordGroups = rawGroups
+    .map(group => {
+      if (!isRecord(group)) return null;
+      const groupJobs = Array.isArray(group.jobs)
+        ? group.jobs
+            .map(parseCachedJob)
+            .filter((job): job is OfficialJob => job !== null)
+        : [];
+      return {
+        label: asString(group.label, keyword || "全部岗位"),
+        terms: asStringArray(group.terms),
+        total: asFiniteNumber(group.total, groupJobs.length) ?? groupJobs.length,
+        jobs: groupJobs,
+      };
+    })
+    .filter((group): group is NonNullable<typeof group> => group !== null);
+  const groups = keywordGroups.length
+    ? keywordGroups
+    : [{
+        label: keyword || "全部岗位",
+        terms: [] as string[],
+        total: jobs.length,
+        jobs,
+      }];
+  const rawStatus = asString(raw.status);
+  const status: JobSearchStatus = JOB_SEARCH_STATUSES.has(rawStatus)
+    ? rawStatus as JobSearchStatus
+    : jobs.length
+      ? "ok"
+      : "no-jobs";
+  const rawSource = asString(raw.source);
+  const fetchedAt = asString(raw.fetchedAt) || new Date(0).toISOString();
+  return {
+    company: {
+      id: "custom",
+      name: companyName,
+      aliases: asStringArray(raw.company.aliases),
+      home: asString(raw.company.home),
+    },
+    keyword,
+    total: asFiniteNumber(raw.total, jobs.length) ?? jobs.length,
+    jobs,
+    keywordGroups: groups,
+    status,
+    parser: asString(raw.parser) || "本地缓存",
+    fetchedAt,
+    cacheExpiresAt: asString(raw.cacheExpiresAt) || fetchedAt,
+    fromCache: raw.fromCache === true,
+    selectedOfficialUrl: asString(raw.selectedOfficialUrl) || undefined,
+    notice: asString(raw.notice) || undefined,
+    warnings: asStringArray(raw.warnings),
+    source:
+      rawSource === "official" || rawSource === "local-fixture"
+        ? rawSource
+        : undefined,
+  };
+}
+
+function parseJobSearchEntry(raw: unknown): JobSearchCacheEntry | null {
+  if (!isRecord(raw)) return null;
+  const key = asString(raw.key).trim();
+  const companyName = asString(raw.companyName).trim();
+  const savedAt = asString(raw.savedAt).trim();
+  if (!key || !companyName || !savedAt) return null;
+  const result = parseJobSearchResult(raw.result);
+  if (!result) return null;
+  return {
+    key,
+    companyName,
+    keyword: asString(raw.keyword),
+    targetId: asString(raw.targetId),
+    savedAt,
+    result,
+  };
+}
+
+export function loadJobSearchResult(
+  companyName: string,
+  keyword: string,
+  targetId = "",
+  storage: StorageLike | null = getBrowserStorage(),
+): JobSearchCacheEntry | null {
+  const key = jobSearchCacheKey(companyName, keyword, targetId);
+  return readEnvelope(CAREER_STORAGE.jobSearch, parseJobSearchEntry, storage)
+    .items.find(item => item.key === key) ?? null;
+}
+
+export function saveJobSearchResult(
+  result: JobSearchResult,
+  meta: { companyName: string; keyword: string; targetId?: string },
+  storage: StorageLike | null = getBrowserStorage(),
+): WriteResult {
+  const entry: JobSearchCacheEntry = {
+    key: jobSearchCacheKey(meta.companyName, meta.keyword, meta.targetId),
+    companyName: meta.companyName.trim(),
+    keyword: meta.keyword.trim(),
+    targetId: (meta.targetId ?? "").trim(),
+    savedAt: new Date().toISOString(),
+    result,
+  };
+  const existing = readEnvelope(CAREER_STORAGE.jobSearch, parseJobSearchEntry, storage).items;
+  const next = [entry, ...existing.filter(item => item.key !== entry.key)].slice(0, 5);
+  return writeEnvelope(CAREER_STORAGE.jobSearch, next, storage);
 }
