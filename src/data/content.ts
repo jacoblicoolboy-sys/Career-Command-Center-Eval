@@ -25,7 +25,8 @@ export type SectionIcon =
   | "strategy"
   | "history"
   | "cpu"
-  | "target";
+  | "target"
+  | "iteration";
 
 export type SectionTone =
   | "cyan"
@@ -59,12 +60,13 @@ export const SECTIONS: SectionDef[] = [
   { id: "jobs", code: "INTEL", name: "机会检索", icon: "search", tone: "sky" },
   { id: "actions", code: "OPS", name: "行动待办", icon: "tasks", tone: "orange" },
   { id: "resumes", code: "ARCHIVE", name: "简历库", icon: "archive", tone: "rose" },
-  { id: "careerCopilot", code: "COPILOT", name: "职引求职助手", icon: "compass", tone: "teal" },
+  { id: "careerCopilot", code: "COPILOT", name: "职引助手", icon: "compass", tone: "teal" },
   { id: "autoLab", code: "AUTO LAB", name: "副驾实验室", icon: "lab", tone: "lime" },
   { id: "xhsData", code: "XHS DATA", name: "小红书数据看板", icon: "chart", tone: "rose" },
   { id: "voiceDialogue", code: "VOICE LINK", name: "语音对话", icon: "voice", tone: "indigo" },
   { id: "github", code: "GITHUB", name: "GitHub 面板", icon: "github", tone: "slate" },
   { id: "strategy", code: "PLAN", name: "求职策略", icon: "strategy", tone: "emerald" },
+  { id: "iterationPlan", code: "ROADMAP", name: "版本迭代计划", icon: "iteration", tone: "amber" },
   { id: "changelog", code: "CHANGELOG", name: "版本迭代记录", icon: "history", tone: "violet" },
   { id: "modelSettings", code: "MODEL OPS", name: "模型与 API", icon: "cpu", tone: "sky" },
 ];

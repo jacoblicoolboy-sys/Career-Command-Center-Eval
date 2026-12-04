@@ -28,7 +28,7 @@ const baseUrlSchema = z.string().trim().min(1).max(300).refine(value => {
 }, "Base URL 必须是有效的 HTTP(S) 地址");
 
 const definitions: Record<ModelTarget, Pick<ModelEndpoint, "module" | "functionName" | "requestRoute">> = {
-  "resume-tailor": { module: "职引求职助手", functionName: "简历定制生成（分析与改写）", requestRoute: "POST /api/ai/resume" },
+  "resume-tailor": { module: "职引助手", functionName: "简历定制生成（分析与改写）", requestRoute: "POST /api/ai/resume" },
   "notepad-todo": { module: "AI 记事本", functionName: "记事转待办", requestRoute: "POST /api/ai（默认场景）" },
   "notepad-record-title": { module: "AI 记事本", functionName: "语音记录标题生成", requestRoute: "POST /api/ai/record-title" },
   "progress-project": { module: "项目进度看板", functionName: "语音生成项目草稿", requestRoute: "POST /api/ai（progress-project）" },
@@ -173,7 +173,19 @@ async function overview(): Promise<ModelSettingsOverview> {
   const notepad = await loadState();
   const voice = voiceConfig();
   const supportingServices: SupportingModelService[] = [
-    { id: "notepad-stt", module: "AI 记事本 / 项目看板", capability: "语音转文字", provider: providerName(notepad.config.stt_base_url || notepad.config.base_url), model: notepad.config.stt_model || "SenseVoiceSmall", configured: Boolean(notepad.config.stt_api_key || notepad.config.api_key), note: "语音转写不是大语言模型，本面板不修改它。" },
+    {
+      id: "notepad-stt",
+      module: "AI 记事本 / 项目看板",
+      capability: "语音转文字",
+      provider: notepad.config.stt_provider === "funasr-local" ? "FunASR（自托管）" : providerName(notepad.config.stt_base_url || notepad.config.base_url),
+      model: notepad.config.stt_model || (notepad.config.stt_provider === "funasr-local" ? "sensevoice" : "SenseVoiceSmall"),
+      configured: notepad.config.stt_provider === "funasr-local"
+        ? Boolean(notepad.config.stt_base_url.trim())
+        : Boolean(notepad.config.stt_api_key || notepad.config.api_key),
+      note: notepad.config.stt_provider === "funasr-local"
+        ? "本地转写失败不会自动上传云端；需要手动切回云端提供方。"
+        : "默认云端硅基流动；语音转写不是大语言模型，本面板不修改它。",
+    },
     { id: "voice-stt", module: "AI 语音对话", capability: "实时语音识别", provider: "腾讯云 ASR", model: "16k_zh", configured: Boolean(process.env.TENCENT_SECRET_ID && process.env.TENCENT_SECRET_KEY), note: "独立语音识别服务，不参与聊天模型选择。" },
     { id: "voice-tts", module: "AI 语音对话", capability: "语音合成", provider: "腾讯云 TTS", model: `音色 ${voice.voiceType}`, configured: configured(voice).tts, note: "独立语音合成服务，不参与聊天模型选择。" },
   ];
