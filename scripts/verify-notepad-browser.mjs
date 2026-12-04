@@ -51,27 +51,30 @@ try {
       });
       return;
     }
-    if (url.origin === base && url.pathname === "/api/ai") {
+    if (url.origin === base && url.pathname === "/api/ai/structure") {
       void request.respond({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          reply: "已记下健康事项",
-          mode: "ai",
-          items: [{
-            id: "health-demo",
+          targetType: "todo",
+          draft: {
             title: "去医院复查血压",
             brief: "明早九点",
             detail: "明早九点去医院复查血压",
             due: "",
-            done: false,
-            done_at: "",
-            created: "2026-11-17T23:40",
-            source: "ai",
             kind: "todo",
             tags: ["健康"],
-          }],
+          },
         }),
+      });
+      return;
+    }
+    if (url.origin === base && url.pathname === "/api/items" && request.method() === "POST") {
+      const body = JSON.parse(request.postData() || "{}");
+      void request.respond({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ item: { id: "health-demo", done: false, ...body } }),
       });
       return;
     }
@@ -101,6 +104,8 @@ try {
   console.log("OK original click-to-record mode still works");
 
   await page.click("#btnSend");
+  await page.waitForSelector("#previewOverlay:not(.hidden)", { timeout: 5000 });
+  await page.click("#previewConfirm");
   await page.waitForSelector(".chip.health", { timeout: 5000 });
   const healthLabel = await page.$eval(".chip.health", (element) => element.textContent);
   if (healthLabel !== "健康") throw new Error("Health tag did not render");
