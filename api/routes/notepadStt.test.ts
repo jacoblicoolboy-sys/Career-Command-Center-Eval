@@ -95,6 +95,21 @@ describe("R7 notepad STT dual providers", () => {
     } finally { fetchMock.mockRestore(); }
   });
 
+  it("treats a legacy config without stt_provider as siliconflow", async () => {
+    delete (state.config as Partial<Config>).stt_provider;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ text: "云端兼容" }), { status: 200 }));
+    try {
+      const response = await notepadLegacyRoutes.request("/stt", {
+        method: "POST", headers: { ...headers, "x-forwarded-for": "stt-legacy-config" },
+        body: JSON.stringify({ audio_base64: audio, mime: "audio/webm" }),
+      });
+      expect(response.status).toBe(200);
+      const data = await response.json() as { provider: string };
+      expect(data.provider).toBe("siliconflow");
+      expect(fetchMock.mock.calls[0]?.[0]).toContain("siliconflow");
+    } finally { fetchMock.mockRestore(); }
+  });
+
   it("calls funasr-local without an Authorization header when no token is configured", async () => {
     setConfig({
       stt_provider: "funasr-local",
@@ -190,6 +205,28 @@ describe("R7 notepad STT dual providers", () => {
       const data = await response.json() as { error: string };
       expect(data.error).toContain("本地 FunASR 转写超时");
       expect(data.error).toContain("未上传云端");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally { fetchMock.mockRestore(); }
+  });
+
+  it("reports local reverse-proxy authentication failures without uploading audio", async () => {
+    setConfig({
+      stt_provider: "funasr-local",
+      stt_api_key: "cloud-stt-key-should-not-be-used",
+      stt_local_token: "bad-proxy-token",
+      stt_base_url: "https://funasr.internal.example/v1",
+      stt_model: "sensevoice",
+    });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("unauthorized", { status: 401 }));
+    try {
+      const response = await notepadLegacyRoutes.request("/stt", {
+        method: "POST", headers: { ...headers, "x-forwarded-for": "stt-local-401" },
+        body: JSON.stringify({ audio_base64: audio, mime: "audio/webm" }),
+      });
+      expect(response.status).toBe(502);
+      const data = await response.json() as { error: string };
+      expect(data.error).toContain("鉴权失败");
+      expect(data.error).toContain("音频未上传云端");
       expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally { fetchMock.mockRestore(); }
   });

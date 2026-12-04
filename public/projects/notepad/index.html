@@ -325,6 +325,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
 .draft-head .link{margin-left:auto;color:var(--danger)}
 .draft-card{border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin-bottom:10px;background:#fdfdfb}
 .draft-card:last-child{margin-bottom:0}
+.draft-card.is-saved{background:var(--accent-soft);border-color:#cfe4da}
 .draft-card .draft-index{font-size:11.5px;color:var(--faint);margin-bottom:7px}
 .draft-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .draft-grid .field{margin-bottom:0}
@@ -697,9 +698,11 @@ body.drag-active{user-select:none;-webkit-user-select:none}
         done: ['还没有完成的事项', '完成后的事项会沉到这里']
       };
       var t = map[state.filter] || map.all;
-      $('#emptyText').textContent = t[0];
-      $('#emptyHint').textContent = t[1];
+      $('#emptyText').textContent = stateError ? '加载失败，暂无可用数据' : t[0];
+      $('#emptyHint').textContent = stateError ? '检查网络后点上方刷新；已有缓存不会被清空' : t[1];
       $('#list').innerHTML = '';
+      renderEval('board');
+      renderEval('overview');
       return;
     }
 
@@ -776,8 +779,10 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     var empty = $('#empty');
     empty.classList.toggle('hidden', notes.length > 0);
     if (!notes.length) {
-      $('#emptyText').textContent = '还没有记录';
-      $('#emptyHint').textContent = '使用「按住说话」录入后，会保留转写原文并生成概括标题';
+      $('#emptyText').textContent = stateError ? '加载失败，暂无可用记录' : '还没有记录';
+      $('#emptyHint').textContent = stateError
+        ? '检查网络后点上方刷新；已有缓存不会被清空'
+        : '使用「按住说话」录入后，会保留转写原文并生成概括标题';
     }
   }
 
@@ -1040,6 +1045,12 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     }
   }
 
+  function markMutationSuccess() {
+    stateError = '';
+    invalidateStateRequests();
+    persistCache();
+  }
+
   async function refreshState(manual) {
     if (!manual && stateLoading) return;
     invalidateStateRequests();
@@ -1175,7 +1186,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     return MIC_SVG + '<span>' + esc(text) + '</span><span class="hold-sub">' + esc(sub) + '</span>';
   }
 
-  function micIdle(preserveTerminalFlags) {
+  function micIdle() {
     clearInterval(mic.timer);
     mic.timer = null;
     mic.seconds = 0;
@@ -1186,12 +1197,8 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     mic.holdStartY = 0;
     mic.holdStartTime = 0;
     mic.holdCancelArmed = false;
-    if (!preserveTerminalFlags) {
-      mic.stopRequested = false;
-      mic.finalized = false;
-      mic.suppressUpload = false;
-      mic.interrupted = false;
-    }
+    // 注意：finalized / suppressUpload / interrupted 只在 startMic 新会话开始时复位。
+    // 这里不能复位 finalized，否则某些浏览器重复触发 onstop 时可能再次上传。
     var b = $('#btnMic');
     b.classList.remove('rec');
     b.disabled = false;
@@ -1495,6 +1502,8 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   }
 
   function cleanupMic(reason) {
+    // 使仍在 await getUserMedia 的旧会话失效：权限晚到也不能在页面隐藏后启动录音。
+    mic.session += 1;
     mic.suppressUpload = true;
     mic.cancelHold = true;
     mic.interrupted = true;
@@ -1512,7 +1521,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     mic.rec = null;
     mic.chunks = [];
     mic.busy = false;
-    micIdle(true);
+    micIdle();
     if (reason === 'visibility') showReply('页面切到后台，录音已中断且不会上传', '返回后可以重新按住说话', false);
   }
 
@@ -1700,28 +1709,32 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       : '';
     html += draftState.drafts.map(function (d, idx) {
       var health = (d.tags || []).indexOf('健康') >= 0;
-      var common = '<div class="draft-card" data-index="' + idx + '">'
+      var locked = d.saved ? ' disabled' : '';
+      var common = '<div class="draft-card' + (d.saved ? ' is-saved' : '') + '" data-index="' + idx + '">'
         + '<div class="draft-index">' + (draftState.kind === 'note' ? '记录' : '待办') + ' ' + (idx + 1)
-        + (draftState.kind === 'todo' && draftState.drafts.length > 1 ? ' <button class="link" type="button" data-remove="' + idx + '">移除此条</button>' : '')
+        + (d.saved ? ' <span class="chip health">已保存</span>' : '')
+        + (!d.saved && draftState.kind === 'todo' && draftState.drafts.length > 1 ? ' <button class="link" type="button" data-remove="' + idx + '">移除此条</button>' : '')
         + '</div>'
-        + '<label class="field"><span>标题 *</span><input data-field="title" maxlength="60" value="' + esc(d.title || '') + '"></label>';
+        + '<label class="field"><span>标题 *</span><input data-field="title" maxlength="60"' + locked + ' value="' + esc(d.title || '') + '"></label>';
       var body;
       if (draftState.kind === 'note') {
-        body = '<label class="field"><span>正文</span><textarea data-field="detail" rows="4">' + esc(d.detail || '') + '</textarea></label>'
-          + '<label class="health-check"><input type="checkbox" data-field="health" ' + (health ? 'checked' : '') + '><span>健康标签</span></label>';
+        body = '<label class="field"><span>正文</span><textarea data-field="detail" rows="4"' + locked + '>' + esc(d.detail || '') + '</textarea></label>'
+          + '<label class="health-check"><input type="checkbox" data-field="health"' + locked + ' ' + (health ? 'checked' : '') + '><span>健康标签</span></label>';
       } else {
         body = '<div class="draft-grid">'
-          + '<label class="field"><span>一句话简介</span><input data-field="brief" maxlength="120" value="' + esc(d.brief || '') + '"></label>'
-          + '<label class="field"><span>时间（可留空）</span><input type="datetime-local" data-field="due" value="' + esc(d.due || '') + '"></label>'
-          + '<label class="field" style="grid-column:1/-1"><span>详情</span><textarea data-field="detail" rows="3">' + esc(d.detail || '') + '</textarea></label>'
+          + '<label class="field"><span>一句话简介</span><input data-field="brief" maxlength="120"' + locked + ' value="' + esc(d.brief || '') + '"></label>'
+          + '<label class="field"><span>时间（可留空）</span><input type="datetime-local" data-field="due"' + locked + ' value="' + esc(d.due || '') + '"></label>'
+          + '<label class="field" style="grid-column:1/-1"><span>详情</span><textarea data-field="detail" rows="3"' + locked + '>' + esc(d.detail || '') + '</textarea></label>'
           + '</div>'
-          + '<label class="health-check"><input type="checkbox" data-field="health" ' + (health ? 'checked' : '') + '><span>健康标签</span></label>';
+          + '<label class="health-check"><input type="checkbox" data-field="health"' + locked + ' ' + (health ? 'checked' : '') + '><span>健康标签</span></label>';
       }
-      return common + body + '</div>';
+      return common + body + (d.saved ? '<div class="draft-note">本条已保存，重试只处理未保存条目。</div>' : '') + '</div>';
     }).join('');
     $('#draftList').innerHTML = html;
     $('#btnConfirmDraft').disabled = !!draftState.submitting;
-    $('#btnConfirmDraft').textContent = draftState.submitting ? '正在保存…' : '确认保存';
+    $('#btnConfirmDraft').textContent = draftState.submitting
+      ? '正在保存…'
+      : (draftState.drafts.some(function (d) { return d.saved; }) ? '保存剩余条目' : '确认保存');
     $('#btnCancelDraft').disabled = !!draftState.submitting;
     $('#btnCancelDraft2').disabled = !!draftState.submitting;
   }
@@ -1733,6 +1746,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     var idx = Number(card.getAttribute('data-index'));
     var item = draftState.drafts[idx];
     if (!item) return;
+    if (item.saved) return;
     var field = target.getAttribute('data-field');
     if (field === 'health') item.tags = target.checked ? ['健康'] : [];
     else if (field) item[field] = target.value;
@@ -1740,6 +1754,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
 
   function removeDraftItem(index) {
     if (!draftState || draftState.submitting || draftState.kind !== 'todo') return;
+    if (draftState.drafts[index] && draftState.drafts[index].saved) return;
     if (draftState.drafts.length <= 1) {
       showDraftError('至少保留一条待办；如果不需要，请点“取消预览”。');
       return;
@@ -1847,8 +1862,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
           savedItems.push(r.item);
         }
       }
-      invalidateStateRequests();
-      persistCache();
+      markMutationSuccess();
       render();
       sndDone();
       var input = $('#aiInput');
@@ -1858,12 +1872,13 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       }
       mic.voiceTranscript = '';
       mic.voiceTranscriptAt = 0;
-      var savedCount = savedItems.length;
+      var totalCount = drafts.length;
+      var kindLabel = draftState.kind === 'note' ? '记录' : '待办';
       draftState = null;
       draftSourceText = '';
       $('#draftPanel').classList.add('hidden');
       $('#draftList').innerHTML = '';
-      showReply('已保存 ' + savedCount + ' 条' + (savedCount && savedItems[0].kind === 'note' ? '记录' : '待办'), '保存前预览已确认；AI 未自动修改其他事项。', false);
+      showReply('已保存 ' + totalCount + ' 条' + kindLabel, '保存前预览已确认；AI 未自动修改其他事项。', false);
       if (savedItems.length) {
         setTimeout(function () {
           var el = document.querySelector('.item[data-id="' + savedItems[0].id + '"]');
@@ -1872,8 +1887,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       }
     } catch (err) {
       if (savedItems.length) {
-        invalidateStateRequests();
-        persistCache();
+        markMutationSuccess();
         render();
       }
       showDraftError('保存失败：' + err.message + (savedItems.length ? '；已保存的条目不会重复创建，可修正后重试。' : '；原文仍在输入框，未丢失。'));
@@ -1896,8 +1910,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       var r = await api('PATCH', '/api/items/' + encodeURIComponent(id), body);
       var idx = state.items.findIndex(function (x) { return x.id === id; });
       if (idx > -1 && r.item) state.items[idx] = r.item;
-      invalidateStateRequests();
-      persistCache();
+      markMutationSuccess();
       render();
       return true;
     } catch (err) {
@@ -2212,8 +2225,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       .map(function (x) { return { id: x.id, bucket: bucketOf(x) }; });
     try {
       await api('POST', '/api/items/order', { order: order });
-      invalidateStateRequests();
-      persistCache();
+      markMutationSuccess();
     } catch (err) {
       toast('顺序保存失败：' + err.message);
     }
@@ -2387,6 +2399,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     bindMicInterruption();
     bindDrag();
     $('#btnRefreshState').addEventListener('click', function () { refreshState(true); });
+    window.addEventListener('online', function () { refreshState(true); });
     $('#btnClear').addEventListener('click', function () {
       var input = $('#aiInput');
       input.value = '';
@@ -2487,8 +2500,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
           if (isNote) state.items.push(r.item);
           else state.items.unshift(r.item);
           state.fresh = new Set([r.item.id]);
-          invalidateStateRequests();
-          persistCache();
+          markMutationSuccess();
           render();
           setTimeout(function () { state.fresh.clear(); render(); }, 2400);
         } else {
@@ -2583,8 +2595,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
           await api('DELETE', '/api/items/' + encodeURIComponent(id));
           state.items = state.items.filter(function (x) { return x.id !== id; });
           state.open.delete(id);
-          invalidateStateRequests();
-          persistCache();
+          markMutationSuccess();
           render();
           toast('已删除');
         } catch (err) { toast('删除失败：' + err.message); }
@@ -2596,8 +2607,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
         try {
           var r = await api('POST', '/api/items/clear-done', {});
           state.items = state.items.filter(function (x) { return !(x.done && x.kind !== 'note'); });
-          invalidateStateRequests();
-          persistCache();
+          markMutationSuccess();
           render();
           toast('已清除 ' + (r.removed || 0) + ' 项');
         } catch (err) { toast('清除失败：' + err.message); }

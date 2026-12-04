@@ -54,6 +54,44 @@ try {
   await page.waitForFunction(() => document.body.textContent?.includes("浏览器验证迭代事项"), { timeout: 5000 });
   console.log("OK refresh restores the new iteration item");
 
+  await page.select('select[aria-label="按优先级筛选"]', "P1");
+  await page.waitForFunction(() => {
+    const cards = Array.from(document.querySelectorAll("article.panel-card"));
+    return cards.length > 0 && cards.every((card) => card.textContent?.includes("P1"));
+  }, { timeout: 5000 });
+  await page.select('select[aria-label="按优先级筛选"]', "");
+  await page.select('select[aria-label="排序字段"]', "priority");
+  await page.evaluate(() => {
+    const button = Array.from(document.querySelectorAll("button")).find((el) => el.textContent?.includes("降序"));
+    button?.click();
+  });
+  await page.waitForFunction(() => {
+    const first = document.querySelector("article.panel-card");
+    return first?.textContent?.includes("P0");
+  }, { timeout: 5000 });
+  console.log("OK filtering and priority sorting work");
+
+  await page.evaluate(() => {
+    const card = Array.from(document.querySelectorAll("article.panel-card")).find((el) => el.textContent?.includes("浏览器验证迭代事项"));
+    card?.querySelector("button")?.click();
+  });
+  await page.waitForFunction(() => {
+    const card = Array.from(document.querySelectorAll("article.panel-card")).find((el) => el.textContent?.includes("浏览器验证迭代事项"));
+    return card?.textContent?.includes("删除");
+  }, { timeout: 3000 });
+  await page.evaluate(() => {
+    const card = Array.from(document.querySelectorAll("article.panel-card")).find((el) => el.textContent?.includes("浏览器验证迭代事项"));
+    const button = Array.from(card?.querySelectorAll("button") || []).find((el) => el.textContent?.trim() === "删除");
+    button?.click();
+  });
+  await page.waitForSelector('[role="alertdialog"]', { timeout: 3000 });
+  await page.evaluate(() => {
+    const button = Array.from(document.querySelectorAll('[role="alertdialog"] button')).find((el) => el.textContent?.includes("确认删除"));
+    button?.click();
+  });
+  await page.waitForFunction(() => !document.body.textContent?.includes("浏览器验证迭代事项"), { timeout: 5000 });
+  console.log("OK delete requires confirmation and removes only the target item");
+
   await page.goto(`${base}/#changelog`, { waitUntil: "networkidle0" });
   await page.waitForFunction(() => document.body.textContent?.includes("版本迭代记录"), { timeout: 5000 });
   console.log("OK existing changelog page remains reachable");

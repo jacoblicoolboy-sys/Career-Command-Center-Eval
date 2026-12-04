@@ -29,7 +29,11 @@ try {
   let sttCalls = 0;
   let stateCalls = 0;
   let failState = false;
+  let outOfOrder = false;
+  let outOfOrderCalls = 0;
   let itemSeq = 0;
+  let itemCalls = 0;
+  let failSecondItem = false;
   const serverItems = [
     {
       id: "seed-todo",
@@ -73,6 +77,29 @@ try {
         void request.respond({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "mock refresh failure" }) });
         return;
       }
+      if (outOfOrder) {
+        outOfOrderCalls += 1;
+        const call = outOfOrderCalls;
+        const item = call === 1
+          ? { ...serverItems[0], id: "slow-old", title: "慢的旧响应" }
+          : { ...serverItems[0], id: "fast-new", title: "快的新响应" };
+        setTimeout(() => {
+          try {
+            void request.respond({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({
+                items: [item],
+                config: { has_key: true, ai_enabled: true, stt_auto_send: false },
+                server_time: call === 1 ? "2026-12-04T09:33" : "2026-12-04T09:34",
+              }),
+            });
+          } catch {
+            // The first request is intentionally aborted by the second refresh.
+          }
+        }, call === 1 ? 700 : 50);
+        return;
+      }
       void request.respond({
         status: 200,
         contentType: "application/json",
@@ -107,10 +134,13 @@ try {
       const draft = kind === "note"
         ? { title: "近期睡眠与工作状态", brief: "", detail: body.text, due: "", tags: [] }
         : { title: "去医院复查血压", brief: "明早九点", detail: body.text, due: "", tags: ["健康"] };
+      const drafts = body.text.includes("两条")
+        ? [draft, { title: "整理材料", brief: "", detail: body.text, due: "", tags: [] }]
+        : [draft];
       void request.respond({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ reply: "已生成预览", kind, drafts: [draft], mode: "ai", notice: "" }),
+        body: JSON.stringify({ reply: "已生成预览", kind, drafts, mode: "ai", notice: "" }),
       });
       return;
     }
@@ -125,7 +155,7 @@ try {
           suggestions: ["确认明早出门时间", "完成后更新状态", "本周结束前复盘"],
           scopeLabel: "全部待办与记录（2 条）",
           dataCount: 2,
-          dataSignature: "test-signature",
+          dataSignature: "",
           generatedAt: "2026-12-04T09:31",
           mode: "ai",
           notice: "AI 建议，供参考",
@@ -134,6 +164,11 @@ try {
       return;
     }
     if (url.pathname === "/api/items" && request.method() === "POST") {
+      itemCalls += 1;
+      if (failSecondItem && itemCalls === 2) {
+        void request.respond({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "mock second save failure" }) });
+        return;
+      }
       const body = JSON.parse(request.postData() || "{}");
       itemSeq += 1;
       const item = {
@@ -163,6 +198,32 @@ try {
   const initialCacheText = await page.$eval("#cacheBar", (el) => el.textContent || "");
   if (!initialCacheText.includes("已同步")) throw new Error(`Fresh load did not show synced state: ${initialCacheText}`);
 
+  // R2: two overlapping refreshes must only apply the newest response.
+  outOfOrder = true;
+  outOfOrderCalls = 0;
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("online"));
+  });
+  try {
+    await page.waitForFunction(() => document.body.textContent?.includes("快的新响应"), { timeout: 5000 });
+  } catch (error) {
+    console.log("ORDER_DEBUG", await page.evaluate(() => ({
+      body: document.body.textContent?.slice(0, 500),
+      cache: document.querySelector("#cacheText")?.textContent,
+      items: document.querySelectorAll(".item").length,
+      board: document.querySelector('#boardTabs button.on')?.getAttribute('data-board')
+    })), { outOfOrderCalls, stateCalls });
+    throw error;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  const outOfOrderText = await page.$eval("#list", (el) => el.textContent || "");
+  if (outOfOrderText.includes("慢的旧响应")) throw new Error("Stale request overwrote the newest state");
+  outOfOrder = false;
+  await page.click("#btnRefreshState");
+  await page.waitForFunction(() => !document.body.textContent?.includes("快的新响应"), { timeout: 5000 });
+  console.log("OK R2 overlapping refreshes only apply the newest response");
+
   const hold = await page.$("#btnHoldMic");
   const box = await hold.boundingBox();
   if (!box) throw new Error("Hold-to-talk button has no layout box");
@@ -186,6 +247,18 @@ try {
   await page.mouse.up();
   await new Promise((resolve) => setTimeout(resolve, 500));
   if (sttCalls !== 0) throw new Error(`Cancelled slide gesture uploaded audio: ${sttCalls}`);
+
+  // R3: pagehide must release the recorder and leave the button reusable.
+  await page.mouse.move(centerX, centerY);
+  await page.mouse.down();
+  await page.waitForFunction(() => document.querySelector("#btnHoldMic")?.textContent?.includes("正在录音"), { timeout: 5000 });
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await page.mouse.up();
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  if (sttCalls !== 0) throw new Error(`Interrupted recording uploaded audio: ${sttCalls}`);
+  const idleText = await page.$eval("#btnHoldMic", (el) => el.textContent || "");
+  if (!idleText.includes("按住说话")) throw new Error("Interrupted recording left the hold button stuck");
+  console.log("OK R3 pagehide interruption releases microphone and resets state");
 
   // R3: threshold-based hold records and releases exactly once.
   await page.mouse.move(centerX, centerY);
@@ -228,6 +301,31 @@ try {
   await page.click("#btnConfirmDraft");
   await page.waitForFunction(() => document.body.textContent?.includes("近期睡眠与工作状态"), { timeout: 5000 });
   console.log("OK R5 record preview and save");
+
+  // R5: partial failure keeps the preview and does not report full success.
+  await page.click('#boardTabs button[data-board="todo"]');
+  await page.$eval("#aiInput", (el) => {
+    el.value = "";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.type("#aiInput", "两条测试：预约体检和整理材料");
+  await page.click("#btnSend");
+  await page.waitForSelector("#draftPanel:not(.hidden)", { timeout: 5000 });
+  const beforePartial = await page.$$eval(".item", (nodes) => nodes.length);
+  itemCalls = 0;
+  failSecondItem = true;
+  await page.click("#btnConfirmDraft");
+  await page.waitForFunction(() => (document.querySelector("#draftError")?.textContent || "").includes("保存失败"), { timeout: 5000 });
+  const savedDraftCards = await page.$$eval(".draft-card.is-saved", (nodes) => nodes.length);
+  if (savedDraftCards !== 1) throw new Error(`Partial failure did not mark exactly one saved draft: ${savedDraftCards}`);
+  const afterPartial = await page.$$eval(".item", (nodes) => nodes.length);
+  if (afterPartial !== beforePartial + 1) throw new Error("Partial success count is incorrect");
+  failSecondItem = false;
+  await page.click("#btnConfirmDraft");
+  await page.waitForFunction(() => document.querySelector("#draftPanel")?.classList.contains("hidden"), { timeout: 5000 });
+  const afterRetry = await page.$$eval(".item", (nodes) => nodes.length);
+  if (afterRetry !== beforePartial + 2) throw new Error("Retry duplicated or lost a saved item");
+  console.log("OK R5 partial failure, saved-state marker and retry without duplication");
 
   // R4: both evaluation entries are manual and read-only.
   await page.click("#btnEvalOverview");

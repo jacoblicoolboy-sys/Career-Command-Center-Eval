@@ -1,4 +1,12 @@
+import { ITERATION_PLAN_SEED } from "@/data/iterationPlanSeed";
 import {
+  getBrowserStorage,
+  readEnvelope,
+  writeEnvelope,
+  type StorageLike,
+} from "@/lib/careerStorage";
+import {
+  ITERATION_PLAN_STORAGE_KEY,
   PRIORITY_ORDER,
   isIterationPriority,
   isIterationStatus,
@@ -78,8 +86,9 @@ export function parseIterationPlanItem(raw: unknown): IterationPlanItem | null {
   if (!id || !title || !module) return null;
   if (!isIterationPriority(priority) || !isIterationStatus(status)) return null;
   if (!canParseDate(createdAt) || !canParseDate(updatedAt)) return null;
-  const externalUrl = normalizeExternalUrl(text(raw.externalUrl));
-  if (externalUrl === null) return null;
+  const normalizedExternalUrl = normalizeExternalUrl(text(raw.externalUrl));
+  // 单条旧数据的链接非法时只清空该字段，不丢弃整条迭代记录。
+  const externalUrl = normalizedExternalUrl === null ? "" : normalizedExternalUrl;
   return {
     id,
     title: title.slice(0, 100),
@@ -252,4 +261,35 @@ export function priorityLabelText(priority: IterationPriority): string {
 
 export function statusLabelText(status: IterationStatus): string {
   return status;
+}
+
+
+export interface IterationPlanInitialState {
+  items: IterationPlanItem[];
+  lastSavedAt: string;
+  warning: string;
+}
+
+/** R1 读取入口：无数据/损坏/旧版本/存储不可用都给出明确状态，页面上可测试。 */
+export function loadIterationPlanInitialState(
+  storage: StorageLike | null = getBrowserStorage(),
+  nowISO = new Date().toISOString(),
+): IterationPlanInitialState {
+  if (!storage) {
+    return {
+      items: ITERATION_PLAN_SEED,
+      lastSavedAt: nowISO,
+      warning: "当前浏览器不可用本地存储，本轮修改只在页面内生效，刷新后不保留；不会冒充云端保存成功。",
+    };
+  }
+  const result = readEnvelope(ITERATION_PLAN_STORAGE_KEY, parseIterationPlanItem, storage);
+  if (result.updatedAt !== null && !result.versionMismatch) {
+    return { items: result.items, lastSavedAt: result.updatedAt, warning: result.error };
+  }
+  const written = writeEnvelope(ITERATION_PLAN_STORAGE_KEY, ITERATION_PLAN_SEED, storage);
+  return {
+    items: ITERATION_PLAN_SEED,
+    lastSavedAt: written.ok ? nowISO : "",
+    warning: result.error || written.error,
+  };
 }

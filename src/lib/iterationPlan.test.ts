@@ -6,6 +6,7 @@ import {
   createIterationPlanItem,
   filterIterationPlanItems,
   iterationPlanStats,
+  loadIterationPlanInitialState,
   normalizeExternalUrl,
   parseIterationPlanItem,
   removeIterationPlanItem,
@@ -110,7 +111,8 @@ describe("R1 iteration plan data", () => {
       module: "职引求职助手",
       externalUrl: "javascript:alert(1)",
     });
-    expect(parsed).toBeNull();
+    expect(parsed?.externalUrl).toBe("");
+    expect(parsed?.title).toBe(ITERATION_PLAN_SEED[5].title);
     const legacy = parseIterationPlanItem({ ...ITERATION_PLAN_SEED[5], module: "职引求职助手" });
     expect(legacy?.module).toBe("职引助手");
   });
@@ -136,5 +138,49 @@ describe("R1 iteration plan data", () => {
     const unavailable = readEnvelope("ops-iteration-plan-v1", parseIterationPlanItem, null);
     expect(unavailable.available).toBe(false);
     expect(unavailable.error).toContain("不可用");
+  });
+});
+
+
+describe("R1 initialization edge cases", () => {
+  it("seeds exactly once and preserves an intentionally empty plan", () => {
+    const storage = memoryStorage();
+    const first = loadIterationPlanInitialState(storage, "2026-12-04T10:00:00.000Z");
+    expect(first.items).toHaveLength(7);
+    expect(first.warning).toBe("");
+    const second = loadIterationPlanInitialState(storage, "2026-12-05T10:00:00.000Z");
+    expect(second.items).toHaveLength(7);
+    expect(second.lastSavedAt).toBeTruthy();
+
+    const empty = memoryStorage();
+    writeEnvelope("ops-iteration-plan-v1", [], empty);
+    const loaded = loadIterationPlanInitialState(empty, "2026-12-06T10:00:00.000Z");
+    expect(loaded.items).toHaveLength(0);
+    expect(loaded.warning).toBe("");
+  });
+
+  it("recovers from corrupt and old-version data instead of showing a blank plan", () => {
+    const corrupt = memoryStorage({ "ops-iteration-plan-v1": "{broken" });
+    const fromCorrupt = loadIterationPlanInitialState(corrupt, "2026-12-04T10:00:00.000Z");
+    expect(fromCorrupt.items).toHaveLength(7);
+    expect(fromCorrupt.warning).toContain("损坏");
+
+    const old = memoryStorage({
+      "ops-iteration-plan-v1": JSON.stringify({ version: 0, updatedAt: "2026-12-01T00:00:00.000Z", items: [] }),
+    });
+    const fromOld = loadIterationPlanInitialState(old, "2026-12-04T10:00:00.000Z");
+    expect(fromOld.items).toHaveLength(7);
+    expect(fromOld.warning).toContain("版本");
+  });
+
+  it("keeps the plan usable when storage writes fail", () => {
+    const failing: StorageLike = {
+      getItem: () => null,
+      setItem: () => { throw new Error("quota"); },
+    };
+    const loaded = loadIterationPlanInitialState(failing, "2026-12-04T10:00:00.000Z");
+    expect(loaded.items).toHaveLength(7);
+    expect(loaded.warning).toContain("本地保存失败");
+    expect(loaded.lastSavedAt).toBe("");
   });
 });

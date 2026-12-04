@@ -14,7 +14,7 @@ vi.mock("../lib/modelSettingsStore", () => ({
   getFeatureConfig: mocks.getFeatureConfig,
 }));
 
-import { notepadLegacyRoutes } from "./notepadLegacy";
+import { evaluationSignature, notepadLegacyRoutes } from "./notepadLegacy";
 import { loadState, saveState } from "../lib/notepadStore";
 
 type TestItem = {
@@ -285,5 +285,18 @@ describe("R5 shared structure preview and idempotent save", () => {
     expect(secondData.item.id).toBe(firstData.item.id);
     expect(state.items).toHaveLength(1);
     expect(saveState).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe("R4 evaluation data signature", () => {
+  it("changes only when the evaluated item content changes", () => {
+    const base = [
+      item({ id: "a", title: "标题 A", kind: "todo", due: "2026-12-04T09:00", bucket: "now" }),
+      item({ id: "b", title: "记录 B", kind: "note", tags: ["健康"] }),
+    ];
+    expect(evaluationSignature(base)).toBe(evaluationSignature([...base]));
+    expect(evaluationSignature(base)).not.toBe(evaluationSignature([{ ...base[0], title: "标题 A 已修改" }, base[1]]));
+    expect(evaluationSignature(base)).not.toBe(evaluationSignature([{ ...base[0], done: true }]));
   });
 });

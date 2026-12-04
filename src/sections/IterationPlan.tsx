@@ -22,18 +22,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ITERATION_PLAN_SEED, ITERATION_PLAN_SEED_NOTE } from "@/data/iterationPlanSeed";
+import { ITERATION_PLAN_SEED_NOTE } from "@/data/iterationPlanSeed";
 import { RELEASES } from "@/data/changelog";
-import { getBrowserStorage, readEnvelope, writeEnvelope } from "@/lib/careerStorage";
+import { getBrowserStorage, writeEnvelope } from "@/lib/careerStorage";
 import {
   EMPTY_ITERATION_DRAFT,
   createIterationPlanItem,
   filterIterationPlanItems,
   isKnownReleaseVersion,
   iterationPlanStats,
+  loadIterationPlanInitialState,
   moduleOptions,
   normalizeExternalUrl,
-  parseIterationPlanItem,
   removeIterationPlanItem,
   setIterationArchived,
   sortIterationPlanItems,
@@ -79,35 +79,8 @@ function statusTone(status: IterationStatus) {
   return STATUS_TONE[status];
 }
 
-interface InitialIterationState {
-  items: IterationPlanItem[];
-  lastSavedAt: string;
-  warning: string;
-}
-
-function loadInitialIterationState(): InitialIterationState {
-  const storage = getBrowserStorage();
-  if (!storage) {
-    return {
-      items: ITERATION_PLAN_SEED,
-      lastSavedAt: new Date().toISOString(),
-      warning: "当前浏览器不可用本地存储，本轮修改只在页面内生效，刷新后不保留；不会冒充云端保存成功。",
-    };
-  }
-  const result = readEnvelope(ITERATION_PLAN_STORAGE_KEY, parseIterationPlanItem, storage);
-  if (result.updatedAt !== null) {
-    return { items: result.items, lastSavedAt: result.updatedAt, warning: result.error };
-  }
-  const written = writeEnvelope(ITERATION_PLAN_STORAGE_KEY, ITERATION_PLAN_SEED, storage);
-  return {
-    items: ITERATION_PLAN_SEED,
-    lastSavedAt: written.ok ? new Date().toISOString() : "",
-    warning: result.error || written.error,
-  };
-}
-
 export default function IterationPlan({ go }: { go: GoFn }) {
-  const [initial] = useState(loadInitialIterationState);
+  const [initial] = useState(() => loadIterationPlanInitialState());
   const [items, setItems] = useState<IterationPlanItem[]>(initial.items);
   const [storageWarning, setStorageWarning] = useState(initial.warning);
   const [lastSavedAt, setLastSavedAt] = useState(initial.lastSavedAt);
@@ -299,6 +272,7 @@ export default function IterationPlan({ go }: { go: GoFn }) {
         <label className="flex min-w-[120px] flex-col gap-1 text-xs text-dim">
           模块
           <select
+            aria-label="按模块筛选"
             value={moduleFilter}
             onChange={(event) => setModuleFilter(event.target.value)}
             className="h-9 rounded-sm border border-line bg-panel px-2 text-sm text-slate-200 outline-none focus:border-live"
@@ -310,6 +284,7 @@ export default function IterationPlan({ go }: { go: GoFn }) {
         <label className="flex min-w-[100px] flex-col gap-1 text-xs text-dim">
           优先级
           <select
+            aria-label="按优先级筛选"
             value={priorityFilter}
             onChange={(event) => setPriorityFilter(event.target.value)}
             className="h-9 rounded-sm border border-line bg-panel px-2 text-sm text-slate-200 outline-none focus:border-live"
@@ -321,6 +296,7 @@ export default function IterationPlan({ go }: { go: GoFn }) {
         <label className="flex min-w-[100px] flex-col gap-1 text-xs text-dim">
           状态
           <select
+            aria-label="按状态筛选"
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
             className="h-9 rounded-sm border border-line bg-panel px-2 text-sm text-slate-200 outline-none focus:border-live"
@@ -332,6 +308,7 @@ export default function IterationPlan({ go }: { go: GoFn }) {
         <label className="flex min-w-[110px] flex-col gap-1 text-xs text-dim">
           排序
           <select
+            aria-label="排序字段"
             value={sort}
             onChange={(event) => setSort(event.target.value as IterationPlanSort)}
             className="h-9 rounded-sm border border-line bg-panel px-2 text-sm text-slate-200 outline-none focus:border-live"
