@@ -34,6 +34,7 @@ export type LegacyItem = {
   tags?: string[];
   /** 待办分组：now=马上做，waiting=等待；老数据缺省时按马上做处理。已完成事项不依赖该字段。 */
   bucket?: "now" | "waiting";
+  client_token?: string;
 };
 
 export type LegacyConfig = {
@@ -42,6 +43,7 @@ export type LegacyConfig = {
   api_key: string;
   timeout: number;
   stt_model: string;
+  stt_provider: "siliconflow" | "funasr-local";
   stt_base_url: string;
   stt_api_key: string;
   lan_token: string;
@@ -61,6 +63,7 @@ function envValue(...keys: string[]): string {
 function defaultConfig(): LegacyConfig {
   const baseUrl = envValue("AI_BASE_URL") || "https://api.siliconflow.cn/v1";
   const apiKey = envValue("SILICONFLOW_API_KEY", "AI_API_KEY");
+  const sttProvider = envValue("NOTEPAD_STT_PROVIDER") === "funasr-local" ? "funasr-local" : "siliconflow";
   return {
     base_url: baseUrl,
     // 待办解析是轻量结构化任务，推理型模型动辄 60s+ 且会在 JSON 里夹注释；
@@ -68,9 +71,10 @@ function defaultConfig(): LegacyConfig {
     model: envValue("NOTEPAD_AI_MODEL") || "Qwen/Qwen2.5-7B-Instruct",
     api_key: apiKey,
     timeout: 90,
-    stt_model: envValue("NOTEPAD_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall",
-    stt_base_url: baseUrl,
-    stt_api_key: envValue("NOTEPAD_STT_API_KEY") || apiKey,
+    stt_provider: sttProvider,
+    stt_model: envValue("NOTEPAD_STT_MODEL") || (sttProvider === "funasr-local" ? "sensevoice" : "FunAudioLLM/SenseVoiceSmall"),
+    stt_base_url: envValue("NOTEPAD_STT_BASE_URL") || (sttProvider === "funasr-local" ? "" : baseUrl),
+    stt_api_key: envValue("NOTEPAD_STT_API_KEY") || (sttProvider === "funasr-local" ? "" : apiKey),
     lan_token: "",
     ai_enabled: true,
     stt_auto_send: false,
@@ -160,9 +164,15 @@ export async function loadState(): Promise<State> {
   // 读取时即过滤历史推荐 chips 可能生成的三条示例；不整表清空，其他真实记录与配置原样保留。
   // 后续任意一次保存会把过滤后的 items 随单行 JSON upsert 持久化。
   const { items } = filterPresetRecommendationItems(Array.isArray(parsedItems) ? parsedItems : []);
+  const config = { ...defaultConfig(), ...storedConfig };
+  if (config.stt_provider === "funasr-local" && storedConfig.stt_provider !== "funasr-local") {
+    config.stt_base_url = envValue("NOTEPAD_STT_BASE_URL");
+    config.stt_model = envValue("NOTEPAD_STT_MODEL") || "sensevoice";
+    config.stt_api_key = envValue("NOTEPAD_STT_API_KEY");
+  }
   return {
     items,
-    config: { ...defaultConfig(), ...storedConfig },
+    config,
   };
 }
 

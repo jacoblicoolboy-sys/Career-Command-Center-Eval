@@ -68,6 +68,8 @@
 
 ## 本地运行
 
+记事本语音转写默认使用硅基流动，也支持 FunASR＋官方 SenseVoiceSmall 自托管；配置、部署、手动回退和 mock 验证边界见 `docs/notepad-funasr.md`。
+
 要求 Node.js 22。
 
 ```bash
@@ -90,6 +92,12 @@ npm run build          # 生产构建
 ```
 
 本轮新增测试位于 `src/data/companyDirectory.test.ts`、`src/lib/careerStorage.test.ts`、`src/lib/matching.test.ts`、`src/lib/careerFlow.test.ts`，覆盖公司目录、名单持久化、损坏存储、确定性匹配、信息不足、快照隔离、Markdown 导出、深链参数、参数缺失、重复跟进和两条完整用户路径。
+
+本期迭代计划与记事本新增 `src/lib/iterationPlans.test.ts`、`src/lib/notepadCore.test.ts`、`api/lib/notepadTranscription.test.ts` 和扩展的记事本 AI 路由测试。启动开发服务器后，可用已安装的 Chromium 执行桌面／移动主链路检查；脚本中的 API 均为明确标注的 mock，不代表真实外部服务验证：
+
+```bash
+CHROMIUM_PATH=/path/to/chromium node scripts/verify-notepad-iteration-browser.mjs
+```
 
 ## 评测协作规则
 
