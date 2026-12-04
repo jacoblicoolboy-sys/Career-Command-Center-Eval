@@ -33,6 +33,7 @@ import AutoLab from "@/sections/AutoLab";
 import CareerCopilot from "@/sections/CareerCopilot";
 import Changelog from "@/sections/Changelog";
 import GitHubPanel from "@/sections/GitHubPanel";
+import IterationPlan from "@/sections/IterationPlan";
 import Jobs from "@/sections/Jobs";
 import LoanStatistics from "@/sections/LoanStatistics";
 import ModelSettings from "@/sections/ModelSettings";
@@ -45,7 +46,7 @@ import Strategy from "@/sections/Strategy";
 import TargetCompanies from "@/sections/TargetCompanies";
 import VoiceDialogue from "@/sections/VoiceDialogue";
 import XhsData from "@/sections/XhsData";
-import { buildHash, parseHash, type GoFn } from "@/lib/navigation";
+import { buildHash, parseHash, resolveNavSection, type GoFn } from "@/lib/navigation";
 
 const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   overview: Overview,
@@ -63,6 +64,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   "progress-board": ProjectProgressBoard,
   loanStatistics: LoanStatistics,
   strategy: Strategy,
+  iterationPlan: IterationPlan,
   changelog: Changelog,
   modelSettings: ModelSettings,
   // 兼容旧版导航链接，全部归入求职策略。
@@ -91,6 +93,10 @@ const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
   cpu: Cpu,
   target: Building2,
 };
+
+function resolveSection(section: string): string {
+  return resolveNavSection(section, id => Boolean(SECTION_COMPONENTS[id]));
+}
 
 const SECTION_COLORS: Record<SectionTone, { base: string; faint: string; tint: string }> = {
   cyan: { base: "#0e7490", faint: "#0e7490b3", tint: "#cffafe" },
@@ -121,7 +127,7 @@ const DEFAULT_SECTION = "notepad";
 
 // 第三轮导航分组：12 个既有板块全部保留，不新增/改名；顺序按用户指定类别组织。
 const NAV_GROUPS: Array<{ title: string; ids: string[] }> = [
-  { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "changelog"] },
+  { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "iterationPlan", "changelog"] },
   // loanStatistics 是第二轮新增并要求保留的既有板块；放在“项目与实验”组末尾，不改变第三轮指定的 12 个板块归属。
   { title: "项目与实验", ids: ["progress-board", "autoLab", "xhsData", "modelSettings", "github", "loanStatistics"] },
   { title: "求职作战", ids: ["situation", "targetCompanies", "jobs", "resumes", "careerCopilot", "strategy"] },
@@ -137,7 +143,7 @@ function initialSection(): string {
   if (pathname === "/progress-board") return "progress-board";
   const { section } = parseHash(window.location.hash);
   // 无 hash、未知 hash 都默认/回退到记事本；有效模块链接仍由 SECTION_COMPONENTS 放行。
-  return SECTION_COMPONENTS[section] ? section : DEFAULT_SECTION;
+  return resolveSection(section) || DEFAULT_SECTION;
 }
 
 // 导航渲染只吃这份已解析好的数据：板块名、代号、图标、配色
@@ -173,7 +179,8 @@ export default function Home() {
   useEffect(() => {
     const onHash = () => {
       const { section } = parseHash(window.location.hash);
-      if (SECTION_COMPONENTS[section]) setActive(section);
+      const resolved = resolveSection(section);
+      if (resolved) setActive(resolved);
       else if (section) setActive(DEFAULT_SECTION);
     };
     window.addEventListener("hashchange", onHash);

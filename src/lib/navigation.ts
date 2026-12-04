@@ -70,3 +70,25 @@ export function pickParams(
   }
   return picked;
 }
+
+/**
+ * 历史 hash 深链别名。内部模块 ID 与存储键保持不变，只兼容旧 URL 形态。
+ */
+export const SECTION_ALIASES: Record<string, string> = {
+  "career-copilot": "careerCopilot",
+  career_copilot: "careerCopilot",
+  copilot: "careerCopilot",
+  "zhiyin-assistant": "careerCopilot",
+  "iteration-plan": "iterationPlan",
+  iterations: "iterationPlan",
+  iteration: "iterationPlan",
+};
+
+export function resolveNavSection(
+  section: string,
+  isValidSection: (id: string) => boolean,
+): string {
+  const normalized = String(section || "").trim();
+  const resolved = SECTION_ALIASES[normalized] ?? normalized;
+  return isValidSection(resolved) ? resolved : "";
+}
