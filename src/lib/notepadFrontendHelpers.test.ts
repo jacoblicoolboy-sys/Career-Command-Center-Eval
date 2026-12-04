@@ -25,6 +25,7 @@ function loadUmd(relativePath: string) {
   };
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox, { filename });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return module.exports as any;
 }
 

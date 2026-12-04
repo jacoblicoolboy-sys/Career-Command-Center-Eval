@@ -91,6 +91,20 @@ describe("R1 版本迭代计划", () => {
     expect(filterIterationItems(archived, { ...DEFAULT_ITERATION_FILTERS, archive: "all" })).toHaveLength(7);
   });
 
+  it("用户删空并保存后刷新仍为空列表，不会重新播种七项", () => {
+    const storage = new MemoryStorage();
+    expect(saveIterationPlan([], "", storage).ok).toBe(true);
+
+    const reloaded = loadIterationPlan(storage);
+    expect(reloaded.items).toEqual([]);
+    expect(reloaded.warning).toBe("");
+
+    const raw = JSON.parse(storage.getItem("career-command-iteration-plan-v1") || "{}");
+    expect(raw.version).toBe(1);
+    expect(Array.isArray(raw.items)).toBe(true);
+    expect(raw.items).toHaveLength(0);
+  });
+
   it("支持按优先级和更新时间排序", () => {
     const items = [
       { ...INITIAL_ITERATION_ITEMS[0], id: "p2", priority: "P2" as const, updatedAt: "2026-12-04T03:00:00.000Z" },

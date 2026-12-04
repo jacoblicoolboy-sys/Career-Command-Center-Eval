@@ -5,12 +5,14 @@ vi.mock("../lib/modelSettingsStore", () => ({
   getFeatureConfig: vi.fn(() => null),
 }));
 
-const saveState: any = vi.fn(async () => undefined);
-const loadState: any = vi.fn();
+const notepadMocks = vi.hoisted(() => ({
+  saveState: vi.fn(async () => undefined),
+  loadState: vi.fn(),
+}));
 
 vi.mock("../lib/notepadStore", () => ({
-  loadState: (...args: unknown[]) => loadState(...(args as [unknown])),
-  saveState: (...args: unknown[]) => saveState(...args),
+  loadState: notepadMocks.loadState,
+  saveState: notepadMocks.saveState,
   withNotepadLock: async (fn: () => unknown) => fn(),
 }));
 
@@ -41,7 +43,7 @@ function modelJson(payload: unknown) {
 describe("R4 记事本 AI 评估", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    loadState.mockResolvedValue({ items: [], config: baseConfig() });
+    notepadMocks.loadState.mockResolvedValue({ items: [], config: baseConfig() });
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -74,7 +76,7 @@ describe("R4 记事本 AI 评估", () => {
     expect(data.scope).toBe("overview");
     expect(data.count).toBe(2);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(saveState).not.toHaveBeenCalled();
+    expect(notepadMocks.saveState).not.toHaveBeenCalled();
   });
 
   it("当前标签为空时不调用模型，返回信息不足", async () => {
@@ -100,14 +102,14 @@ describe("R4 记事本 AI 评估", () => {
     });
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({ code: "ASSESSMENT_FAILED" });
-    expect(saveState).not.toHaveBeenCalled();
+    expect(notepadMocks.saveState).not.toHaveBeenCalled();
   });
 });
 
 describe("R5 手动/语音共用 AI 结构化预览与幂等保存", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    loadState.mockResolvedValue({ items: [], config: baseConfig() });
+    notepadMocks.loadState.mockResolvedValue({ items: [], config: baseConfig() });
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -130,7 +132,7 @@ describe("R5 手动/语音共用 AI 结构化预览与幂等保存", () => {
     expect(data.drafts[0]).toMatchObject({ title: "提交周报", brief: "周五前", detail: "记得提交周报" });
     expect(data.drafts[0]?.clientId).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(saveState).not.toHaveBeenCalled();
+    expect(notepadMocks.saveState).not.toHaveBeenCalled();
   });
 
   it("记录结构接口生成标题并在草稿详情保留原文", async () => {
@@ -148,12 +150,12 @@ describe("R5 手动/语音共用 AI 结构化预览与幂等保存", () => {
     expect(data.drafts[0]?.title).toBe("复诊血压记录");
     expect(data.drafts[0]?.detail).toBe(original);
     expect(data.drafts[0]?.kind).toBe("note");
-    expect(saveState).not.toHaveBeenCalled();
+    expect(notepadMocks.saveState).not.toHaveBeenCalled();
   });
 
   it("相同 client_id 重复确认只创建一个事项", async () => {
     const state = { items: [], config: baseConfig() };
-    loadState.mockResolvedValue(state);
+    notepadMocks.loadState.mockResolvedValue(state);
     const payload = {
       title: "提交周报",
       detail: "周五前提交",
@@ -179,6 +181,6 @@ describe("R5 手动/语音共用 AI 结构化预览与幂等保存", () => {
     expect(secondData.duplicate).toBe(true);
     expect(secondData.item.client_id).toBe("fixed-draft-id");
     expect(state.items).toHaveLength(1);
-    expect(saveState).toHaveBeenCalledTimes(1);
+    expect(notepadMocks.saveState).toHaveBeenCalledTimes(1);
   });
 });

@@ -70,9 +70,25 @@
   }
 
   function renderAssessmentError(container, key, message) {
-    const hadResult = Boolean(assessmentState[key].result);
+    const previous = assessmentState[key].result;
+    if (previous) {
+      renderAssessmentResult(
+        container,
+        key,
+        previous,
+        assessmentState[key].lastLabel || "已有评估",
+        assessmentState[key].lastCount || 0,
+      );
+      const banner = document.createElement("div");
+      banner.className = "draft-error";
+      banner.setAttribute("role", "alert");
+      banner.style.marginTop = "10px";
+      banner.textContent = "重新生成失败：" + (message || "请稍后重试。") + " 下方保留上一次只读结果。";
+      container.insertBefore(banner, container.firstChild);
+      return;
+    }
     container.classList.remove("hidden");
-    container.classList.toggle("stale", hadResult);
+    container.classList.remove("stale");
     container.innerHTML =
       '<div class="assessment-head"><div><strong>AI 评估暂不可用</strong>'
       + '<span class="meta">原事项未被修改，也不会写入评估结论。</span></div>'
@@ -121,6 +137,8 @@
       if (requestSeq !== assessmentState[key].seq) return;
       assessmentState[key].signature = signature;
       assessmentState[key].result = result;
+      assessmentState[key].lastLabel = label;
+      assessmentState[key].lastCount = items.length;
       renderAssessmentResult(container, key, result, label, items.length);
     } catch (error) {
       if (requestSeq !== assessmentState[key].seq) return;
@@ -278,6 +296,8 @@
     $("#draftError").classList.add("hidden");
     $("#btnDraftConfirm").textContent = "正在保存…";
 
+    let savedIndex = 0;
+    const savedItems = [];
     try {
       let savedCount = 0;
       for (const draft of drafts) {
@@ -291,8 +311,21 @@
           source: app.mic.voiceTranscript ? "voice" : "ai",
           client_id: draft.clientId,
         });
-        if (response && response.item) savedCount += 1;
+        if (response && response.item) {
+          savedCount += 1;
+          savedItems.push(response.item);
+        }
+        savedIndex += 1;
       }
+
+      savedItems.forEach(item => {
+        const exists = app.state.items.some(existing =>
+          existing.id === item.id || (item.client_id && existing.client_id === item.client_id));
+        if (exists) return;
+        if (item.kind === "note") app.state.items.push(item);
+        else app.state.items.unshift(item);
+      });
+      if (app.persistCurrentCache) app.persistCurrentCache();
 
       $("#draftOverlay").classList.add("hidden");
       draftState.open = false;
@@ -306,8 +339,8 @@
       await app.load({ forceNetwork: true });
       app.showReply("已保存确认后的草稿", "AI 不会在用户确认前自动写入事项。", false);
     } catch (error) {
-      $("#draftError").textContent = "保存失败：" + (error && error.message ? error.message : "请重试")
-        + "。草稿和原文仍保留；相同草稿 ID 重复提交不会创建重复事项。";
+      $("#draftError").textContent = "第 " + (savedIndex + 1) + " 条草稿保存失败：" + (error && error.message ? error.message : "请重试")
+        + "。前 " + savedIndex + " 条可能已保存；草稿和原文仍保留，重试时相同草稿 ID 由服务端幂等去重，不会重复创建。";
       $("#draftError").classList.remove("hidden");
     } finally {
       draftState.submitting = false;

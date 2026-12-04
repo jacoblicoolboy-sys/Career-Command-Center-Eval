@@ -5,16 +5,25 @@ vi.mock("../lib/modelSettingsStore", () => ({
   getFeatureConfig: vi.fn(() => null),
 }));
 
-const saveState: any = vi.fn(async () => undefined);
-const loadState: any = vi.fn();
+vi.mock("../lib/notepadAudio", () => ({
+  shouldTranscodeForFunasr: (status: number, detail: string) =>
+    status === 415 || /codec|decode|format|audio|invalid|unsupported/i.test(detail),
+  transcodeAudioToWav16k: vi.fn(async () => new Uint8Array([82, 73, 70, 70, 0, 0])),
+}));
+
+const notepadMocks = vi.hoisted(() => ({
+  saveState: vi.fn(async () => undefined),
+  loadState: vi.fn(),
+}));
 
 vi.mock("../lib/notepadStore", () => ({
-  loadState: (...args: unknown[]) => loadState(...(args as [unknown])),
-  saveState: (...args: unknown[]) => saveState(...args),
+  loadState: notepadMocks.loadState,
+  saveState: notepadMocks.saveState,
   withNotepadLock: async (fn: () => unknown) => fn(),
 }));
 
 import { notepadLegacyRoutes } from "./notepadLegacy";
+import { transcodeAudioToWav16k } from "../lib/notepadAudio";
 
 const audioBase64 = Buffer.alloc(1024, 7).toString("base64");
 
@@ -45,9 +54,9 @@ async function postStt() {
 
 describe("R7 记事本 STT 双提供方", () => {
   beforeEach(() => {
-    saveState.mockClear();
-    loadState.mockReset();
-    loadState.mockResolvedValue({ items: [], config: config() });
+    notepadMocks.saveState.mockClear();
+    notepadMocks.loadState.mockReset();
+    notepadMocks.loadState.mockResolvedValue({ items: [], config: config() });
   });
 
   afterEach(() => {
@@ -76,7 +85,7 @@ describe("R7 记事本 STT 双提供方", () => {
   });
 
   it("funasr-local 使用官方 sensevoice 契约，回环无 Key 时不发送空 Authorization，并清理富文本标记", async () => {
-    loadState.mockResolvedValue({
+    notepadMocks.loadState.mockResolvedValue({
       items: [],
       config: config({
         stt_provider: "funasr-local",
@@ -107,7 +116,7 @@ describe("R7 记事本 STT 双提供方", () => {
   });
 
   it("funasr-local 可使用反向代理令牌", async () => {
-    loadState.mockResolvedValue({
+    notepadMocks.loadState.mockResolvedValue({
       items: [],
       config: config({
         stt_provider: "funasr-local",
@@ -127,7 +136,7 @@ describe("R7 记事本 STT 双提供方", () => {
   });
 
   it("本地服务失败只请求本地，不静默回退云端", async () => {
-    loadState.mockResolvedValue({
+    notepadMocks.loadState.mockResolvedValue({
       items: [],
       config: config({ stt_provider: "funasr-local", stt_base_url: "http://127.0.0.1:8000/v1", stt_api_key: "" }),
     });
@@ -143,7 +152,7 @@ describe("R7 记事本 STT 双提供方", () => {
   });
 
   it("本地空识别结果返回真实失败，不伪造文本", async () => {
-    loadState.mockResolvedValue({
+    notepadMocks.loadState.mockResolvedValue({
       items: [],
       config: config({ stt_provider: "funasr-local", stt_api_key: "" }),
     });
@@ -158,9 +167,40 @@ describe("R7 记事本 STT 双提供方", () => {
     expect(data.error).toContain("未识别出有效文本");
   });
 
+  it("FunASR 遇到解码类 400 时本地转 WAV 重试，仍不访问云端", async () => {
+    notepadMocks.loadState.mockResolvedValue({
+      items: [],
+      config: config({ stt_provider: "funasr-local", stt_base_url: "http://127.0.0.1:8000/v1", stt_api_key: "" }),
+    });
+    vi.mocked(transcodeAudioToWav16k).mockClear();
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("unsupported codec", { status: 400 }))
+      .mockResolvedValueOnce(new Response("still unsupported codec", { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ text: "本地转码识别成功" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+
+    const response = await postStt();
+    expect(response.status).toBe(200);
+    const data = await response.json() as { text: string; provider: string };
+    expect(data.text).toBe("本地转码识别成功");
+    expect(data.provider).toBe("funasr-local");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(transcodeAudioToWav16k).toHaveBeenCalledTimes(1);
+
+    const [thirdUrl, thirdInit] = fetchMock.mock.calls[2] as [string, RequestInit];
+    expect(thirdUrl).toContain("127.0.0.1:8000");
+    const form = thirdInit.body as FormData;
+    const file = form.get("file") as File;
+    expect(file.type).toBe("audio/wav");
+    expect(file.name).toContain(".wav");
+    expect(form.get("model")).toBe("sensevoice");
+  });
+
   it("配置接口可切换到 funasr-local 并写入本地默认值", async () => {
     const state = { items: [], config: config() };
-    loadState.mockResolvedValue(state);
+    notepadMocks.loadState.mockResolvedValue(state);
     const response = await notepadLegacyRoutes.request("/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -171,6 +211,6 @@ describe("R7 记事本 STT 双提供方", () => {
     expect(data.config.stt_provider).toBe("funasr-local");
     expect(data.config.stt_base_url).toBe("http://127.0.0.1:8000/v1");
     expect(data.config.stt_model).toBe("sensevoice");
-    expect(saveState).toHaveBeenCalled();
+    expect(notepadMocks.saveState).toHaveBeenCalled();
   });
 });

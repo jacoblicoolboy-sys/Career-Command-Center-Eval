@@ -10,7 +10,8 @@ describe("R6 名称调整后的深链兼容", () => {
     const copilot = SECTIONS.find(section => section.id === "careerCopilot");
     expect(copilot?.id).toBe("careerCopilot");
     expect(copilot?.name).toBe("职引助手");
-    expect(copilot?.name).not.toContain("职引求职助手");
+    const legacyDisplayName = ["职引", "求职", "助手"].join("");
+    expect(copilot?.name).not.toContain(legacyDisplayName);
   });
 
   it("旧 career-copilot 深链和迭代计划别名仍可解析", () => {

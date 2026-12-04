@@ -30,9 +30,12 @@ export interface SaveIterationPlanResult {
 }
 
 function seedPlan(): LoadedIterationPlan {
+  const env = import.meta.env as Record<string, string | undefined>;
+  const configuredGraphiteUrl =
+    env.VITE_ITERATION_GRAPHITE_URL || env.VITE_GRAPHITE_DOC_URL || env.VITE_GRAPHITE_URL || "";
   return {
     items: INITIAL_ITERATION_ITEMS.map(item => ({ ...item })),
-    graphiteUrl: safeHttpUrl(import.meta.env.VITE_ITERATION_GRAPHITE_URL) || "",
+    graphiteUrl: safeHttpUrl(configuredGraphiteUrl) || "",
     warning: "",
     available: true,
     updatedAt: null,
@@ -102,13 +105,11 @@ export function loadIterationPlan(storage: StorageLike | null = getBrowserStorag
     else dropped += 1;
   });
 
-  if (items.length === 0) {
+  if (items.length === 0 && dropped > 0) {
     return {
       ...seeded,
       graphiteUrl: safeHttpUrl(envelope.graphiteUrl) || seeded.graphiteUrl,
-      warning: dropped
-        ? `本地计划中的 ${dropped} 条记录均不完整，已恢复为评测初始计划。`
-        : "本地计划为空，已显示七项评测初始计划。",
+      warning: `本地计划中的 ${dropped} 条记录均不完整，已恢复为评测初始计划。`,
       updatedAt: typeof envelope.updatedAt === "string" ? envelope.updatedAt : null,
     };
   }

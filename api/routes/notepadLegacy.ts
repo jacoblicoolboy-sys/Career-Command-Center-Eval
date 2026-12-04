@@ -21,6 +21,7 @@ import {
 import { nowMinute, shanghaiNow, pad } from "../lib/notepadLocal";
 import { healthTagsForText, normalizeTags } from "../lib/health";
 import { isPresetRecommendationContent } from "../lib/notepadPresets";
+import { shouldTranscodeForFunasr, transcodeAudioToWav16k } from "../lib/notepadAudio";
 import { getFeatureConfig, loadModelSettings } from "../lib/modelSettingsStore";
 import { resolveChatCompletionsUrl, type ModelTarget } from "@contracts/modelSettings";
 import {
@@ -731,12 +732,17 @@ async function transcribeAudio(cfg: LegacyConfig, data: Uint8Array, mimeInput: u
   const ext = AUDIO_EXT[mime] || "webm";
   const url = target.base + "/audio/transcriptions";
 
-  async function call(fields: Record<string, string>): Promise<Response> {
+  async function call(
+    fields: Record<string, string>,
+    audioBytes: Uint8Array = data,
+    contentType: string = mime,
+    extension: string = ext,
+  ): Promise<Response> {
     const form = new FormData();
     for (const [name, value] of Object.entries(fields)) form.append(name, value);
-    const bytes = new ArrayBuffer(data.byteLength);
-    new Uint8Array(bytes).set(data);
-    form.append("file", new Blob([bytes], { type: mime || "audio/webm" }), `audio.${ext}`);
+    const bytes = new ArrayBuffer(audioBytes.byteLength);
+    new Uint8Array(bytes).set(audioBytes);
+    form.append("file", new Blob([bytes], { type: contentType || "audio/webm" }), `audio.${extension}`);
     const headers = new Headers();
     if (target.sendAuthorization && target.key) headers.set("Authorization", `Bearer ${target.key}`);
     return fetch(url, {
@@ -748,6 +754,7 @@ async function transcribeAudio(cfg: LegacyConfig, data: Uint8Array, mimeInput: u
   }
 
   let res: Response;
+  let transcodedToWav = false;
   try {
     const initialFields: Record<string, string> = {
       model: target.model,
@@ -764,7 +771,37 @@ async function transcribeAudio(cfg: LegacyConfig, data: Uint8Array, mimeInput: u
     throw new Error(`语音转写网络不通：${error instanceof Error ? error.message : String(error)}`);
   }
   if (!res.ok) {
-    const detail = (await res.text().catch(() => "")).slice(0, 200);
+    let detail = (await res.text().catch(() => "")).slice(0, 300);
+    if (
+      target.provider === "funasr-local"
+      && !transcodedToWav
+      && shouldTranscodeForFunasr(res.status, detail)
+    ) {
+      try {
+        const wav = await transcodeAudioToWav16k(data, ext);
+        transcodedToWav = true;
+        res = await call(
+          { model: target.model, response_format: "json" },
+          wav,
+          "audio/wav",
+          "wav",
+        );
+      } catch (transcodeError) {
+        throw new Error(
+          `本地音频无法解码且 FFmpeg 转码失败：${transcodeError instanceof Error ? transcodeError.message : String(transcodeError)}；未上传云端。`,
+        );
+      }
+      if (!res.ok) {
+        detail = (await res.text().catch(() => "")).slice(0, 300);
+        throw new Error(`本地 FunASR 转码后仍返回 ${res.status}：${detail || "请检查音频内容与服务"}；未自动上传云端。`);
+      }
+      const retryPayload = (await res.json().catch(() => null)) as { text?: string } | null;
+      const retryText = cleanTranscriptText(retryPayload?.text);
+      if (!retryText) {
+        throw new Error("FunASR 转码重试后仍未识别出有效文本；未伪造识别结果。");
+      }
+      return { text: retryText, model: target.model, provider: target.provider };
+    }
     if (target.provider === "funasr-local") {
       throw new Error(`本地 FunASR 返回 ${res.status}：${detail || "请检查音频格式、模型 sensevoice 与 /v1/audio/transcriptions 契约"}；未自动上传云端。`);
     }
