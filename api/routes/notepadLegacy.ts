@@ -133,6 +133,7 @@ function publicConfig(cfg: LegacyConfig) {
     stt_model: cfg.stt_model,
     stt_base_url: cfg.stt_base_url,
     has_stt_key: Boolean(cfg.stt_api_key.trim()),
+    has_stt_local_key: Boolean(cfg.stt_local_api_key?.trim()),
     api_key_masked: maskKey(cfg.api_key),
     ai_enabled: cfg.ai_enabled !== false,
     stt_auto_send: cfg.stt_auto_send === true,
@@ -605,6 +606,7 @@ notepadLegacyRoutes.post("/items", async (c) => {
   const source = ["manual", "voice", "ai", "local", "import"].includes(requestedSource)
     ? requestedSource
     : "manual";
+  const clientRequestId = String(body.clientRequestId || body.client_request_id || "").trim().slice(0, 120);
   const item = buildItem({
     title,
     brief: body.brief || "",
@@ -616,8 +618,13 @@ notepadLegacyRoutes.post("/items", async (c) => {
     autoHealth: !("tags" in body),
     bucket: body.bucket,
   });
-  const created = await withNotepadLock(async () => {
+  const result = await withNotepadLock(async () => {
     const state = await loadState();
+    if (clientRequestId) {
+      const existing = state.items.find((it) => it.client_request_id === clientRequestId);
+      if (existing) return { item: existing, duplicate: true };
+      item.client_request_id = clientRequestId;
+    }
     if (item.kind === "todo") {
       // 新待办插到最前，落在「马上做」组顶部；记录仍追加到末尾。
       state.items.unshift(item);
@@ -625,9 +632,9 @@ notepadLegacyRoutes.post("/items", async (c) => {
       state.items.push(item);
     }
     await saveState(state);
-    return item;
+    return { item, duplicate: false };
   });
-  return c.json({ item: created });
+  return c.json(result);
 });
 
 notepadLegacyRoutes.post("/items/clear-done", async (c) => {
@@ -1033,6 +1040,8 @@ notepadLegacyRoutes.post("/config", async (c) => {
     if ("stt_auto_send" in body) cfg.stt_auto_send = Boolean(body.stt_auto_send);
     const sttKey = String(body.stt_api_key || "").trim();
     if (sttKey && !sttKey.includes("*")) cfg.stt_api_key = sttKey;
+    const sttLocalKey = String(body.stt_local_api_key || "").trim();
+    if (sttLocalKey && !sttLocalKey.includes("*")) cfg.stt_local_api_key = sttLocalKey;
     await saveState(state);
     return cfg;
   });

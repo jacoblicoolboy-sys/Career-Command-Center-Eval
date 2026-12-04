@@ -48,6 +48,7 @@ import TargetCompanies from "@/sections/TargetCompanies";
 import VoiceDialogue from "@/sections/VoiceDialogue";
 import XhsData from "@/sections/XhsData";
 import { buildHash, parseHash, type GoFn } from "@/lib/navigation";
+import { normalizeAssistantSection } from "@/lib/brand";
 
 const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   overview: Overview,
@@ -139,7 +140,8 @@ function initialSection(): string {
   // 保留工作台既有的 hash 路由，同时兼容合入包要求的 /progress-board 直达路径。
   const pathname = window.location.pathname.replace(/\/+$/, "");
   if (pathname === "/progress-board") return "progress-board";
-  const { section } = parseHash(window.location.hash);
+  const { section: rawSection } = parseHash(window.location.hash);
+  const section = normalizeAssistantSection(rawSection);
   // 无 hash、未知 hash 都默认/回退到记事本；有效模块链接仍由 SECTION_COMPONENTS 放行。
   return SECTION_COMPONENTS[section] ? section : DEFAULT_SECTION;
 }
@@ -176,7 +178,8 @@ export default function Home() {
 
   useEffect(() => {
     const onHash = () => {
-      const { section } = parseHash(window.location.hash);
+      const { section: rawSection } = parseHash(window.location.hash);
+      const section = normalizeAssistantSection(rawSection);
       if (SECTION_COMPONENTS[section]) setActive(section);
       else if (section) setActive(DEFAULT_SECTION);
     };

@@ -34,6 +34,8 @@ export type LegacyItem = {
   tags?: string[];
   /** 待办分组：now=马上做，waiting=等待；老数据缺省时按马上做处理。已完成事项不依赖该字段。 */
   bucket?: "now" | "waiting";
+  /** R5 预览确认保存的幂等键，防止超时重试生成重复事项。 */
+  client_request_id?: string;
 };
 
 export type LegacyConfig = {
@@ -45,6 +47,7 @@ export type LegacyConfig = {
   stt_model: string;
   stt_base_url: string;
   stt_api_key: string;
+  stt_local_api_key: string;
   lan_token: string;
   ai_enabled: boolean;
   stt_auto_send: boolean;
@@ -63,12 +66,15 @@ function defaultConfig(): LegacyConfig {
   const baseUrl = envValue("AI_BASE_URL") || "https://api.siliconflow.cn/v1";
   const apiKey = envValue("SILICONFLOW_API_KEY", "AI_API_KEY");
   const sttProvider = envValue("NOTEPAD_STT_PROVIDER") === "funasr-local" ? "funasr-local" : "siliconflow";
-  const sttBaseUrl = envValue("NOTEPAD_STT_BASE_URL", "FUNASR_LOCAL_STT_BASE_URL")
-    || (sttProvider === "funasr-local" ? "http://127.0.0.1:8000/v1" : baseUrl);
-  const sttModel = envValue("NOTEPAD_STT_MODEL", "FUNASR_LOCAL_STT_MODEL")
-    || (sttProvider === "funasr-local" ? "sensevoice" : "FunAudioLLM/SenseVoiceSmall");
-  const sttApiKey = envValue("NOTEPAD_STT_API_KEY", "FUNASR_LOCAL_STT_API_KEY")
-    || (sttProvider === "funasr-local" ? "" : apiKey);
+  const sttBaseUrl = sttProvider === "funasr-local"
+    ? (envValue("FUNASR_LOCAL_STT_BASE_URL") || envValue("NOTEPAD_STT_BASE_URL") || "http://127.0.0.1:8000/v1")
+    : (envValue("NOTEPAD_STT_BASE_URL", "SILICONFLOW_STT_BASE_URL") || baseUrl);
+  const sttModel = sttProvider === "funasr-local"
+    ? (envValue("FUNASR_LOCAL_STT_MODEL") || envValue("NOTEPAD_STT_MODEL") || "sensevoice")
+    : (envValue("NOTEPAD_STT_MODEL", "SILICONFLOW_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall");
+  const sttApiKey = envValue("NOTEPAD_STT_API_KEY", "SILICONFLOW_STT_API_KEY") || apiKey;
+  const sttLocalApiKey = envValue("FUNASR_LOCAL_STT_API_KEY")
+    || (sttProvider === "funasr-local" ? envValue("NOTEPAD_STT_API_KEY") : "");
   return {
     stt_provider: sttProvider,
     base_url: baseUrl,
@@ -80,6 +86,7 @@ function defaultConfig(): LegacyConfig {
     stt_model: sttModel,
     stt_base_url: sttBaseUrl,
     stt_api_key: sttApiKey,
+    stt_local_api_key: sttLocalApiKey,
     lan_token: "",
     ai_enabled: true,
     stt_auto_send: false,

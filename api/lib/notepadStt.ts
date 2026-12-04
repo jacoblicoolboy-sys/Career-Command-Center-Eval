@@ -7,6 +7,7 @@ export interface NotepadSttConfigInput {
   stt_base_url?: unknown;
   stt_local_base_url?: unknown;
   stt_api_key?: unknown;
+  stt_local_api_key?: unknown;
   api_key?: unknown;
   base_url?: unknown;
   timeout?: unknown;
@@ -53,34 +54,44 @@ export function resolveNotepadSttTarget(
   input: NotepadSttConfigInput = {},
   env: Record<string, string | undefined> = process.env,
 ): ResolvedNotepadSttTarget {
-  const providerRaw = stringValue(input.stt_provider || input.provider || env.NOTEPAD_STT_PROVIDER).toLowerCase();
+  const envProvider = stringValue(env.NOTEPAD_STT_PROVIDER).toLowerCase();
+  const providerRaw = stringValue(input.stt_provider || input.provider || envProvider).toLowerCase();
   const provider: NotepadSttProvider = providerRaw === "funasr-local" ? "funasr-local" : "siliconflow";
   const timeoutRaw = Number(env.NOTEPAD_STT_TIMEOUT_MS ?? input.timeout ?? 90_000);
   const timeoutMs = Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? timeoutRaw : 90_000;
 
+  const envIsLocal = envProvider === "funasr-local";
+  const envIsCloud = !envProvider || envProvider === "siliconflow";
+
   if (provider === "funasr-local") {
-    const persistedLocalBase = input.stt_provider === "funasr-local" ? stringValue(input.stt_base_url) : "";
-    const baseUrl = envValue(env, "NOTEPAD_STT_BASE_URL", "FUNASR_LOCAL_STT_BASE_URL")
+    const baseUrl = envValue(env, "FUNASR_LOCAL_STT_BASE_URL")
+      || (envIsLocal ? envValue(env, "NOTEPAD_STT_BASE_URL") : "")
       || stringValue(input.stt_local_base_url)
-      || persistedLocalBase
+      || stringValue(input.stt_base_url)
       || FUNASR_LOCAL_BASE_URL;
-    const persistedLocalModel = input.stt_provider === "funasr-local" ? stringValue(input.stt_model) : "";
-    const model = envValue(env, "NOTEPAD_STT_MODEL", "FUNASR_LOCAL_STT_MODEL")
-      || persistedLocalModel
+    const model = envValue(env, "FUNASR_LOCAL_STT_MODEL")
+      || (envIsLocal ? envValue(env, "NOTEPAD_STT_MODEL") : "")
+      || stringValue(input.stt_model)
       || FUNASR_LOCAL_MODEL;
-    const apiKey = envValue(env, "FUNASR_LOCAL_STT_API_KEY", "NOTEPAD_STT_API_KEY")
-      || (input.stt_provider === "funasr-local" ? stringValue(input.stt_api_key) : "");
+    const apiKey = envValue(env, "FUNASR_LOCAL_STT_API_KEY")
+      || (envIsLocal ? envValue(env, "NOTEPAD_STT_API_KEY") : "")
+      || stringValue(input.stt_local_api_key);
     return { provider, baseUrl: baseUrl.replace(/\/+$/, ""), model, apiKey, timeoutMs };
   }
 
-  const baseUrl = envValue(env, "NOTEPAD_STT_BASE_URL", "SILICONFLOW_BASE_URL", "AI_BASE_URL")
+  const baseUrl = envValue(env, "SILICONFLOW_STT_BASE_URL")
+    || (envIsCloud ? envValue(env, "NOTEPAD_STT_BASE_URL") : "")
+    || envValue(env, "SILICONFLOW_BASE_URL", "AI_BASE_URL")
     || stringValue(input.stt_base_url)
     || stringValue(input.base_url)
     || SILICONFLOW_BASE_URL;
-  const model = envValue(env, "NOTEPAD_STT_MODEL")
+  const model = envValue(env, "SILICONFLOW_STT_MODEL")
+    || (envIsCloud ? envValue(env, "NOTEPAD_STT_MODEL") : "")
     || stringValue(input.stt_model)
     || SILICONFLOW_MODEL;
-  const apiKey = envValue(env, "NOTEPAD_STT_API_KEY", "SILICONFLOW_API_KEY", "AI_API_KEY")
+  const apiKey = envValue(env, "SILICONFLOW_STT_API_KEY")
+    || (envIsCloud ? envValue(env, "NOTEPAD_STT_API_KEY") : "")
+    || envValue(env, "SILICONFLOW_API_KEY", "AI_API_KEY")
     || stringValue(input.stt_api_key)
     || stringValue(input.api_key);
   return { provider, baseUrl: baseUrl.replace(/\/+$/, ""), model, apiKey, timeoutMs };

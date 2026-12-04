@@ -40,7 +40,7 @@ const state = {
 describe("R4/R5 notepad iteration endpoints", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(loadState).mockResolvedValue(structuredClone(state) as never);
+    vi.mocked(loadState).mockResolvedValue(state as never);
     mocks.getFeatureConfig.mockReturnValue({
       baseUrl: "https://feature.example/v1",
       apiKey: "feature-key",
@@ -98,6 +98,27 @@ describe("R4/R5 notepad iteration endpoints", () => {
     });
     expect(response.status).toBe(400);
     expect(mocks.saveState).not.toHaveBeenCalled();
+  });
+
+  it("R5 repeated confirm with same clientRequestId does not create duplicates", async () => {
+    const payload = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "幂等保存待办", kind: "todo", clientRequestId: "req-idempotent-1" }),
+    } as const;
+    const first = await notepadLegacyRoutes.request("/items", payload);
+    expect(first.status).toBe(200);
+    const firstData = await first.json() as { item: { id: string; client_request_id: string }; duplicate: boolean };
+    expect(firstData.duplicate).toBe(false);
+    expect(firstData.item.client_request_id).toBe("req-idempotent-1");
+
+    const second = await notepadLegacyRoutes.request("/items", payload);
+    expect(second.status).toBe(200);
+    const secondData = await second.json() as { item: { id: string }; duplicate: boolean };
+    expect(secondData.duplicate).toBe(true);
+    expect(secondData.item.id).toBe(firstData.item.id);
+    expect(state.items.filter((item) => item.title === "幂等保存待办")).toHaveLength(1);
+    expect(mocks.saveState).toHaveBeenCalledTimes(1);
   });
 
   it("R4 generates read-only assessment for requested scope and does not save", async () => {

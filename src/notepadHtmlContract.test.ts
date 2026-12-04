@@ -22,6 +22,8 @@ describe("notepad baseline page iteration contracts", () => {
     expect(html).toContain("renderCacheStatus('corrupt')");
     expect(html).toContain("loadSequence");
     expect(html).toContain("sequence !== loadSequence");
+    expect(html).toContain("dataMutationRevision");
+    expect(html).toContain("mutationRefetch");
     expect(html).toContain("cacheStatus");
   });
 
@@ -32,6 +34,8 @@ describe("notepad baseline page iteration contracts", () => {
     expect(html).toContain("pointercancel");
     expect(html).toContain("lostpointercapture");
     expect(html).toContain("stopHold(true)");
+    expect(html).toContain("mic.stopRequested");
+    expect(html).toMatch(/window\.addEventListener\(['"]pagehide['"]/);
     expect(html).toContain("getTracks().forEach");
   });
 
@@ -41,6 +45,7 @@ describe("notepad baseline page iteration contracts", () => {
     expect(html).toContain("/api/ai/assessment");
     expect(html).toContain("assessmentPanel");
     expect(html).toContain("结果只读");
+    expect(html).toContain("refreshAssessmentIfVisible");
   });
 
   it("R5 uses structure preview edit confirm flow instead of direct AI save", () => {
@@ -49,6 +54,8 @@ describe("notepad baseline page iteration contracts", () => {
     expect(html).toContain("/api/ai/structure");
     expect(html).toContain("openPreview");
     expect(html).toContain("previewConfirm");
+    expect(html).toContain("previewState.requestId");
+    expect(html).toContain("clientRequestId");
     expect(html).toContain("await api('POST', '/api/items', payload)");
     expect(html).toContain("保存失败：");
   });

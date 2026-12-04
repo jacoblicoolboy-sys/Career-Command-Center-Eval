@@ -157,7 +157,7 @@ export default function IterationPlan() {
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-6 md:px-8">
-      <SectionHeader code="ITERATION PLAN" title="版本迭代计划" desc="原生维护后续迭代事项；现有版本记录与自动 changelog 继续保留，石墨文档仅提供新标签归档入口。" />
+      <SectionHeader code="ITERATION PLAN" title="版本迭代计划" desc="原生维护后续迭代事项；评测数据仅保存在当前浏览器本地，不代表云端或跨设备同步。现有版本记录与自动 changelog 继续保留，石墨文档仅提供新标签归档入口。" />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <button type="button" onClick={openCreate} className="inline-flex items-center gap-2 rounded-md bg-cyan-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-cyan-500">
@@ -208,6 +208,15 @@ export default function IterationPlan() {
           <span className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-dim" />
             <input className={`${inputClass} pl-9`} value={filter.query} onChange={(event) => setFilter((value) => ({ ...value, query: event.target.value }))} placeholder="标题、说明、备注" />
+          </span>
+          <span className="mt-1 flex items-center gap-2 font-normal text-dim">
+            <input
+              type="checkbox"
+              className="size-4"
+              checked={filter.includeArchived}
+              onChange={(event) => setFilter((value) => ({ ...value, includeArchived: event.target.checked }))}
+            />
+            显示已归档事项
           </span>
         </label>
       </div>

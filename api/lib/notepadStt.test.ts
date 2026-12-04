@@ -41,11 +41,41 @@ describe("R7 notepad STT provider contract", () => {
       return new Response(JSON.stringify({ text: "ok" }), { status: 200 });
     });
     await transcribeNotepadAudio(
-      { stt_provider: "funasr-local", stt_api_key: "proxy-token" },
+      { stt_provider: "funasr-local", stt_local_api_key: "proxy-token" },
       audio,
       "audio/wav",
       fetchMock as unknown as typeof fetch,
     );
+  });
+
+  it("does not inherit cloud provider environment for a local-only target", () => {
+    const target = resolveNotepadSttTarget(
+      { stt_provider: "funasr-local" },
+      {
+        NOTEPAD_STT_PROVIDER: "siliconflow",
+        NOTEPAD_STT_BASE_URL: "https://cloud.example/v1",
+        NOTEPAD_STT_MODEL: "cloud-model",
+        NOTEPAD_STT_API_KEY: "cloud-key",
+      },
+    );
+    expect(target.baseUrl).toBe("http://127.0.0.1:8000/v1");
+    expect(target.model).toBe("sensevoice");
+    expect(target.apiKey).toBe("");
+  });
+
+  it("uses generic STT environment when deployment provider is explicitly local", () => {
+    const target = resolveNotepadSttTarget(
+      {},
+      {
+        NOTEPAD_STT_PROVIDER: "funasr-local",
+        NOTEPAD_STT_BASE_URL: "https://funasr.proxy.example/v1",
+        NOTEPAD_STT_MODEL: "sensevoice",
+        NOTEPAD_STT_API_KEY: "proxy-token",
+      },
+    );
+    expect(target.provider).toBe("funasr-local");
+    expect(target.baseUrl).toBe("https://funasr.proxy.example/v1");
+    expect(target.apiKey).toBe("proxy-token");
   });
 
   it("rejects empty audio before calling provider", async () => {
