@@ -465,7 +465,7 @@ export default function CareerCopilot({ go }: { go: GoFn }) {
               tab === "assistant" ? "bg-panel text-slate-100 shadow-sm" : "text-dim",
             )}
           >
-            职引求职助手
+            职引助手
           </button>
           <button
             role="tab"

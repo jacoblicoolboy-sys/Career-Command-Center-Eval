@@ -305,6 +305,35 @@ body.drag-active{user-select:none;-webkit-user-select:none}
 @media (prefers-reduced-motion:reduce){
   *{transition:none !important;animation:none !important}
 }
+.cache-bar{margin:8px 16px 0;padding:8px 10px;border:1px solid #e7e5e4;border-radius:10px;background:#fafaf9;color:#57534e;font-size:12px;line-height:1.5}
+.cache-bar.cached{border-color:#bae6fd;background:#f0f9ff;color:#075985}
+.cache-bar.error{border-color:#fecaca;background:#fef2f2;color:#991b1b}
+.cache-bar.warn{border-color:#fde68a;background:#fffbeb;color:#92400e}
+.ai-assess-card{margin:10px 16px 0;padding:12px;border:1px solid #ddd6fe;border-radius:14px;background:linear-gradient(180deg,#f5f3ff 0%,#fff 72%)}
+.ai-assess-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.ai-assess-head b{display:block;color:#4c1d95;font-size:14px}
+.ai-assess-head span{display:block;margin-top:3px;color:#6d28d9;font-size:11.5px;line-height:1.5}
+.ai-assess-btn{white-space:nowrap;border-color:#c4b5fd !important;color:#5b21b6 !important;background:#fff !important}
+.ai-assessment{margin:10px 16px 0;padding:12px;border:1px solid #ddd6fe;border-radius:14px;background:#fff;box-shadow:0 8px 24px rgba(76,29,149,.08)}
+.ai-assessment .assess-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:700;color:#4c1d95}
+.ai-assessment .assess-meta{font-size:11px;color:#78716c}
+.ai-assessment h4{margin:10px 0 4px;font-size:12px;color:#312e81}
+.ai-assessment p,.ai-assessment li{font-size:13px;line-height:1.65;color:#292524}
+.ai-assessment ul{margin:0;padding-left:18px}
+.ai-assessment .assess-note{margin-top:10px;padding-top:8px;border-top:1px dashed #e7e5e4;font-size:11.5px;color:#7c2d12}
+.ai-assessment .stale{margin-top:8px;padding:7px 9px;border-radius:8px;background:#fffbeb;color:#92400e;font-size:12px}
+.ai-assessment .assess-error{color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;font-size:13px}
+.draft-modal{max-width:760px;width:calc(100% - 24px);max-height:88dvh;overflow:auto}
+.draft-item{border:1px solid #e7e5e4;border-radius:12px;padding:12px;margin:10px 0;background:#fafaf9}
+.draft-item h4{margin:0 0 8px;font-size:13px;color:#44403c}
+.draft-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.draft-grid .full{grid-column:1/-1}
+.draft-item label{display:block;font-size:11.5px;font-weight:700;color:#57534e;margin:6px 0 3px}
+.draft-item input,.draft-item textarea,.draft-item select{width:100%;border:1px solid #d6d3d1;border-radius:8px;padding:8px;font:inherit;font-size:13px;background:#fff}
+.draft-item textarea{min-height:64px;resize:vertical}
+.draft-tags{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.draft-tags label{display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:500}
+@media(max-width:640px){.draft-grid{grid-template-columns:1fr}.ai-assess-card,.ai-assessment{margin-left:10px;margin-right:10px}.ai-assess-head{flex-direction:column}.ai-assess-head .btn{align-self:flex-start}}
 </style>
 </head>
 <body>
@@ -335,6 +364,19 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     <button data-board="note">记录</button>
   </div>
 
+  <div id="cacheBar" class="cache-bar hidden" role="status" aria-live="polite"></div>
+
+  <section class="ai-assess-card" aria-label="记事本总览 AI 评估">
+    <div class="ai-assess-head">
+      <div>
+        <b>记事本总览 AI 评估</b>
+        <span>仅根据当前全部待办与记录生成总结、重点和最多三条建议；手动触发，结果只读，不会自动修改事项。</span>
+      </div>
+      <button class="btn tiny ai-assess-btn" id="btnAssessOverview" type="button">生成总览评估</button>
+    </div>
+    <div id="overviewAssessment" class="ai-assessment hidden" aria-live="polite"></div>
+  </section>
+
   <section class="composer">
     <div class="c-label">
       <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/></svg>
@@ -343,7 +385,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     <textarea id="aiInput" placeholder="输入要记录的内容，也可以点下方语音直接说"></textarea>
     <div class="prefs">
       <label class="switch" id="prefAiRow" title="关闭后模型功能会直接报错，不会使用本地规则兜底"><span class="s-label">大模型解析</span><input type="checkbox" id="prefAi"><span class="track"></span></label>
-      <label class="switch" title="转写完成后自动「记一下」，不用再点按钮"><span class="s-label">语音后自动记</span><input type="checkbox" id="prefAuto"><span class="track"></span></label>
+      <label class="switch" title="转写完成后自动生成可编辑草稿，仍需确认才保存"><span class="s-label">语音后自动整理</span><input type="checkbox" id="prefAuto"><span class="track"></span></label>
     </div>
     <div class="c-bar">
       <button class="btn mic" id="btnMic" type="button" title="点一下开始录音，停顿自动结束，也可以再点一下停止">
@@ -373,9 +415,11 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       <button data-filter="done">已完成</button>
     </div>
     <div class="right">
+      <button class="btn tiny ai-assess-btn" id="btnAssessArea" type="button">生成区域评估</button>
       <button class="btn tiny" id="btnNew">＋ 手动新建</button>
     </div>
   </div>
+  <div id="areaAssessment" class="ai-assessment hidden" aria-live="polite"></div>
 
   <section class="form-card hidden" id="manualForm">
     <form id="newForm">
@@ -418,12 +462,19 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     <label class="field"><span>API Key</span><input id="cfgKey" type="password" autocomplete="off" placeholder="sk-..."></label>
     <div class="hintbox" style="margin:14px 0 10px">
       <b>语音转写（可选）</b><br>
-      默认用上面同一个 Key、同一个地址，只把模型换成转写模型。<br>
-      如果上面那家不做语音（比如千帆、DeepSeek），在这里单独填一套支持 <code>/audio/transcriptions</code> 的即可。
+      支持 <code>siliconflow</code>（默认云端 <code>FunAudioLLM/SenseVoiceSmall</code>）和 <code>funasr-local</code>（自托管 FunASR 官方 HTTP 服务，模型 <code>sensevoice</code>）。<br>
+      本地模式失败不会自动把音频转发到云端；本机回环服务可不填 Key，鉴权反向代理请填独立访问令牌。AI 语音对话的腾讯云 ASR 不受此设置影响。
     </div>
-    <label class="field"><span>语音模型</span><input id="cfgStt" placeholder="whisper-1"></label>
-    <label class="field"><span>语音 Base URL（留空＝用上面的）</span><input id="cfgSttBase" placeholder="https://api.groq.com/openai/v1"></label>
-    <label class="field"><span>语音 Key（留空＝用上面的）</span><input id="cfgSttKey" type="password" autocomplete="off" placeholder="gsk_..."></label>
+    <label class="field"><span>转写提供方</span>
+      <select id="cfgSttProvider">
+        <option value="siliconflow">siliconflow（默认云端）</option>
+        <option value="funasr-local">funasr-local（自托管 FunASR）</option>
+      </select>
+    </label>
+    <label class="field"><span id="cfgSttModelLabel">语音模型</span><input id="cfgStt" placeholder="FunAudioLLM/SenseVoiceSmall"></label>
+    <label class="field"><span id="cfgSttBaseLabel">语音 Base URL</span><input id="cfgSttBase" placeholder="https://api.siliconflow.cn/v1"></label>
+    <label class="field"><span id="cfgSttKeyLabel">语音 Key（云端必填；本机 FunASR 可留空）</span><input id="cfgSttKey" type="password" autocomplete="off" placeholder="仅保存在服务端配置"></label>
+    <p class="hintbox" id="cfgSttProviderHint" style="margin:-4px 0 10px"></p>
     <div class="testmsg hidden" id="cfgTestMsg"></div>
     <div class="modal-foot">
       <button class="ghost" id="btnClearKey">清空已保存的 Key</button>
@@ -434,8 +485,21 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   </div>
 </div>
 
+<div class="overlay hidden" id="draftOverlay">
+  <div class="modal draft-modal" role="dialog" aria-modal="true" aria-labelledby="draftTitle">
+    <h2 id="draftTitle">确认 AI 草稿</h2>
+    <p class="lead" id="draftSubtitle">草稿可编辑；确认后才会保存到记事本。</p>
+    <div id="draftBody"></div>
+    <div class="modal-foot">
+      <button class="ghost" id="btnCancelDraft" type="button">返回修改原文</button>
+      <button class="btn primary tiny" id="btnConfirmDrafts" type="button">确认保存草稿</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
+<script src="./notepad-cache.js?v=20261204-1"></script>
 <script>
 (function () {
   'use strict';
@@ -452,7 +516,16 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     board: 'todo',
     open: new Set(),
     editing: null,
-    fresh: new Set()
+    fresh: new Set(),
+    loadGuard: window.NotepadCache ? window.NotepadCache.createRequestGuard() : { next: function () { return 1; }, isLatest: function () { return true; } },
+    cachedAt: '',
+    cacheAvailable: true,
+    refreshState: 'idle',
+    assessment: {
+      overview: { loading: false, data: null, signature: '', error: '' },
+      area: { loading: false, data: null, signature: '', error: '' }
+    },
+    draft: { open: false, submitting: false, token: '', kind: 'todo', text: '', items: [] }
   };
 
   /* ============ 时间 ============ */
@@ -550,6 +623,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   }
 
   function render() {
+    writeStateCache();
     if (state.board === 'note') { renderNotes(); return; }
     var all = state.items.filter(function (i) { return i.kind !== 'note'; });
     var nowList = openTodos('now');
@@ -619,6 +693,8 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     $('#newDueRow').classList.toggle('hidden', note);
     $('#manualForm').classList.add('hidden');
     render();
+    state.assessment.area = { loading: false, data: null, signature: '', error: '' };
+    renderAssessment('area');
   }
 
   function renderNotes() {
@@ -803,13 +879,97 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       + (notice ? '<span class="note">' + esc(notice) + '</span>' : '');
   }
 
-  async function load() {
-    var r = await api('GET', '/api/state');
-    state.items = r.items || [];
-    state.cfg = r.config || {};
-    paintStatus();
-    syncPrefs();
-    render();
+  function cacheStorage() {
+    try { return window.localStorage; } catch (e) { return null; }
+  }
+
+  function writeStateCache() {
+    if (!window.NotepadCache || !state.cacheAvailable) return false;
+    var ok = window.NotepadCache.writeCache(cacheStorage(), {
+      items: state.items,
+      board: state.board,
+      filter: state.filter
+    });
+    state.cacheAvailable = ok;
+    return ok;
+  }
+
+  function formatCacheTime(value) {
+    if (window.NotepadCache && window.NotepadCache.formatCachedAt) return window.NotepadCache.formatCachedAt(value);
+    try { return new Date(value).toLocaleString('zh-CN'); } catch (e) { return ''; }
+  }
+
+  function renderCacheBar(mode, message) {
+    var bar = $('#cacheBar');
+    if (!bar) return;
+    bar.classList.remove('hidden', 'cached', 'error', 'warn');
+    if (mode === 'unavailable') {
+      bar.className = 'cache-bar warn';
+      bar.textContent = '浏览器本地存储不可用：仍可使用当前页面，但刷新后无法先显示缓存。';
+      return;
+    }
+    if (mode === 'corrupt') {
+      bar.className = 'cache-bar warn';
+      bar.textContent = '本地缓存已损坏或版本不兼容，已忽略缓存并改用服务端数据。';
+      return;
+    }
+    if (mode === 'cached') {
+      bar.className = 'cache-bar cached';
+      bar.textContent = '正在先显示本机最近成功数据（' + formatCacheTime(state.cachedAt) + '），后台刷新中…';
+      return;
+    }
+    if (mode === 'refreshing') {
+      bar.className = 'cache-bar cached';
+      bar.textContent = state.items.length
+        ? '正在后台刷新；当前显示本机缓存（' + formatCacheTime(state.cachedAt) + '）。'
+        : '正在加载记事本数据…';
+      return;
+    }
+    if (mode === 'fresh') {
+      bar.className = 'cache-bar cached';
+      bar.textContent = '数据已更新 · 最近成功更新时间 ' + formatCacheTime(state.cachedAt);
+      return;
+    }
+    if (mode === 'error') {
+      bar.className = 'cache-bar error';
+      bar.textContent = '后台刷新失败：' + (message || '网络或服务异常') + '；已保留本机缓存（' + formatCacheTime(state.cachedAt) + '），列表未清空。';
+      return;
+    }
+    bar.className = 'cache-bar error';
+    bar.textContent = '加载失败：' + (message || '网络或服务异常') + '；请检查服务后刷新重试。';
+  }
+
+  async function load(options) {
+    options = options || {};
+    var requestId = state.loadGuard.next();
+    state.refreshState = 'loading';
+    if (options.background) renderCacheBar('refreshing');
+    try {
+      var r = await api('GET', '/api/state');
+      // 连续进入、重复刷新时，旧请求晚返回也不能覆盖最新状态。
+      if (!state.loadGuard.isLatest(requestId)) return r;
+      state.items = Array.isArray(r.items) ? r.items : [];
+      state.cfg = r.config || {};
+      state.serverTime = r.server_time || '';
+      state.cachedAt = new Date().toISOString();
+      state.refreshState = 'success';
+      state.cacheAvailable = true;
+      writeStateCache();
+      paintStatus();
+      syncPrefs();
+      render();
+      renderCacheBar('fresh');
+      return r;
+    } catch (err) {
+      if (!state.loadGuard.isLatest(requestId)) return;
+      state.refreshState = 'error';
+      if (state.items.length) {
+        renderCacheBar('error', err && err.message);
+      } else {
+        renderCacheBar('error-empty', err && err.message);
+      }
+      throw err;
+    }
   }
 
   function syncPrefs() {
@@ -847,6 +1007,9 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     holdStartY: 0,
     holdStartTime: 0,
     holdCancelArmed: false,
+    holdPressTimer: null,
+    holdPointerId: null,
+    holdTriggered: false,
     voiceTranscript: "", // 最近一次语音转写原文，供「记录」生成标题
     voiceTranscriptAt: 0,
     vadTimer: null,   // 停顿检测定时器（仅点击模式）
@@ -907,10 +1070,13 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   function micIdle() {
     clearInterval(mic.timer);
     mic.timer = null;
+    if (mic.holdPressTimer) { clearTimeout(mic.holdPressTimer); mic.holdPressTimer = null; }
     mic.seconds = 0;
     mic.starting = false;
     mic.mode = null;
     mic.holdActive = false;
+    mic.holdTriggered = false;
+    mic.holdPointerId = null;
     mic.cancelHold = false;
     mic.holdStartY = 0;
     mic.holdStartTime = 0;
@@ -1289,6 +1455,17 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   }
 
   async function sendAI() {
+    var draftInput = $('#aiInput');
+    var draftText = draftInput.value.trim();
+    if (!draftText) {
+      toast(state.board === 'note' ? '先写点记录内容吧' : '先说点什么吧');
+      draftInput.focus();
+      return;
+    }
+    return requestAiDraft(draftText, state.board === 'note' ? 'note' : 'todo');
+  }
+
+  async function legacySendAI() {
     if (state.board === 'note') { submitNote(); return; }
     var input = $('#aiInput');
     var text = input.value.trim();
@@ -1327,6 +1504,272 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     }
   }
 
+  /* ============ R5：手动/语音共用 AI 草稿预览 ============ */
+  function escapeAttr(value) { return esc(value == null ? '' : String(value)); }
+
+  function draftKindOf(item) {
+    return item && item.kind === 'note' ? 'note' : 'todo';
+  }
+
+  function renderDraftPreview() {
+    var body = $('#draftBody');
+    if (!body) return;
+    body.innerHTML = state.draft.items.map(function (item, index) {
+      var kind = draftKindOf(item);
+      if (kind === 'note') {
+        return '<fieldset class="draft-item" data-index="' + index + '" data-kind="note">'
+          + '<h4>记录草稿 ' + (index + 1) + '（标题可编辑，正文保留原文语义）</h4>'
+          + '<label>标题</label><input name="title" maxlength="60" value="' + escapeAttr(item.title || '') + '">'
+          + '<label>正文</label><textarea name="detail" rows="5">' + esc(item.detail || state.draft.text || '') + '</textarea>'
+          + '</fieldset>';
+      }
+      var tags = Array.isArray(item.tags) ? item.tags : [];
+      var healthy = tags.indexOf('健康') >= 0;
+      return '<fieldset class="draft-item" data-index="' + index + '" data-kind="todo">'
+        + '<h4>待办草稿 ' + (index + 1) + '（标题、简介、详情、时间、健康标签均可修改）</h4>'
+        + '<div class="draft-grid">'
+        + '<div class="full"><label>标题</label><input name="title" maxlength="60" value="' + escapeAttr(item.title || '') + '"></div>'
+        + '<div class="full"><label>简介</label><input name="brief" maxlength="120" value="' + escapeAttr(item.brief || '') + '"></div>'
+        + '<div><label>时间（未知则留空）</label><input type="datetime-local" name="due" value="' + escapeAttr(item.due || '') + '"></div>'
+        + '<div class="draft-tags"><label><input type="checkbox" name="healthTag" value="健康" ' + (healthy ? 'checked' : '') + '> 健康标签</label></div>'
+        + '<div class="full"><label>详情</label><textarea name="detail" rows="4">' + esc(item.detail || '') + '</textarea></div>'
+        + '</div></fieldset>';
+    }).join('');
+    $('#draftSubtitle').textContent = state.draft.kind === 'note'
+      ? 'AI 已生成记录标题；可继续编辑，确认后才会保存。'
+      : 'AI 已生成待办字段；未知时间和标签保持为空，可编辑后确认保存。';
+    $('#draftOverlay').classList.remove('hidden');
+  }
+
+  function closeDraftPreview() {
+    if (state.draft.submitting) return;
+    state.draft.open = false;
+    $('#draftOverlay').classList.add('hidden');
+  }
+
+  function collectDraftFromDom() {
+    var nodes = $$('#draftBody .draft-item');
+    var items = [];
+    for (var i = 0; i < nodes.length; i += 1) {
+      var node = nodes[i];
+      var kind = node.dataset.kind === 'note' ? 'note' : 'todo';
+      var title = String(node.querySelector('[name="title"]').value || '').trim();
+      if (!title) return { error: '第 ' + (i + 1) + ' 条草稿标题不能为空' };
+      var detail = String(node.querySelector('[name="detail"]').value || '').trim();
+      var item = {
+        kind: kind,
+        title: title,
+        detail: detail,
+        source: mic.voiceTranscript ? 'voice' : 'ai',
+        tags: []
+      };
+      if (kind === 'todo') {
+        item.brief = String(node.querySelector('[name="brief"]').value || '').trim();
+        item.due = String(node.querySelector('[name="due"]').value || '').trim();
+        if (node.querySelector('[name="healthTag"]').checked) item.tags = ['健康'];
+      } else {
+        item.brief = '';
+        item.due = '';
+      }
+      items.push(item);
+    }
+    if (!items.length) return { error: '没有可保存的草稿' };
+    return { items: items };
+  }
+
+  async function requestAiDraft(text, kind) {
+    var btn = $('#btnSend');
+    if (state.draft.loading || state.draft.submitting || (btn && btn.disabled)) return;
+    var label = btn ? btn.innerHTML : '';
+    state.draft.loading = true;
+    if (btn) { btn.disabled = true; btn.innerHTML = kind === 'note' ? '正在生成记录标题…' : '正在生成待办草稿…'; }
+    showReply(kind === 'note' ? '正在整理记录标题…' : '正在生成可编辑的待办草稿…', '生成后不会自动保存', false);
+    try {
+      var payload = { text: text, kind: kind };
+      if (mic.voiceTranscript) payload.transcript = mic.voiceTranscript;
+      var r = await api('POST', '/api/ai/draft', payload);
+      var items = Array.isArray(r.items) ? r.items : [];
+      if (!items.length) throw new Error('返回草稿为空，原文仍保留在输入框');
+      state.draft.kind = kind;
+      state.draft.text = text;
+      state.draft.items = items;
+      state.draft.token = 'draft-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      state.draft.open = true;
+      renderDraftPreview();
+      showReply('草稿已生成，请在弹窗中核对、编辑并确认保存。', r.notice || '', false);
+    } catch (err) {
+      showReply('AI 草稿生成失败：' + (err && err.message ? err.message : err) + '；原文未清空，也没有创建事项。', '', true);
+    } finally {
+      state.draft.loading = false;
+      if (btn) { btn.disabled = false; btn.innerHTML = label; }
+    }
+  }
+
+  async function confirmDrafts() {
+    if (state.draft.submitting) return;
+    var collected = collectDraftFromDom();
+    if (collected.error) { toast(collected.error); return; }
+    var btn = $('#btnConfirmDrafts');
+    var cancelBtn = $('#btnCancelDraft');
+    state.draft.submitting = true;
+    if (btn) { btn.disabled = true; btn.textContent = '正在保存…'; }
+    if (cancelBtn) cancelBtn.disabled = true;
+    try {
+      var r = await api('POST', '/api/items/bulk', {
+        items: collected.items,
+        submitToken: state.draft.token
+      });
+      var saved = Array.isArray(r.items) ? r.items : [];
+      if (r.duplicated) {
+        await load({ background: true });
+      } else {
+        var todos = saved.filter(function (it) { return it.kind !== 'note'; });
+        var notes = saved.filter(function (it) { return it.kind === 'note'; });
+        state.items = todos.concat(state.items).concat(notes);
+        state.fresh = new Set(saved.map(function (it) { return it.id; }));
+        saved.forEach(function (it) { state.open.add(it.id); });
+        writeStateCache();
+        render();
+      }
+      $('#aiInput').value = '';
+      mic.voiceTranscript = '';
+      mic.voiceTranscriptAt = 0;
+      syncClearBtn();
+      $('#draftOverlay').classList.add('hidden');
+      state.draft.open = false;
+      state.draft.items = [];
+      state.draft.token = '';
+      sndDone();
+      showReply('已确认保存 ' + saved.length + ' 条事项。', r.duplicated ? '重复提交已被幂等处理。' : '草稿确认前不会入库。', false);
+      if (state.board === 'todo' && state.filter === 'done') { state.filter = 'all'; syncSeg(); }
+      setTimeout(function () { state.fresh.clear(); render(); }, 2600);
+    } catch (err) {
+      showReply('草稿保存失败：' + (err && err.message ? err.message : err) + '；草稿内容仍保留，可重试。', '', true);
+    } finally {
+      state.draft.submitting = false;
+      if (btn) { btn.disabled = false; btn.textContent = '确认保存草稿'; }
+      if (cancelBtn) cancelBtn.disabled = false;
+    }
+  }
+
+  /* ============ R4：手动 AI 评估（只读） ============ */
+  function assessmentScope() {
+    return state.board === 'note' ? 'note' : 'todo';
+  }
+
+  function assessmentItemsFor(scope) {
+    if (scope === 'overview') return state.items.slice();
+    if (scope === 'note') return state.items.filter(function (it) { return it.kind === 'note'; });
+    return visibleItems().filter(function (it) { return it.kind !== 'note'; });
+  }
+
+  function assessmentSignature(items) {
+    return items.map(function (it) {
+      return [it.id, it.title, it.done ? '1' : '0', it.due || '', it.updatedAt || it.created || ''].join(':');
+    }).join('|');
+  }
+
+  function assessmentScopeLabel(scope) {
+    return scope === 'overview' ? '记事本总览（全部待办与记录）' : scope === 'note' ? '记录区域（当前记录）' : '待办区域（当前筛选待办）';
+  }
+
+  function assessmentHtml(slot) {
+    if (slot.loading) {
+      return '<div class="assess-title">AI 评估生成中…</div><p>只读取当前事项，不会自动修改数据。</p>';
+    }
+    if (slot.error) {
+      return '<div class="assess-error" role="alert">评估失败：' + esc(slot.error) + '</div>';
+    }
+    var d = slot.data;
+    if (!d) return '';
+    var html = '<div class="assess-title"><span>' + esc(assessmentScopeLabel(d.scope)) + '</span>'
+      + '<span class="assess-meta">数据范围 ' + Number(d.dataCount || 0) + ' 条 · ' + esc(formatCacheTime(d.generatedAt)) + '</span></div>';
+    html += '<h4>总结</h4><p>' + esc(d.summary || '') + '</p>';
+    if ((d.highlights || []).length) {
+      html += '<h4>重点关注</h4><ul>' + d.highlights.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    }
+    if ((d.suggestions || []).length) {
+      html += '<h4>建议怎么做（最多三条）</h4><ol>' + d.suggestions.slice(0, 3).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>';
+    }
+    html += '<div class="stale hidden" data-role="stale">数据在评估生成后发生变化，建议重新生成；当前结果仍为只读历史结论。</div>';
+    html += '<p class="assess-note">AI 建议，供参考 · 结果只读，不会新增、修改、完成或删除原事项。</p>';
+    return html;
+  }
+
+  function renderAssessment(which) {
+    var isOverview = which === 'overview';
+    var containerId = isOverview ? '#overviewAssessment' : '#areaAssessment';
+    var buttonId = isOverview ? '#btnAssessOverview' : '#btnAssessArea';
+    var slot = state.assessment[which];
+    var container = $(containerId);
+    var button = $(buttonId);
+    if (!container) return;
+    if (!slot.data && !slot.loading && !slot.error) {
+      container.classList.add('hidden');
+      container.innerHTML = '';
+    } else {
+      container.classList.remove('hidden');
+      container.innerHTML = assessmentHtml(slot);
+      container.dataset.signature = slot.signature || '';
+    }
+    if (button) {
+      button.disabled = !!slot.loading;
+      button.textContent = slot.loading ? '评估生成中…' : (isOverview ? '重新生成总览评估' : '重新生成区域评估');
+    }
+    updateAssessmentStale();
+  }
+
+  function updateAssessmentStale() {
+    ['overview', 'area'].forEach(function (which) {
+      var slot = state.assessment[which];
+      var container = $(which === 'overview' ? '#overviewAssessment' : '#areaAssessment');
+      if (!container || !slot.data) return;
+      var scope = slot.data.scope || (which === 'overview' ? 'overview' : assessmentScope());
+      var current = assessmentSignature(assessmentItemsFor(scope));
+      var stale = current !== slot.signature;
+      var el = container.querySelector('[data-role="stale"]');
+      if (el) el.classList.toggle('hidden', !stale);
+    });
+  }
+
+  async function requestAssessment(which) {
+    var scope = which === 'overview' ? 'overview' : assessmentScope();
+    var items = assessmentItemsFor(scope);
+    var slot = state.assessment[which];
+    if (slot.loading) return;
+    if (!items.length) {
+      slot.data = null;
+      slot.error = scope === 'overview' ? '当前还没有待办或记录，信息不足，不能生成评估。' : '当前区域没有事项，信息不足，不能生成评估。';
+      slot.signature = '';
+      renderAssessment(which);
+      return;
+    }
+    slot.loading = true;
+    slot.error = '';
+    renderAssessment(which);
+    try {
+      var r = await api('POST', '/api/ai/assessment', {
+        scope: scope,
+        items: items.map(function (it) {
+          return {
+            id: it.id, title: it.title, brief: it.brief, detail: it.detail, due: it.due,
+            done: it.done, kind: it.kind, bucket: it.bucket, tags: it.tags, created: it.created
+          };
+        })
+      });
+      slot.data = r;
+      slot.signature = assessmentSignature(items);
+      slot.error = '';
+    } catch (err) {
+      slot.data = null;
+      slot.error = err && err.message ? err.message : String(err);
+      slot.signature = '';
+    } finally {
+      slot.loading = false;
+      renderAssessment(which);
+    }
+  }
+
   /* ============ 增删改 ============ */
   async function patchItem(id, body) {
     try {
@@ -1345,6 +1788,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   function openSettings() {
     $('#cfgBase').value = state.cfg.base_url || '';
     $('#cfgModel').value = state.cfg.model || '';
+    $('#cfgSttProvider').value = state.cfg.stt_provider || 'siliconflow';
     $('#cfgStt').value = state.cfg.stt_model || '';
     $('#cfgSttBase').value = state.cfg.stt_base_url || '';
     $('#cfgSttKey').value = '';
@@ -1353,8 +1797,35 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     $('#cfgKey').placeholder = state.cfg.has_key ? ('已保存：' + (state.cfg.api_key_masked || '***') + '，重填可覆盖') : 'sk-...';
     $('#cfgTestMsg').className = 'testmsg hidden';
     $('#cfgTestMsg').textContent = '';
+    syncSttProviderUi();
     $('#overlay').classList.remove('hidden');
     setTimeout(function () { $('#cfgBase').focus(); }, 40);
+  }
+
+  function syncSttProviderUi() {
+    var provider = $('#cfgSttProvider').value === 'funasr-local' ? 'funasr-local' : 'siliconflow';
+    var funasr = provider === 'funasr-local';
+    $('#cfgSttModelLabel').textContent = funasr ? 'FunASR 模型（固定 sensevoice）' : '云端语音模型';
+    $('#cfgSttBaseLabel').textContent = funasr ? 'FunASR 服务 Base URL（/v1）' : '语音 Base URL';
+    $('#cfgSttKeyLabel').textContent = funasr ? 'FunASR 代理令牌（回环服务可留空）' : '语音 Key（留空＝用上面的 Key）';
+    $('#cfgStt').placeholder = funasr ? 'sensevoice' : 'FunAudioLLM/SenseVoiceSmall';
+    $('#cfgSttBase').placeholder = funasr ? 'http://127.0.0.1:8000/v1' : 'https://api.siliconflow.cn/v1';
+    $('#cfgSttProviderHint').textContent = funasr
+      ? '默认本机回环 http://127.0.0.1:8000/v1；在线部署须使用受保护的 HTTPS 反向代理或私有网络，不要直接暴露无鉴权端口。本地失败不会静默切换云端。'
+      : '默认硅基流动托管的 SenseVoiceSmall；切换到自托管请选择 funasr-local。';
+    var modelInput = $('#cfgStt');
+    var baseInput = $('#cfgSttBase');
+    if (funasr) {
+      if (!modelInput.value || modelInput.value === 'FunAudioLLM/SenseVoiceSmall') modelInput.value = 'sensevoice';
+      if (!baseInput.value || baseInput.value.indexOf('api.siliconflow.cn') >= 0) {
+        baseInput.value = state.cfg.stt_funasr_base_url || 'http://127.0.0.1:8000/v1';
+      }
+    } else {
+      if (!modelInput.value || modelInput.value === 'sensevoice') modelInput.value = 'FunAudioLLM/SenseVoiceSmall';
+      if (!baseInput.value || baseInput.value.indexOf('127.0.0.1:8000') >= 0) {
+        baseInput.value = 'https://api.siliconflow.cn/v1';
+      }
+    }
   }
   function closeSettings() { $('#overlay').classList.add('hidden'); }
 
@@ -1362,6 +1833,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     var body = {
       base_url: $('#cfgBase').value.trim(),
       model: $('#cfgModel').value.trim(),
+      stt_provider: $('#cfgSttProvider').value,
       stt_model: $('#cfgStt').value.trim(),
       stt_base_url: $('#cfgSttBase').value.trim()
     };
@@ -1664,7 +2136,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     return (r.model || '模型') + ' @ ' + (r.base_url || '');
   }
 
-  function bindHoldMic() {
+  function bindHoldMicLegacy() {
     var btn = $('#btnHoldMic');
     btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     btn.addEventListener('pointerdown', function (e) {
@@ -1714,8 +2186,185 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     });
   }
 
+  var HOLD_TRIGGER_MS = 220;
+
+  function clearHoldPressTimer() {
+    if (mic.holdPressTimer) {
+      clearTimeout(mic.holdPressTimer);
+      mic.holdPressTimer = null;
+    }
+  }
+
+  function setHoldPendingUi() {
+    var btn = $('#btnHoldMic');
+    if (!btn || mic.rec) return;
+    btn.classList.add('rec');
+    btn.classList.remove('cancel');
+    btn.innerHTML = MIC_SVG + '<span>继续按住…</span><span class="hold-sub">达到阈值后开始录音</span>';
+  }
+
+  function releaseHoldPointer(btn, pointerId) {
+    try {
+      if (pointerId !== null && pointerId !== undefined && btn.hasPointerCapture && btn.hasPointerCapture(pointerId)) {
+        btn.releasePointerCapture(pointerId);
+      }
+    } catch (e) {}
+  }
+
+  function cancelPendingHold(reason) {
+    clearHoldPressTimer();
+    var wasPending = mic.holdActive && !mic.holdTriggered && mic.mode !== 'hold';
+    mic.holdActive = false;
+    mic.holdTriggered = false;
+    mic.holdPointerId = null;
+    if (wasPending) micIdle();
+    if (reason === 'slide' && wasPending) showReply('已取消录音', '未达到长按阈值，不会请求麦克风或上传音频。', false);
+  }
+
+  function forceCleanupMic() {
+    clearHoldPressTimer();
+    if (mic.timer) { clearInterval(mic.timer); mic.timer = null; }
+    if (mic.vadTimer) { clearInterval(mic.vadTimer); mic.vadTimer = null; }
+    mic.cancelHold = true;
+    mic.holdActive = false;
+    try { if (mic.rec && mic.rec.state !== 'inactive') mic.rec.stop(); } catch (e) {}
+    try { if (mic.stream) mic.stream.getTracks().forEach(function (track) { track.stop(); }); } catch (e) {}
+    try { if (mic.srcNode) mic.srcNode.disconnect(); } catch (e) {}
+    mic.stream = null;
+    mic.srcNode = null;
+    mic.analyser = null;
+    mic.rec = null;
+    mic.chunks = [];
+    mic.busy = false;
+    mic.starting = false;
+    micIdle();
+  }
+
+  function bindHoldMic() {
+    var btn = $('#btnHoldMic');
+    if (!btn || btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    btn.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      if (mic.busy || mic.starting || mic.rec) { toast('请先结束当前录音或转写'); return; }
+      clearHoldPressTimer();
+      mic.holdActive = true;
+      mic.holdTriggered = false;
+      mic.holdPointerId = e.pointerId;
+      mic.holdStartY = e.clientY || 0;
+      mic.holdStartTime = Date.now();
+      mic.holdCancelArmed = false;
+      mic.cancelHold = false;
+      try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+      setHoldPendingUi();
+      mic.holdPressTimer = setTimeout(function () {
+        mic.holdPressTimer = null;
+        if (!mic.holdActive || mic.holdTriggered) return;
+        if (mic.holdCancelArmed || mic.cancelHold) { cancelPendingHold('slide'); return; }
+        mic.holdTriggered = true;
+        startMic('hold');
+      }, HOLD_TRIGGER_MS);
+    });
+
+    btn.addEventListener('pointermove', function (e) {
+      if (!mic.holdActive) return;
+      e.preventDefault();
+      var deltaY = (Number(e.clientY) || mic.holdStartY) - mic.holdStartY;
+      var slideUpCancel = deltaY < -56;
+      var quickMoveCancel = (Date.now() - mic.holdStartTime) <= 150 && Math.abs(deltaY) > 12;
+      if (!mic.holdTriggered) {
+        if (slideUpCancel || quickMoveCancel) {
+          mic.holdCancelArmed = true;
+          mic.cancelHold = true;
+          cancelPendingHold('slide');
+          releaseHoldPointer(btn, e.pointerId);
+        }
+        return;
+      }
+      updateHoldCancelGesture(e.clientY);
+    });
+
+    function finishPointer(e) {
+      if (!mic.holdActive && !mic.rec) return;
+      e.preventDefault();
+      clearHoldPressTimer();
+      if (!mic.holdTriggered || mic.mode !== 'hold') {
+        cancelPendingHold('release');
+        releaseHoldPointer(btn, e.pointerId);
+        return;
+      }
+      var cancel = mic.holdCancelArmed || mic.cancelHold;
+      stopHold(cancel);
+      releaseHoldPointer(btn, e.pointerId);
+    }
+
+    btn.addEventListener('pointerup', finishPointer);
+    btn.addEventListener('pointercancel', function (e) {
+      clearHoldPressTimer();
+      if (mic.holdTriggered && mic.mode === 'hold') stopHold(true);
+      else cancelPendingHold('cancel');
+      releaseHoldPointer(btn, e.pointerId);
+    });
+    btn.addEventListener('lostpointercapture', function (e) {
+      if (!mic.holdActive) return;
+      if (mic.holdTriggered && mic.mode === 'hold') stopHold(true);
+      else cancelPendingHold('capture');
+      releaseHoldPointer(btn, e.pointerId);
+    });
+    btn.addEventListener('keydown', function (e) {
+      if ((e.key !== ' ' && e.key !== 'Enter') || e.repeat) return;
+      e.preventDefault();
+      if (mic.busy || mic.starting || mic.rec) return;
+      clearHoldPressTimer();
+      mic.holdActive = true;
+      mic.holdTriggered = false;
+      mic.holdPointerId = 'keyboard';
+      mic.holdStartY = 0;
+      mic.holdStartTime = Date.now();
+      mic.holdCancelArmed = false;
+      mic.cancelHold = false;
+      setHoldPendingUi();
+      mic.holdPressTimer = setTimeout(function () {
+        mic.holdPressTimer = null;
+        if (!mic.holdActive) return;
+        mic.holdTriggered = true;
+        startMic('hold');
+      }, HOLD_TRIGGER_MS);
+    });
+    btn.addEventListener('keyup', function (e) {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      e.preventDefault();
+      clearHoldPressTimer();
+      if (!mic.holdTriggered) { cancelPendingHold('key'); return; }
+      if (mic.mode === 'hold') stopHold(mic.holdCancelArmed || mic.cancelHold);
+      mic.holdActive = false;
+    });
+    btn.addEventListener('blur', function () {
+      clearHoldPressTimer();
+      if (mic.holdTriggered && mic.mode === 'hold' && mic.holdActive) stopHold(true);
+      else cancelPendingHold('blur');
+    });
+
+    window.addEventListener('pagehide', forceCleanupMic);
+    window.addEventListener('beforeunload', forceCleanupMic);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden' && mic.mode === 'hold') forceCleanupMic();
+    });
+  }
+
   function bind() {
     $('#btnSend').addEventListener('click', sendAI);
+    $('#btnConfirmDrafts').addEventListener('click', confirmDrafts);
+    $('#btnCancelDraft').addEventListener('click', closeDraftPreview);
+    $('#draftOverlay').addEventListener('click', function (e) {
+      if (e.target === $('#draftOverlay')) closeDraftPreview();
+    });
+    $('#btnAssessOverview').addEventListener('click', function () { requestAssessment('overview'); });
+    $('#btnAssessArea').addEventListener('click', function () { requestAssessment('area'); });
+    setInterval(updateAssessmentStale, 1500);
 
     $('#btnMic').addEventListener('click', toggleMic);
     bindHoldMic();
@@ -1819,6 +2468,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     });
 
     $('#btnSettings').addEventListener('click', openSettings);
+    $('#cfgSttProvider').addEventListener('change', syncSttProviderUi);
     $('#btnCloseSet').addEventListener('click', closeSettings);
     $('#btnSaveCfg').addEventListener('click', saveConfig);
     $('#btnTestCfg').addEventListener('click', testConfig);
@@ -1835,7 +2485,9 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       if (e.target === $('#overlay')) closeSettings();
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') closeSettings();
+      if (e.key !== 'Escape') return;
+      if (!$('#draftOverlay').classList.contains('hidden')) closeDraftPreview();
+      else closeSettings();
     });
 
     /* 列表：点击 */
@@ -1944,13 +2596,29 @@ body.drag-active{user-select:none;-webkit-user-select:none}
 
   async function init() {
     bind();
+    var cached = window.NotepadCache
+      ? window.NotepadCache.readCache(cacheStorage())
+      : { available: true, ok: false, items: [] };
+    if (cached.available === false) {
+      state.cacheAvailable = false;
+      renderCacheBar('unavailable');
+    } else if (cached.corrupted) {
+      renderCacheBar('corrupt');
+    } else if (cached.ok && cached.items.length) {
+      state.items = cached.items;
+      state.cachedAt = cached.savedAt || '';
+      if (cached.filter) state.filter = cached.filter;
+      render();
+      syncSeg();
+      renderCacheBar('cached');
+    }
     try {
-      await load();
+      await load({ background: state.items.length > 0 });
       var saved = null;
       try { saved = localStorage.getItem('board'); } catch (e) {}
       if (saved === 'note') setBoard('note');
     } catch (err) {
-      toast('连不上本地服务：' + err.message);
+      if (!state.items.length) toast('连不上本地服务：' + err.message);
     }
   }
 
