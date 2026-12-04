@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icons/icon-192.png">
+<title>语音对话 · 职业作战指挥台</title>
+<style>
+:root{--bg:#0b1110;--panel:#111a18;--panel2:#16221f;--line:#263632;--text:#e5ece9;--sub:#91a19c;--live:#b8e986;--safe:#68d5b5;--warn:#efbd73;--danger:#ef8178;}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%;background:var(--bg)}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--text)}
+button,input,select{font:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--live);outline-offset:3px}
+.container{width:100%;max-width:980px;min-height:100dvh;margin:0 auto;padding:22px 18px 18px;display:flex;flex-direction:column;gap:14px}
+.header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:11px}
+.brand-mark{width:40px;height:40px;display:grid;place-items:center;border:1px solid #46633c;border-radius:10px;background:#1a2b20;color:var(--live)}
+.brand-mark svg{width:21px;height:21px}
+h1{font-size:21px;line-height:1.3;letter-spacing:.02em}
+.sub{margin-top:4px;color:var(--sub);font-size:13px;line-height:1.5}
+.ai-badge{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:7px 10px;border:1px solid #3b5547;border-radius:999px;color:#cce7d6;background:#14231c;font-size:12px;line-height:1.2}
+.ai-badge svg{width:13px;height:13px;flex:0 0 auto}
+.model-select select{min-height:32px;max-width:245px;border:0;outline:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.model-select select:focus-visible{outline:2px solid var(--live);outline-offset:2px;border-radius:4px}
+.model-select option{color:#e5ece9;background:#14231c}
+.services{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.service{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;color:var(--sub);font-size:12px;background:#0f1715}
+.service i{width:6px;height:6px;border-radius:50%;background:#6c7875;flex:0 0 auto}
+.service .mock-tag{font-style:normal;font-size:10px;line-height:1;padding:2px 4px;border-radius:4px;color:#1b2415;background:var(--warn)}
+.service.ok i{background:var(--safe);box-shadow:0 0 0 3px rgba(104,213,181,.1)}
+.service.mock{color:#f0d3a4;border-color:#5b4a32}
+.service.mock i{background:var(--warn);box-shadow:0 0 0 3px rgba(239,189,115,.1)}
+.service.bad{color:#f0a49e;border-color:#573a37}
+.service.bad i{background:var(--danger)}
+.speech-mode{color:var(--sub);font-size:11px;line-height:1.5}
+.chat-area{flex:1;min-height:260px;overflow-y:auto;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);scroll-behavior:smooth}
+.chat-msg{display:flex;margin-bottom:14px}
+.chat-msg.user{justify-content:flex-end}
+.chat-msg.assistant{justify-content:flex-start;flex-direction:column;align-items:flex-start}
+.chat-msg.user.interim .chat-bubble{opacity:.62;border-style:dashed}
+.chat-bubble{max-width:78%;padding:11px 14px;border-radius:12px;font-size:15px;line-height:1.65;word-break:break-word;white-space:pre-wrap}
+.chat-msg.user .chat-bubble{background:#294632;color:#f1f8f3;border:1px solid #3d634d;border-radius:12px 12px 4px 12px}
+.chat-msg.assistant .chat-bubble{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:12px 12px 12px 4px}
+.chat-bubble.streaming::after{content:"▍";margin-left:2px;color:var(--live);animation:blink 1s steps(2,start) infinite}
+.bubble-note{margin-top:7px;padding-top:7px;border-top:1px dashed var(--line);font-size:12px;line-height:1.45;color:var(--warn);white-space:normal}
+.bubble-note.error{color:var(--danger)}
+.bubble-note.warn{color:var(--warn)}
+.msg-actions{display:flex;gap:8px;margin:6px 0 0 4px}
+.msg-replay{border:1px solid var(--line);background:#101a17;color:var(--sub);border-radius:999px;padding:3px 9px;font-size:11px;cursor:pointer}
+.msg-replay:hover{color:var(--text);border-color:#5d716a}
+.controls{padding:15px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.vol-row{display:grid;grid-template-columns:auto minmax(80px,1fr) auto auto;align-items:center;gap:10px;margin-bottom:8px;color:var(--sub);font-size:12px}
+.vad-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px;color:#71827c;font-size:11px;line-height:1.5}
+.filter-info{min-height:16px;color:var(--warn);opacity:0;transition:opacity .15s}
+.filter-info.show{opacity:1}
+.vol-bar{height:7px;background:#22302c;border-radius:999px;overflow:hidden}
+.vol-fill{height:100%;width:0;background:var(--safe);border-radius:inherit;transition:width .08s linear}
+input[type=range]{width:110px;min-height:32px;accent-color:var(--live);cursor:pointer}
+.action-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{min-height:44px;padding:10px 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #3a4a46;border-radius:9px;background:#18231f;color:var(--text);font-size:14px;font-weight:650;cursor:pointer;transition:background .16s,color .16s,border-color .16s;text-decoration:none}
+.btn:hover{background:#22312b;border-color:#60736d}
+.btn svg{width:16px;height:16px}
+.btn.primary{background:var(--live);border-color:var(--live);color:#142012}
+.btn.primary:hover{background:#c9f49e;border-color:#c9f49e}
+.btn.stop{border-color:#74443f;color:#ffc0ba;background:#2c1b19}
+.btn.ghost{min-height:38px;padding:7px 13px;font-size:13px;font-weight:550}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.search-option{min-height:44px;display:inline-flex;align-items:center;gap:7px;color:var(--sub);font-size:13px;cursor:pointer}
+.search-option input{width:17px;height:17px;accent-color:var(--live);cursor:pointer}
+.state{margin-left:auto;display:flex;align-items:center;gap:7px;color:var(--sub);font-size:13px;line-height:1.5;max-width:100%}
+.state span{min-width:0}
+.state-dot{width:8px;height:8px;border-radius:50%;background:#6c7875;flex:0 0 auto}
+.state.listening .state-dot{background:var(--danger);animation:recPulse 1.2s infinite}
+.state.busy .state-dot{background:var(--warn);animation:busyPulse 1.1s infinite}
+.state.speaking .state-dot{background:var(--safe);animation:recPulse 1.2s infinite}
+.state.error{color:#f3aaa3}.state.error .state-dot{background:var(--danger)}
+.metrics-line{display:flex;gap:6px;flex-wrap:wrap;margin-top:11px;padding-top:10px;border-top:1px solid var(--line)}
+.metric{font-size:11px;color:var(--sub);background:#0f1816;border:1px solid #20302c;border-radius:999px;padding:3px 8px;white-space:nowrap}
+.metric.total{color:#d6f3bd;border-color:#405c38;background:#18261a}
+.metric.retry{color:var(--warn);border-color:#5b4a32}
+.metric.fallback{color:var(--safe);border-color:#2f574c}
+.privacy{color:var(--sub);font-size:12px;line-height:1.6}
+.privacy a{color:#b9d8c8}
+@keyframes recPulse{0%,100%{opacity:1}50%{opacity:.3}}
+@keyframes busyPulse{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes blink{0%,50%{opacity:1}51%,100%{opacity:0}}
+@media(max-width:600px){.container{padding:16px 12px 12px;gap:11px}.chat-area{padding:13px;min-height:250px}.chat-bubble{max-width:88%;font-size:14px}.vol-row{grid-template-columns:auto 1fr auto}.vol-row #volLabel{display:none}.state{width:100%;margin-left:0}.controls{padding:13px}.btn-row{width:100%}.model-select select{max-width:190px}.metrics-line{gap:5px}.metric{font-size:10px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main class="container">
+  <header class="header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg></span>
+      <div><h1>语音对话</h1><p class="sub">持续人声才识别，首句生成即播报，可随时自然打断</p></div>
+    </div>
+    <label class="ai-badge model-select"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3Z"/><path d="m18.5 15 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/></svg><select id="voiceModelSelect" aria-label="当前语音对话模型"><option value="configured">当前配置模型 · 无备用</option></select></label>
+  </header>
+
+  <div class="services" aria-label="语音服务配置状态">
+    <span class="service" id="asrService"><i></i><span>实时识别</span><em class="mock-tag" hidden>模拟</em></span>
+    <span class="service" id="llmService"><i></i><span>模型回复</span><em class="mock-tag" hidden>模拟</em></span>
+    <span class="service" id="ttsService"><i></i><span>语音播报</span><em class="mock-tag" hidden>模拟</em></span>
+    <span class="speech-mode" id="speechMode">驱动检测中…</span>
+  </div>
+
+  <section class="chat-area" id="chatArea" aria-label="对话记录" aria-live="polite"></section>
+
+  <section class="controls" aria-label="语音对话控制">
+    <div class="vol-row">
+      <span>触发阈值下限</span>
+      <div class="vol-bar" aria-hidden="true"><div class="vol-fill" id="volFill"></div></div>
+      <input type="range" id="volThreshold" min="1" max="20" value="4" step="1" aria-label="收音触发阈值下限">
+      <span id="volLabel">0.04</span>
+    </div>
+    <div class="vad-meta">
+      <span id="vadInfo">开始后自动校准底噪；短音、语气词和回声会被过滤</span>
+      <span class="filter-info" id="filterInfo" role="status" aria-live="polite"></span>
+    </div>
+    <div class="action-row">
+      <button class="btn primary" id="btnStart" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>开始对话</button>
+      <button class="btn stop" id="btnStop" type="button" hidden><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>结束</button>
+      <button class="btn ghost" id="btnMock" type="button">模拟一句</button>
+      <button class="btn ghost" id="btnReplay" type="button" disabled>重播上一条</button>
+      <label class="search-option"><input type="checkbox" id="searchToggle" checked>联网搜索</label>
+      <a class="btn ghost" href="./demo.html" target="_blank" rel="noopener">独立演示页</a>
+      <span class="state" id="vcState" role="status"><i class="state-dot"></i><span>准备就绪</span></span>
+    </div>
+    <div class="metrics-line" id="metricsLine" hidden aria-label="最近一轮首音链路耗时"></div>
+  </section>
+  <p class="privacy">开始后浏览器会请求麦克风权限。语音、识别文本和对话内容会发送到本站服务端，再转发至语音云及配置的模型接口。无密钥的本地/评测环境会启用明确标注的模拟驱动；可直接打开 <a href="./demo.html">demo.html</a> 体验状态机与打断逻辑。</p>
+</main>
+<script src="./voice-app.js?v=20261121-voice-3"></script>
+</body>
+</html>

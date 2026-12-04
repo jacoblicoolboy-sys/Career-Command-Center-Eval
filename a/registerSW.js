@@ -1,0 +1,1 @@
+if('serviceWorker' in navigator) {window.addEventListener('load', () => {navigator.serviceWorker.register('/Career-Command-Center-Eval/a/sw.js', { scope: '/Career-Command-Center-Eval/a/' })})}

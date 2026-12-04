@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>二轮迭代统一 Demo · 进度看板 / 记事本 / 机会检索 / 贷款统计</title>
+<style>
+:root{--bg:#0b1110;--panel:#111a18;--panel2:#16221f;--line:#263632;--text:#e5ece9;--sub:#91a19c;--live:#b8e986;--safe:#68d5b5;--warn:#efbd73;--danger:#ef8178;--blue:#8ecae6;--paper:#f5f6f3;--ink:#1c2b2a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:radial-gradient(circle at 15% 0,#16241f,#0b1110 45%);color:var(--text);line-height:1.55}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 18px 50px}
+header h1{font-size:24px;letter-spacing:.01em}
+header p{color:var(--sub);font-size:13px;margin-top:7px;max-width:850px}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.badge{border:1px solid #3b5547;background:#14231c;color:#cce7d6;border-radius:999px;padding:5px 10px;font-size:12px}
+.badge.warn{border-color:#5b4a32;background:#241d13;color:#f0d3a4}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 16px}
+.tab-btn{border:1px solid var(--line);background:#101917;color:var(--sub);border-radius:10px;padding:9px 14px;font-size:13px;font-weight:650}
+.tab-btn.active{background:var(--live);border-color:var(--live);color:#142012}
+.panel{display:none;border:1px solid var(--line);background:rgba(17,26,24,.95);border-radius:16px;padding:20px}
+.panel.active{display:block}
+.grid2{display:grid;grid-template-columns:1.05fr .95fr;gap:16px}
+.card{border:1px solid var(--line);background:var(--panel2);border-radius:12px;padding:15px}
+.card h3{font-size:15px;margin-bottom:10px}
+.muted{color:var(--sub);font-size:12px}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.spread{justify-content:space-between}
+.btn{min-height:38px;border:1px solid #3a4a46;border-radius:9px;background:#18231f;color:var(--text);padding:8px 14px;font-size:13px;font-weight:650;display:inline-flex;align-items:center;gap:7px}
+.btn:hover{background:#22312b;border-color:#60736d}
+.btn.primary{background:var(--live);border-color:var(--live);color:#142012}
+.btn.safe{background:var(--safe);border-color:var(--safe);color:#0c241f}
+.btn.warn{border-color:#745637;color:#f4d6a4;background:#2a2115}
+.btn.danger{border-color:#74443f;color:#ffc0ba;background:#2c1b19}
+.btn.small{min-height:32px;padding:5px 10px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.pill{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:11px;color:var(--sub)}
+.pill.ok{color:#cdeff0;border-color:#2f574c;background:#10231f}
+.pill.done{color:#17332b;background:var(--safe);border-color:var(--safe);font-weight:700}
+.pill.archive{color:#f0d3a4;border-color:#5b4a32;background:#241d13}
+.project{border:1px solid var(--line);background:#101a18;border-radius:12px;padding:14px;margin-bottom:11px}
+.project.done{opacity:.82;border-style:dashed}
+.project h4{font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.project p{color:var(--sub);font-size:12px;margin:5px 0 10px}
+.bar{height:7px;background:#22302c;border-radius:99px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--live);border-radius:inherit}
+.mod{border-top:1px dashed var(--line);padding-top:9px;margin-top:9px;font-size:12px;color:#c7d4cf}
+.filter{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.filter button{border:0;background:#0e1715;color:var(--sub);padding:8px 13px;font-size:12px}
+.filter button.on{background:#1d3027;color:var(--live)}
+.modal-mask{position:fixed;inset:0;background:rgba(3,8,7,.72);display:none;align-items:center;justify-content:center;padding:18px;z-index:50}
+.modal-mask.show{display:flex}
+.modal{width:min(760px,100%);max-height:88vh;overflow:auto;background:var(--panel);border:1px solid #3a4a46;border-radius:16px;padding:20px}
+.modal h3{font-size:18px;margin-bottom:12px}
+label.fld{display:block;margin:10px 0;font-size:12px;color:var(--sub)}
+input[type=text],textarea,select{width:100%;margin-top:5px;border:1px solid var(--line);background:#0d1513;color:var(--text);border-radius:8px;padding:9px 10px;font-size:13px}
+textarea{min-height:86px;resize:vertical;line-height:1.6}
+input[type=range]{width:100%;accent-color:var(--live)}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.module-edit{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;background:#0e1715}
+.log{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;line-height:1.7;background:#0a110f;border:1px solid var(--line);border-radius:10px;padding:10px;height:210px;overflow:auto;color:#b9c8c2}
+.log .t{color:#63756f;margin-right:7px}.log .ok{color:var(--safe)}.log .warn{color:var(--warn)}.log .bad{color:var(--danger)}.log .info{color:var(--blue)}
+.hold-btn{width:100%;min-height:58px;border-radius:13px;border:1px solid #3a4a46;background:#18231f;color:var(--text);font-weight:700;font-size:15px;touch-action:none;user-select:none}
+.hold-btn.rec{border-color:#e8b8aa;background:#3a211d;color:#ffd4cc}.hold-btn.cancel{background:#a93d28;border-color:#a93d28;color:#fff}
+.note-card{border:1px solid var(--line);background:#101a18;border-radius:12px;padding:13px 14px;margin-top:11px}
+.note-title{font-weight:700;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tag-health{font-size:11px;color:#a43d5b;background:#fceef3;border:1px solid #efccd8;border-radius:99px;padding:1px 8px}
+.note-body{white-space:pre-wrap;color:#b9c8c2;font-size:13px;line-height:1.7;margin-top:7px}
+.origin-label{font-size:11px;color:var(--safe);margin-top:9px}
+.chips-removed{border:1px dashed #42534d;border-radius:10px;padding:12px;color:#71827c;font-size:12px;text-align:center;margin:10px 0}
+.browser{border:1px solid #d8d2c6;border-radius:12px;overflow:hidden;background:#fff;color:#1f2937}
+.browser-bar{background:#eee9df;padding:9px 12px;font:12px ui-monospace,Menlo,monospace;color:#6b6256;display:flex;gap:8px;align-items:center}
+.dot3{width:9px;height:9px;border-radius:50%;background:#d3cbbc}.viewport{min-height:230px;padding:18px}
+.job-row{display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid #eee7db;padding:12px 4px}
+.job-title{font-weight:700;color:#1f2937}.job-city{font-size:12px;color:#78716c}.apply{border:1px solid #bd3d2b;color:#bd3d2b;background:#fff;border-radius:7px;padding:5px 10px;font-size:12px}
+.skeleton{color:#a8a29e;padding:30px 0;text-align:center}
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.kpi{background:#f7f4ed;border:1px solid #e5ded2;border-radius:10px;padding:12px;color:#1c2b2a}
+.kpi b{display:block;font-size:20px;margin-top:4px}.kpi span{font-size:11px;color:#78716c}
+.loan-nav{background:#101a18;border:1px solid var(--line);border-radius:12px;padding:12px;width:190px;flex:0 0 auto}
+.loan-nav .item{padding:9px 10px;border-radius:8px;color:var(--sub);font-size:13px}.loan-nav .active{background:#1d3027;color:var(--live)}
+.loan-shell{display:flex;gap:14px;align-items:stretch;transition:max-width .25s;margin:0 auto}.loan-shell.mobile{max-width:390px;flex-direction:column}.loan-shell.mobile .loan-nav{width:100%;display:flex;gap:6px;overflow:auto}
+.db{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;background:#0a110f;border:1px solid var(--line);border-radius:10px;padding:12px;white-space:pre-wrap;color:#b9c8c2;max-height:230px;overflow:auto}
+.sync{font-size:12px;color:var(--sub);display:inline-flex;gap:6px;align-items:center}.sync i{width:7px;height:7px;border-radius:50%;background:var(--safe)}
+.sync.saving i{background:var(--warn);animation:pulse 1s infinite}.sync.error i{background:var(--danger)}
+@keyframes pulse{50%{opacity:.35}}
+.footer-links{margin-top:18px;font-size:12px;color:var(--sub);display:flex;gap:16px;flex-wrap:wrap}
+.footer-links a{color:var(--safe);text-decoration:none}
+.hint{font-size:11px;color:#71827c;margin-top:7px}
+@media(max-width:860px){.grid2,.form-grid{grid-template-columns:1fr}.kpi-grid{grid-template-columns:repeat(2,1fr)}.wrap{padding:18px 12px 40px}.panel{padding:15px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>二轮迭代统一可交互 Demo</h1>
+    <p>覆盖项目进度看板语音录入与归档、记事本预置清理/语音标题/上滑取消、机会检索动态渲染修复、贷款统计合入与持久化。全部为浏览器内模拟数据，不请求真实 API、不写真实数据库。</p>
+    <div class="badges">
+      <span class="badge">单文件 Demo</span>
+      <span class="badge warn">模拟 AI / STT / MySQL</span>
+      <span class="badge">对应分支：feat/voice-dialogue-latency-vad（保持首轮改动）</span>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Demo 模块">
+    <button class="tab-btn active" data-tab="progress">① 进度看板语音/归档</button>
+    <button class="tab-btn" data-tab="notepad">② 记事本语音整理</button>
+    <button class="tab-btn" data-tab="jobs">③ 机会检索动态页修复</button>
+    <button class="tab-btn" data-tab="loan">④ 贷款统计合入</button>
+  </nav>
+
+  <!-- ========== 进度看板 ========== -->
+  <section class="panel active" id="panel-progress">
+    <div class="grid2">
+      <div>
+        <div class="row spread">
+          <div class="filter" id="projectFilter">
+            <button class="on" data-view="active">进行中 <b id="activeCount">0</b></button>
+            <button data-view="archived">已完成归档 <b id="archivedCount">0</b></button>
+          </div>
+          <button class="btn primary small" id="openVoiceProject"><span>🎤</span> 语音录入项目</button>
+        </div>
+        <div id="projectList" style="margin-top:14px"></div>
+      </div>
+      <div class="card">
+        <h3>本轮机制</h3>
+        <p class="muted">录音复用记事本 <code>/api/stt</code>，转写文本发送到扩展后的 <code>POST /api/ai</code>（<code>scene=progress-project</code>）生成项目草稿；AI 不直接落库，用户在弹窗中确认/修改后才走原有 tRPC <code>progressBoard.save</code> 云端同步。</p>
+        <div class="log" id="progressLog" style="height:260px;margin-top:12px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 记事本 ========== -->
+  <section class="panel" id="panel-notepad">
+    <div class="grid2">
+      <div class="card">
+        <div class="row spread">
+          <div class="filter" id="noteTabs">
+            <button class="on" data-board="note">记录</button>
+            <button data-board="todo">待办</button>
+          </div>
+          <span class="pill ok">健康标签保留</span>
+        </div>
+        <div class="chips-removed">原“明早九点去银行 / 周五晚上对接口 / 寄合同”推荐 chips 已全部移除；空状态与输入框示例也改为中性提示。</div>
+        <textarea id="noteInput" placeholder="按住下方按钮说话；转写原文会保留在记录正文中"></textarea>
+        <div style="margin:11px 0">
+          <button class="hold-btn" id="holdMic">🎤 按住说话<br><span style="font-size:12px;font-weight:400">松手转写 · 上滑取消</span></button>
+        </div>
+        <div class="row">
+          <button class="btn small" id="simHold">模拟正常说话</button>
+          <button class="btn warn small" id="simCancel">模拟上滑取消</button>
+          <span class="muted">也可真实按住按钮向上拖动 56px</span>
+        </div>
+        <div id="noteList"></div>
+      </div>
+      <div class="card">
+        <h3>状态与事件</h3>
+        <p class="muted">取消时丢弃录音块、不请求 <code>/api/stt</code>、不生成记录，并复位按钮/录音状态。正常完成后 AI 生成概括标题，正文保留转写原文。</p>
+        <div class="log" id="noteLog" style="height:390px;margin-top:12px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 机会检索 ========== -->
+  <section class="panel" id="panel-jobs">
+    <div class="grid2">
+      <div>
+        <div class="row" style="margin-bottom:11px">
+          <input type="text" id="jobCompany" value="京东类 SPA 招聘页（本地模拟）" style="flex:1;min-width:220px">
+          <input type="text" id="jobKeyword" value="产品经理" style="width:150px">
+        </div>
+        <div class="row" style="margin-bottom:12px">
+          <button class="btn" id="runBefore">复现修复前</button>
+          <button class="btn primary" id="runAfter">运行修复后</button>
+          <label class="muted"><input type="checkbox" id="failGateway"> 模拟网关 502/非 JSON</label>
+        </div>
+        <div class="browser">
+          <div class="browser-bar"><span class="dot3"></span><span class="dot3"></span><span class="dot3"></span><span id="browserUrl">https://example.com/zhaopin/job_info_list</span></div>
+          <div class="viewport" id="jobViewport"><div class="skeleton">岗位容器为空，等待 JavaScript 请求 XHR…</div></div>
+        </div>
+        <div id="jobError" style="display:none;margin-top:12px" class="card danger-box"></div>
+      </div>
+      <div class="card">
+        <h3>抓取/诊断日志</h3>
+        <div class="log" id="jobsLog" style="height:430px"></div>
+        <p class="hint">本地 Vitest 动态页面用例使用 Node HTTP 服务复现“空容器 + XHR + 非锚点行”，并启动真实 Chromium 验证；真实招聘站点结构会变化，需线上 smoke。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 贷款统计 ========== -->
+  <section class="panel" id="panel-loan">
+    <div class="row spread" style="margin-bottom:13px">
+      <div class="row">
+        <span class="pill ok">导航：贷款统计</span>
+        <span class="pill">路由：#loanStatistics</span>
+      </div>
+      <div class="row">
+        <button class="btn small" id="toggleMobile">切换手机视口</button>
+        <button class="btn small" id="reloadDb">模拟换设备读取</button>
+      </div>
+    </div>
+    <div class="loan-shell" id="loanShell">
+      <aside class="loan-nav">
+        <div class="item">记事本</div><div class="item">项目进度看板</div><div class="item">机会检索</div>
+        <div class="item active">贷款统计</div><div class="item">语音对话</div>
+      </aside>
+      <div style="flex:1;min-width:0">
+        <div class="kpi-grid">
+          <div class="kpi"><span>剩余待还</span><b>¥82,441</b></div>
+          <div class="kpi"><span>本期应还</span><b>¥1,148</b></div>
+          <div class="kpi"><span>需要还笔数</span><b>3</b></div>
+          <div class="kpi"><span>可借置换</span><b>1</b></div>
+        </div>
+        <div class="card" style="background:#f7f4ed;color:#1c2b2a;border-color:#e5ded2">
+          <h3 style="color:#1c2b2a">机构B信用贷方案（偏好实时重算）</h3>
+          <div class="row">
+            <label><input type="radio" name="scheme" value="12"> 12 期</label>
+            <label><input type="radio" name="scheme" value="18" checked> 18 期（默认）</label>
+            <span class="sync" id="loanSync"><i></i><span id="loanSyncText">已从云端读取</span></span>
+          </div>
+          <p class="muted" style="color:#6b6256;margin-top:8px">原贷款可视化平台 UI、六个页面、图表与 102 项断言能力原样保留在 <code>public/projects/loan-statistics/</code>；本 Demo 仅演示工作台导航与持久化协议。</p>
+        </div>
+        <div class="grid2" style="margin-top:13px">
+          <div class="db" id="loanDb"></div>
+          <div class="card">
+            <h3>持久化链路</h3>
+            <p class="muted">真实环境：静态模块 <code>localStorage.loan-ledger-prefs-v1</code> → 同域集成壳轮询 → <code>PUT /api/loan-statistics/state</code> → 原生 SQL upsert 到 <code>loan_statistics_state(id=1, state JSON)</code>。</p>
+            <div class="log" id="loanLog" style="height:190px;margin-top:10px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer-links">
+    <a href="../notepad/index.html" target="_blank" rel="noreferrer">打开真实记事本页 ↗</a>
+    <a href="../loan-statistics/index.html" target="_blank" rel="noreferrer">打开真实贷款统计模块 ↗</a>
+    <a href="../voice-dialogue/demo.html" target="_blank" rel="noreferrer">首轮语音 Demo ↗</a>
+    <span>进度看板 / Jobs 为 React 板块：请在工作台 <code>npm run dev</code> 中体验真实接口与云同步。</span>
+  </div>
+</div>
+
+<!-- 项目语音录入弹窗 -->
+<div class="modal-mask" id="voiceModal">
+  <div class="modal">
+    <h3>🎤 语音录入项目（模拟 /api/stt + /api/ai）</h3>
+    <div id="voiceStepRecord">
+      <div class="row" style="margin:12px 0">
+        <button class="btn primary" id="mockRecordBtn">开始模拟录音</button>
+        <span class="muted" id="recordTimer">00:00</span>
+      </div>
+      <label class="fld">转写文本（可编辑）
+        <textarea id="voiceTranscript">新增一个智能面试题库项目，目前题库模块开发中，进度百分之六十，备注需要在月底前完成标签筛选；测试模块下周开始。</textarea>
+      </label>
+      <div class="row spread" style="margin-top:10px">
+        <span class="muted">不会直接保存；AI 生成草稿后仍可修改。</span>
+        <button class="btn safe" id="generateDraft">生成结构化草稿</button>
+      </div>
+      <div class="log" id="voiceLog" style="height:120px;margin-top:12px"></div>
+    </div>
+    <div id="voiceStepDraft" style="display:none">
+      <div class="form-grid">
+        <label class="fld">项目名称<input type="text" id="dfName"></label>
+        <label class="fld">项目描述<input type="text" id="dfDesc"></label>
+      </div>
+      <div class="module-edit">
+        <div class="form-grid">
+          <label class="fld">模块名称<input type="text" id="dfModName"></label>
+          <label class="fld">状态
+            <select id="dfStatus"><option value="todo">待启动</option><option value="developing">开发中</option><option value="testing">测试中</option><option value="done">已完成</option><option value="paused">暂停</option></select>
+          </label>
+        </div>
+        <label class="fld">进度 <b id="dfProgressVal">60%</b><input type="range" id="dfProgress" min="0" max="100" value="60"></label>
+        <label class="fld">当前目标 / 备注<textarea id="dfRemark"></textarea></label>
+      </div>
+      <div class="row spread">
+        <button class="btn ghost" id="backToTranscript">返回修改文本</button>
+        <div class="row">
+          <button class="btn" id="cancelVoice">取消</button>
+          <button class="btn primary" id="confirmProject">确认保存到看板</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(s, root){ return (root||document).querySelector(s); };
+  var $$ = function(s, root){ return Array.prototype.slice.call((root||document).querySelectorAll(s)); };
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];}); }
+  function nowTime(){ var d=new Date(); return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)+":"+("0"+d.getSeconds()).slice(-2); }
+  function log(id, msg, cls){ var box=$("#"+id); if(!box) return; var line=document.createElement("div"); line.innerHTML='<span class="t">'+nowTime()+'</span><span class="'+(cls||"")+'">'+esc(msg)+'</span>'; box.appendChild(line); box.scrollTop=box.scrollHeight; }
+
+  // Tabs
+  $$(".tab-btn").forEach(function(btn){ btn.addEventListener("click", function(){
+    $$(".tab-btn").forEach(function(b){b.classList.toggle("active", b===btn);});
+    $$(".panel").forEach(function(p){p.classList.toggle("active", p.id==="panel-"+btn.dataset.tab);});
+  });});
+
+  /* ---------------- 进度看板 ---------------- */
+  var projects = [
+    {id:"p1", name:"求职助手看板", desc:"岗位聚合、动态页解析与投递进度", status:"active", completedAt:"", modules:[{name:"岗位聚合",status:"developing",progress:40,remark:"动态招聘页 XHR/卡片兜底"}]},
+    {id:"p2", name:"个人网站首版", desc:"12 个板块与云端同步", status:"completed", completedAt:"2026-11-18T10:30", modules:[{name:"全部板块",status:"done",progress:100,remark:"已验收归档"}]}
+  ];
+  var projectView = "active";
+  function avg(p){ return p.modules.length ? Math.round(p.modules.reduce(function(s,m){return s+(+m.progress||0);},0)/p.modules.length) : 0; }
+  function renderProjects(){
+    var active=projects.filter(function(p){return p.status!=="completed";});
+    var archived=projects.filter(function(p){return p.status==="completed";});
+    $("#activeCount").textContent=active.length; $("#archivedCount").textContent=archived.length;
+    $$("#projectFilter button").forEach(function(b){b.classList.toggle("on", b.dataset.view===projectView);});
+    var list = projectView==="active" ? active : archived;
+    $("#projectList").innerHTML = list.length ? list.map(function(p){
+      var m=p.modules[0]||{status:"todo",progress:0,remark:""};
+      var statusLabel={todo:"待启动",developing:"开发中",testing:"测试中",done:"已完成",paused:"暂停"}[m.status]||"待启动";
+      return '<article class="project '+(p.status==="completed"?"done":"")+'" data-id="'+p.id+'">'
+        +'<h4>'+esc(p.name)+(p.status==="completed"?'<span class="pill archive">已归档</span>':'<span class="pill ok">进行中</span>')+'</h4>'
+        +'<p>'+esc(p.desc||"")+'</p>'
+        +'<div class="row spread"><span class="muted">模块：'+esc(m.name)+' · '+statusLabel+' · '+avg(p)+'%</span>'
+        +(p.status==="completed"
+          ? '<button class="btn small" data-act="restore" data-id="'+p.id+'">↩ 恢复进行中</button>'
+          : '<button class="btn safe small" data-act="complete" data-id="'+p.id+'">✓ 完成并归档</button>')
+        +'</div>'
+        +'<div class="bar"><i style="width:'+avg(p)+'%"></i></div>'
+        +(m.remark?'<div class="mod">备注：'+esc(m.remark)+'</div>':'')
+        +(p.completedAt?'<div class="hint">完成时间：'+esc(new Date(p.completedAt).toLocaleString("zh-CN"))+'</div>':'')
+        +'</article>';
+    }).join("") : '<div class="chips-removed">'+(projectView==="archived"?"还没有已完成归档项目":"暂无进行中项目，可点右上角语音录入")+'</div>';
+  }
+  $("#projectFilter").addEventListener("click", function(e){ var b=e.target.closest("button[data-view]"); if(!b)return; projectView=b.dataset.view; renderProjects(); });
+  $("#projectList").addEventListener("click", function(e){
+    var btn=e.target.closest("button[data-act]"); if(!btn) return;
+    var p=projects.find(function(x){return x.id===btn.dataset.id;}); if(!p) return;
+    if(btn.dataset.act==="complete"){ p.status="completed"; p.completedAt=new Date().toISOString(); projectView="archived"; log("progressLog","项目「"+p.name+"」已标记完成并归档；仍保留在云端 JSON，可筛选查看。","ok"); }
+    else { p.status="active"; p.completedAt=""; projectView="active"; log("progressLog","项目「"+p.name+"」已恢复为进行中。","info"); }
+    renderProjects();
+  });
+  renderProjects();
+  log("progressLog","看板初始化：旧数据缺少 status/completedAt 时按 active 兼容；保存仍走 progressBoard.save。","info");
+
+  // Voice project modal
+  var modal=$("#voiceModal"), recordTimer=null, seconds=0, recording=false, draft=null;
+  function openModal(){ modal.classList.add("show"); $("#voiceStepRecord").style.display=""; $("#voiceStepDraft").style.display="none"; }
+  function closeModal(){ modal.classList.remove("show"); stopMockRec(false); }
+  $("#openVoiceProject").onclick=function(){ openModal(); log("progressLog","打开语音录入：先 /api/stt，再 /api/ai scene=progress-project。","info"); };
+  $("#cancelVoice").onclick=closeModal;
+  modal.addEventListener("click",function(e){if(e.target===modal) closeModal();});
+  function stopMockRec(cancel){ recording=false; clearInterval(recordTimer); $("#mockRecordBtn").textContent="开始模拟录音"; if(cancel) log("voiceLog","录音已取消（Demo）。","warn"); }
+  $("#mockRecordBtn").onclick=function(){
+    if(recording){ stopMockRec(false); return; }
+    recording=true; seconds=0; $("#recordTimer").textContent="00:00"; $("#mockRecordBtn").textContent="停止录音";
+    log("voiceLog","模拟麦克风录音中…（真实环境调用 MediaRecorder）","info");
+    recordTimer=setInterval(function(){ seconds++; $("#recordTimer").textContent="00:"+("0"+seconds).slice(-2); if(seconds>=3){ stopMockRec(false); log("voiceLog","录音结束，已填入可编辑转写文本。","ok"); } },1000);
+  };
+  $("#generateDraft").onclick=function(){
+    var text=$("#voiceTranscript").value.trim(); if(!text){ log("voiceLog","转写文本为空。","bad"); return; }
+    this.disabled=true; this.textContent="AI 解析中…";
+    log("progressLog","POST /api/ai {scene:'progress-project'} → 结构化草稿（不写记事本 items）","info");
+    setTimeout(function(){
+      $("#dfName").value="智能面试题库"; $("#dfDesc").value="题库、标签筛选与测试模块推进";
+      $("#dfModName").value="题库模块"; $("#dfStatus").value="developing"; $("#dfProgress").value=60; $("#dfProgressVal").textContent="60%";
+      $("#dfRemark").value="月底前完成标签筛选；测试模块下周开始。";
+      $("#voiceStepRecord").style.display="none"; $("#voiceStepDraft").style.display="block";
+      $("#generateDraft").disabled=false; $("#generateDraft").textContent="生成结构化草稿";
+      log("voiceLog","草稿已生成：名称/状态/进度/备注均可修改。","ok");
+    },850);
+  };
+  $("#dfProgress").oninput=function(){ $("#dfProgressVal").textContent=this.value+"%"; };
+  $("#backToTranscript").onclick=function(){ $("#voiceStepDraft").style.display="none"; $("#voiceStepRecord").style.display="block"; };
+  $("#confirmProject").onclick=function(){
+    var name=$("#dfName").value.trim()||"语音录入项目";
+    var mod={name:$("#dfModName").value.trim()||"整体进展",status:$("#dfStatus").value,progress:Number($("#dfProgress").value),remark:$("#dfRemark").value.trim()};
+    projects.push({id:"p"+Date.now(),name:name,desc:$("#dfDesc").value.trim(),status:"active",completedAt:"",modules:[mod]});
+    projectView="active"; renderProjects(); closeModal();
+    log("progressLog","用户确认草稿，已生成项目 ID 并调用 progressBoard.save；云端单行 JSON 同步完成。","ok");
+  };
+
+  /* ---------------- 记事本 ---------------- */
+  var notes=[], noteBoard="note";
+  function renderNotes(){
+    $("#noteList").innerHTML = notes.length ? notes.map(function(n){
+      return '<article class="note-card"><div class="note-title">'+esc(n.title)+(n.health?'<span class="tag-health">健康</span>':'')+'</div>'
+        +'<div class="note-body">'+esc(n.body)+'</div><div class="origin-label">转写原文已保留 · '+esc(n.at)+'</div></article>';
+    }).join("") : '<div class="chips-removed">'+(noteBoard==="note"?"还没有记录，按住下方按钮说一段":"待办列表为空；推荐示例不会再出现")+'</div>';
+  }
+  $$("#noteTabs button").forEach(function(b){b.onclick=function(){ noteBoard=b.dataset.board; $$("#noteTabs button").forEach(x=>x.classList.toggle("on",x===b)); renderNotes(); };});
+  renderNotes(); log("noteLog","记事本初始化：服务端 seed 为空；前端推荐 chips 已删除，导入接口增加指纹过滤。","info");
+
+  var hold={active:false,startY:0,armed:false,timer:null,sec:0};
+  var holdBtn=$("#holdMic");
+  function holdUI(mode){
+    holdBtn.classList.toggle("rec", mode==="rec"); holdBtn.classList.toggle("cancel", mode==="cancel");
+    holdBtn.innerHTML = mode==="cancel" ? "松开取消<div style='font-size:12px;font-weight:400'>不会生成记录</div>"
+      : mode==="rec" ? "● 正在录音 "+hold.sec+"s<div style='font-size:12px;font-weight:400'>上滑取消</div>"
+      : "🎤 按住说话<div style='font-size:12px;font-weight:400'>松手转写 · 上滑取消</div>";
+  }
+  function holdStart(clientY){ hold.active=true; hold.armed=false; hold.startY=clientY||0; hold.sec=0; holdUI("rec"); clearInterval(hold.timer); hold.timer=setInterval(function(){hold.sec++; if(!hold.armed) holdUI("rec");},1000); log("noteLog","录音开始（MediaRecorder）。","info"); }
+  function holdMove(clientY){ if(!hold.active)return; var armed=(hold.startY-(clientY||hold.startY))>56; if(armed!==hold.armed){ hold.armed=armed; holdUI(armed?"cancel":"rec"); log("noteLog", armed?"上滑超过阈值：松开将取消。":"回到录音区域：松手正常转写。", armed?"warn":"info"); } }
+  function holdEnd(cancel){
+    clearInterval(hold.timer); hold.timer=null;
+    var isCancel=cancel||hold.armed; hold.active=false; hold.armed=false; hold.startY=0;
+    holdBtn.classList.remove("rec","cancel"); holdUI("idle");
+    if(isCancel){ log("noteLog","已取消：音频块丢弃，未调用 /api/stt，未生成记录，录音状态已复位。","bad"); return; }
+    log("noteLog","松手结束录音，调用 /api/stt…","info");
+    setTimeout(createVoiceNote,650);
+  }
+  holdBtn.addEventListener("pointerdown",function(e){e.preventDefault(); try{holdBtn.setPointerCapture(e.pointerId);}catch(_){} holdStart(e.clientY);});
+  holdBtn.addEventListener("pointermove",function(e){ if(hold.active) {e.preventDefault(); holdMove(e.clientY);} });
+  holdBtn.addEventListener("pointerup",function(e){ if(hold.active){e.preventDefault(); holdEnd(false);} });
+  holdBtn.addEventListener("pointercancel",function(){ if(hold.active) holdEnd(true); });
+  $("#simHold").onclick=function(){ holdStart(300); setTimeout(function(){holdMove(300);},100); setTimeout(function(){holdEnd(false);},900); };
+  $("#simCancel").onclick=function(){ holdStart(300); setTimeout(function(){holdMove(180);},120); setTimeout(function(){holdEnd(true);},700); };
+  function createVoiceNote(){
+    var transcript="今天体检血压复查结果正常，医生建议继续保持规律运动和低盐饮食，下周再记录一次晨起血压。";
+    log("noteLog","STT 返回原文；记录板块请求 /api/ai/record-title 生成标题…","info");
+    setTimeout(function(){
+      var title="体检复查正常与健康建议";
+      notes.unshift({title:title,body:transcript,health:/体检|血压|运动|饮食|医院/.test(transcript),at:new Date().toLocaleString("zh-CN")});
+      renderNotes();
+      log("noteLog","标题已生成：「"+title+"」；正文保存转写原文，健康标签由现有规则保留。","ok");
+    },750);
+  }
+
+  /* ---------------- Jobs ---------------- */
+  var jobsRunning=false;
+  function jobsLog(msg,cls){ log("jobsLog",msg,cls); }
+  function renderJobRows(){
+    $("#jobViewport").innerHTML = [
+      {t:"高级产品经理",c:"北京",id:"J1001"},{t:"产品经理（平台方向）",c:"上海",id:"J1002"}
+    ].map(function(j){return '<div class="job-row"><div><div class="job-title">'+esc(j.t)+'</div><div class="job-city">'+esc(j.c)+' · 岗位ID '+esc(j.id)+'</div></div><button class="apply">申请</button></div>';}).join("");
+  }
+  function runJobs(fixed){
+    if(jobsRunning) return; jobsRunning=true;
+    $("#jobError").style.display="none"; $("#jobsLog").innerHTML="";
+    $("#jobViewport").innerHTML='<div class="skeleton">岗位容器为空，等待 JavaScript 请求 XHR…</div>';
+    jobsLog("GET /zhaopin/job_info_list → 静态 HTML：.table-main 为空。","info");
+    if($("#failGateway").checked){
+      setTimeout(function(){
+        jobsRunning=false;
+        $("#jobError").style.display="block";
+        $("#jobError").innerHTML='<div class="row spread"><span>服务端返回了非 JSON 响应（HTTP 502），可能是网关超时或官网拦截页。</span><button class="btn small danger" id="retryJobs">重试当前检索</button></div>';
+        $("#retryJobs").onclick=function(){ $("#failGateway").checked=false; runJobs(true); };
+        jobsLog("网关返回 HTML 错误页；前端安全解析 JSON 失败，显示明确错误与重试按钮。","bad");
+      },650);
+      return;
+    }
+    setTimeout(function(){
+      jobsLog("旧逻辑：只扫描 a[href] 且锚文本包含关键词；本页岗位行是 span + button，0 个链接。","warn");
+      if(!fixed){
+        setTimeout(function(){
+          jobsRunning=false;
+          $("#jobViewport").innerHTML='<div class="skeleton">浏览器虽渲染出岗位，但旧解析器仍只找 a[href]，结果为 0。</div>';
+          jobsLog("renderPageHtml 等待 networkidle + 600ms；未拦截 XHR，也无卡片选择器兜底。","warn");
+          jobsLog("结果：status=no-exact-matches，parser=静态网页，total=0（本地复现）。","bad");
+        },800);
+      } else {
+        jobsLog("渲染层捕获 XHR：POST /web/job/list → 2 条 JSON；等待岗位选择器并滚动触发懒加载。","ok");
+        setTimeout(function(){
+          renderJobRows();
+          jobsLog("通用提取器识别 positionNameOpen/positionId/workCity/workContent；DOM 卡片兜底同时命中 .job-row[data-position-id]。","ok");
+          jobsLog("结果：parser=XHR 岗位数据，total=2，status=ok；诊断 XHR 1、选择器命中=true。","ok");
+          jobsRunning=false;
+        },900);
+      }
+    },800);
+  }
+  $("#runBefore").onclick=function(){ runJobs(false); };
+  $("#runAfter").onclick=function(){ runJobs(true); };
+
+  /* ---------------- Loan ---------------- */
+  var DB_KEY="round2-loan-statistics-db";
+  var loanDb={id:1,state:{version:1,storage:{"loan-ledger-prefs-v1":JSON.stringify({scheme:"18",ezFirstMonth:"2026-12"})}},updatedAt:new Date().toISOString()};
+  try { var saved=localStorage.getItem(DB_KEY); if(saved) loanDb=JSON.parse(saved); } catch(e){}
+  function renderLoan(){
+    var prefs={scheme:"18"};
+    try{ prefs=Object.assign(prefs,JSON.parse(loanDb.state.storage["loan-ledger-prefs-v1"]||"{}")); }catch(e){}
+    $$('input[name=scheme]').forEach(r=>r.checked=(r.value===String(prefs.scheme)));
+    $("#loanDb").textContent=JSON.stringify(loanDb,null,2);
+  }
+  function saveLoan(source){
+    var scheme=$('input[name=scheme]:checked')?.value || "18";
+    loanDb.state.storage["loan-ledger-prefs-v1"]=JSON.stringify({scheme:scheme,ezFirstMonth:"2026-12"});
+    loanDb.updatedAt=new Date().toISOString();
+    try{ localStorage.setItem(DB_KEY,JSON.stringify(loanDb)); }catch(e){}
+    $("#loanSync").className="sync saving"; $("#loanSyncText").textContent="保存中…";
+    log("loanLog",(source||"偏好变更")+" → PUT /api/loan-statistics/state → UPSERT id=1","info");
+    setTimeout(function(){
+      renderLoan(); $("#loanSync").className="sync ok"; $("#loanSyncText").textContent="已同步到 MySQL 单行 JSON（Demo 用 localStorage 模拟）";
+      log("loanLog","保存成功：loan_statistics_state.state.storage 已更新。","ok");
+    },520);
+  }
+  $$('input[name=scheme]').forEach(r=>r.addEventListener("change",function(){ saveLoan("切换 "+this.value+" 期方案"); }));
+  $("#reloadDb").onclick=function(){
+    try{ var raw=localStorage.getItem(DB_KEY); if(raw) loanDb=JSON.parse(raw); }catch(e){}
+    renderLoan(); $("#loanSync").className="sync"; $("#loanSyncText").textContent="已从云端读取（模拟换设备）";
+    log("loanLog","重新 GET /api/loan-statistics/state 并写入 localStorage 偏好，原贷款模块按原 UI 渲染。","info");
+  };
+  $("#toggleMobile").onclick=function(){ $("#loanShell").classList.toggle("mobile"); };
+  renderLoan(); log("loanLog","贷款模块原样放在 public/projects/loan-statistics/；集成壳负责云状态同步。","info");
+})();
+</script>
+</body>
+</html>
