@@ -517,6 +517,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     open: new Set(),
     editing: null,
     fresh: new Set(),
+    mutationSeq: 0,
     loadGuard: window.NotepadCache ? window.NotepadCache.createRequestGuard() : { next: function () { return 1; }, isLatest: function () { return true; } },
     cachedAt: '',
     cacheAvailable: true,
@@ -858,6 +859,10 @@ body.drag-active{user-select:none;-webkit-user-select:none}
         var data = {};
         try { data = JSON.parse(text) || {}; } catch (e) { data = { error: text ? text.slice(0, 120) : '' }; }
         if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+        if (String(method || 'GET').toUpperCase() !== 'GET' && String(url || '').indexOf('/api/items') === 0) {
+          state.mutationSeq = (state.mutationSeq || 0) + 1;
+          state.cachedAt = new Date().toISOString();
+        }
         return data;
       });
     });
@@ -888,7 +893,8 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     var ok = window.NotepadCache.writeCache(cacheStorage(), {
       items: state.items,
       board: state.board,
-      filter: state.filter
+      filter: state.filter,
+      savedAt: state.cachedAt || new Date().toISOString()
     });
     state.cacheAvailable = ok;
     return ok;
@@ -942,12 +948,21 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   async function load(options) {
     options = options || {};
     var requestId = state.loadGuard.next();
+    var startMutationSeq = state.mutationSeq || 0;
     state.refreshState = 'loading';
     if (options.background) renderCacheBar('refreshing');
     try {
       var r = await api('GET', '/api/state');
       // 连续进入、重复刷新时，旧请求晚返回也不能覆盖最新状态。
       if (!state.loadGuard.isLatest(requestId)) return r;
+      // 后台 GET 飞行期间若已有确认的增删改响应落本地状态，这份 GET 可能是
+      // 变更前快照；不要用它反向覆盖新数据，安排一次新的对账刷新。
+      if (window.NotepadCache.isMutationRace(startMutationSeq, state.mutationSeq)) {
+        if (!options.reconcile) {
+          window.setTimeout(function () { void load({ background: true, reconcile: true }); }, 250);
+        }
+        return r;
+      }
       state.items = Array.isArray(r.items) ? r.items : [];
       state.cfg = r.config || {};
       state.serverTime = r.server_time || '';
@@ -1007,6 +1022,8 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     holdStartY: 0,
     holdStartTime: 0,
     holdCancelArmed: false,
+    stopRequested: false,
+    forceCancelled: false,
     holdPressTimer: null,
     holdPointerId: null,
     holdTriggered: false,
@@ -1077,6 +1094,8 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     mic.holdActive = false;
     mic.holdTriggered = false;
     mic.holdPointerId = null;
+    mic.stopRequested = false;
+    mic.forceCancelled = false;
     mic.cancelHold = false;
     mic.holdStartY = 0;
     mic.holdStartTime = 0;
@@ -1250,10 +1269,10 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     recorder.ondataavailable = function (e) {
       if (e.data && e.data.size) mic.chunks.push(e.data);
     };
-    recorder.onstop = function () {
+  recorder.onstop = function () {
       var type = recorder.mimeType || 'audio/webm';
       var secs = mic.seconds;
-      var cancelled = mic.cancelHold || mic.holdCancelArmed;
+      var cancelled = mic.cancelHold || mic.holdCancelArmed || mic.forceCancelled;
       if (!cancelled) sndRecStop();
       clearInterval(mic.timer);
       mic.timer = null;
@@ -1268,10 +1287,9 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       if (cancelled) {
         // 上滑/防误触取消：丢弃全部音频块，不生成 Blob、不调用 /api/stt、不写记录。
         mic.chunks = [];
-        mic.cancelHold = false;
-        mic.holdCancelArmed = false;
+        var forcedCancel = mic.forceCancelled;
         micIdle();
-        showReply('已取消录音', '取消不会生成记录或触发识别', false);
+        if (!forcedCancel) showReply('已取消录音', '取消不会生成记录或触发识别', false);
         return;
       }
       var blob = new Blob(mic.chunks, { type: type });
@@ -1328,6 +1346,9 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       if (holdBtn) holdBtn.classList.add('cancel');
     }
     if (mic.mode === 'hold' && mic.rec) {
+      // 重复 pointerup/键盘 keyup 或失焦事件只允许真正 stop 一次；onstop 负责上传或丢弃。
+      if (mic.stopRequested) return;
+      mic.stopRequested = true;
       try { mic.rec.stop(); } catch (e) {}
       return;
     }
@@ -1372,7 +1393,10 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   async function toggleMic() {
     if (mic.busy || mic.starting) return;
     if (mic.rec) {
-      if (mic.mode === 'click') { try { mic.rec.stop(); } catch (e) {} }
+      if (mic.mode === 'click' && !mic.stopRequested) {
+        mic.stopRequested = true;
+        try { mic.rec.stop(); } catch (e) { mic.stopRequested = false; }
+      }
       return;
     }
     await startMic('click');
@@ -2225,19 +2249,27 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     clearHoldPressTimer();
     if (mic.timer) { clearInterval(mic.timer); mic.timer = null; }
     if (mic.vadTimer) { clearInterval(mic.vadTimer); mic.vadTimer = null; }
-    mic.cancelHold = true;
     mic.holdActive = false;
+    mic.forceCancelled = true;
+    mic.cancelHold = true;
+    mic.holdCancelArmed = true;
     try { if (mic.rec && mic.rec.state !== 'inactive') mic.rec.stop(); } catch (e) {}
     try { if (mic.stream) mic.stream.getTracks().forEach(function (track) { track.stop(); }); } catch (e) {}
     try { if (mic.srcNode) mic.srcNode.disconnect(); } catch (e) {}
     mic.stream = null;
     mic.srcNode = null;
     mic.analyser = null;
-    mic.rec = null;
     mic.chunks = [];
     mic.busy = false;
     mic.starting = false;
-    micIdle();
+    // 正常路径等 recorder.onstop 读取取消标记后统一 micIdle；若极端情况下 onstop
+    // 不触发，500ms 后兜底复位，避免按钮或计时器残留。
+    window.setTimeout(function () {
+      if (mic.forceCancelled || mic.rec) {
+        mic.rec = null;
+        micIdle();
+      }
+    }, 500);
   }
 
   function bindHoldMic() {

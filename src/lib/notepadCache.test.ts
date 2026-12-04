@@ -45,4 +45,17 @@ describe("R2 notepad local cache", () => {
     expect(guard.isLatest(first)).toBe(false);
     expect(guard.isLatest(second)).toBe(true);
   });
+
+  it("preserves the last successful timestamp supplied by the runtime", () => {
+    const storage = NotepadCache.memoryStorage();
+    const savedAt = "2026-12-04T01:00:00.000Z";
+    NotepadCache.writeCache(storage, { items: [], savedAt, board: "todo", filter: "all" });
+    expect(NotepadCache.readCache(storage).savedAt).toBe(savedAt);
+  });
+
+  it("detects mutations that raced with an in-flight background refresh", () => {
+    expect(NotepadCache.isMutationRace(0, 0)).toBe(false);
+    expect(NotepadCache.isMutationRace(2, 2)).toBe(false);
+    expect(NotepadCache.isMutationRace(2, 3)).toBe(true);
+  });
 });

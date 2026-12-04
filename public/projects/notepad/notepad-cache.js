@@ -102,7 +102,7 @@
     const items = Array.isArray(payload?.items) ? payload.items : [];
     const envelope = {
       version: CACHE_VERSION,
-      savedAt: new Date().toISOString(),
+      savedAt: payload?.savedAt || new Date().toISOString(),
       board: payload?.board === "note" ? "note" : "todo",
       filter: ["all", "now", "waiting", "done"].includes(payload?.filter) ? payload.filter : "all",
       items,
@@ -131,6 +131,10 @@
     };
   }
 
+  function isMutationRace(startMutationSeq, currentMutationSeq) {
+    return Number(startMutationSeq || 0) !== Number(currentMutationSeq || 0);
+  }
+
   function formatCachedAt(value) {
     const date = new Date(value);
     if (!value || Number.isNaN(date.getTime())) return "本机缓存";
@@ -147,6 +151,7 @@
     readCache,
     writeCache,
     createRequestGuard,
+    isMutationRace,
     formatCachedAt,
   };
 });

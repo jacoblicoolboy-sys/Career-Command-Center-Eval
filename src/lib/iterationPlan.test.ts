@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   ITERATION_SEED_ITEMS,
+  displayIterationText,
   filterAndSortIterations,
   readIterationPlan,
   writeIterationPlan,
+  writeGraphiteUrl,
   type IterationFilters,
   type IterationItem,
 } from "./iterationPlan";
@@ -88,6 +90,33 @@ describe("R1 iteration plan", () => {
     };
     expect(readIterationPlan(throwing).available).toBe(false);
     expect(writeIterationPlan(throwing, ITERATION_SEED_ITEMS)).toBe(false);
+  });
+
+  it("persists an intentionally emptied list as a valid empty plan", () => {
+    const storage = memoryStorage();
+    expect(writeIterationPlan(storage, [])).toBe(true);
+    const loaded = readIterationPlan(storage);
+    expect(loaded.exists).toBe(true);
+    expect(loaded.corrupted).toBe(false);
+    expect(loaded.items).toEqual([]);
+  });
+
+  it("rejects non-http(s) graphite URLs and normalizes safe URLs", () => {
+    const storage = memoryStorage();
+    expect(writeGraphiteUrl(storage, "javascript:alert(1)").ok).toBe(false);
+    expect(writeGraphiteUrl(storage, "data:text/html,x").ok).toBe(false);
+    const saved = writeGraphiteUrl(storage, "https://example.com/docs/eval");
+    expect(saved.ok).toBe(true);
+    expect(saved.url).toBe("https://example.com/docs/eval");
+  });
+
+  it("keeps attachment seed data but removes legacy visible naming in display text", () => {
+    const legacySeed = ITERATION_SEED_ITEMS.find(item => item.id === "iteration-006");
+    expect(legacySeed?.title).toContain("职引求职助手");
+    const visible = displayIterationText(legacySeed?.title);
+    expect(visible).not.toContain("职引求职助手");
+    expect(visible).toContain("职引助手");
+    expect(displayIterationText("职引求职助手")).toBe("职引助手");
   });
 
   it("keeps R6 internal id while user-visible navigation uses 职引助手", () => {

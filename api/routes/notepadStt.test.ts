@@ -145,3 +145,54 @@ describe("SenseVoice marker cleanup", () => {
     expect(isLikelyAudioBytes(text, "audio/webm")).toBe(false);
   });
 });
+
+describe("R7 second-round provider separation", () => {
+  it("uses current FunASR generic base/model and provider-scoped proxy key", () => {
+    const cfg = resolveSttConfig({
+      env: {},
+      stored: {
+        stt_provider: "funasr-local",
+        stt_base_url: "https://funasr.proxy.example/v1",
+        stt_model: "sensevoice",
+        stt_api_key: "proxy-token",
+        stt_api_key_provider: "funasr-local",
+        stt_funasr_base_url: "http://127.0.0.1:8000/v1",
+        stt_funasr_model: "sensevoice",
+      },
+    });
+    expect(cfg.baseUrl).toBe("https://funasr.proxy.example/v1");
+    expect(cfg.model).toBe("sensevoice");
+    expect(cfg.apiKey).toBe("proxy-token");
+  });
+
+  it("does not leak a stored cloud key to loopback FunASR without an explicit FunASR scope", () => {
+    const cfg = resolveSttConfig({
+      env: {},
+      stored: {
+        stt_provider: "funasr-local",
+        stt_base_url: "http://127.0.0.1:8000/v1",
+        stt_model: "sensevoice",
+        stt_api_key: "siliconflow-cloud-key",
+        stt_api_key_provider: "siliconflow",
+      },
+    });
+    expect(cfg.baseUrl).toBe("http://127.0.0.1:8000/v1");
+    expect(cfg.apiKey).toBe("");
+  });
+
+  it("accepts generic NOTEPAD_STT_* compatibility variables when env selects FunASR", () => {
+    const cfg = resolveSttConfig({
+      stored: {},
+      env: {
+        NOTEPAD_STT_PROVIDER: "funasr-local",
+        NOTEPAD_STT_BASE_URL: "http://funasr.env.example/v1",
+        NOTEPAD_STT_MODEL: "sensevoice",
+        NOTEPAD_STT_API_KEY: "env-proxy-token",
+      },
+    });
+    expect(cfg.provider).toBe("funasr-local");
+    expect(cfg.baseUrl).toBe("http://funasr.env.example/v1");
+    expect(cfg.model).toBe("sensevoice");
+    expect(cfg.apiKey).toBe("env-proxy-token");
+  });
+});

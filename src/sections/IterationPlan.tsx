@@ -20,6 +20,7 @@ import {
   archiveIterationItem,
   cloneSeedItems,
   createIterationItem,
+  displayIterationText,
   filterAndSortIterations,
   getBrowserStorage,
   normalizeExternalUrl,
@@ -61,12 +62,12 @@ const DEFAULT_FILTERS: IterationFilters = {
 
 function toForm(item?: IterationItem): FormState {
   return {
-    title: item?.title ?? "",
+    title: displayIterationText(item?.title ?? ""),
     module: item?.module ?? ITERATION_MODULES[0],
     priority: item?.priority ?? "P2",
     status: item?.status ?? "想法",
-    description: item?.description ?? "",
-    note: item?.note ?? "",
+    description: displayIterationText(item?.description ?? ""),
+    note: displayIterationText(item?.note ?? ""),
     externalUrl: item?.externalUrl ?? "",
     linkedVersion: item?.linkedVersion ?? "",
   };
@@ -219,7 +220,7 @@ export default function IterationPlan({ go }: { go: GoFn }) {
   }
 
   function removeItem(item: IterationItem) {
-    if (!window.confirm(`确认删除「${item.title}」？删除后可由初始化示例手动恢复，此操作不可撤销。`)) return;
+    if (!window.confirm(`确认删除「${displayIterationText(item.title)}」？删除后可由初始化示例手动恢复，此操作不可撤销。`)) return;
     commit(items.filter(entry => entry.id !== item.id), "已删除迭代事项。");
     if (viewing?.id === item.id) setViewing(null);
   }
@@ -420,10 +421,10 @@ export default function IterationPlan({ go }: { go: GoFn }) {
                       <tr className="border-t border-line align-top hover:bg-slate-50/70">
                         <td className="px-4 py-3">
                           <button type="button" onClick={() => setViewing(item)} className="block text-left font-semibold text-slate-900 hover:text-indigo-700">
-                            {item.title}
+                            {displayIterationText(item.title)}
                           </button>
                           <p className={`mt-1 text-xs leading-5 text-slate-500 ${expandedRow ? "" : "line-clamp-2"}`}>
-                            {item.description || "暂无详细说明"}
+                            {displayIterationText(item.description || "暂无详细说明")}
                           </p>
                           <button type="button" onClick={() => toggleExpand(item.id)} className="mt-1 text-xs font-medium text-indigo-700">
                             {expandedRow ? "收起详情" : "展开详情"}
@@ -463,7 +464,7 @@ export default function IterationPlan({ go }: { go: GoFn }) {
               <article key={item.id} className="rounded-lg border border-line bg-white p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <button type="button" onClick={() => setViewing(item)} className="min-w-0 text-left">
-                    <h3 className="text-sm font-bold leading-5 text-slate-900">{item.title}</h3>
+                    <h3 className="text-sm font-bold leading-5 text-slate-900">{displayIterationText(item.title)}</h3>
                   </button>
                   <PriorityBadge value={item.priority} />
                 </div>
@@ -472,7 +473,7 @@ export default function IterationPlan({ go }: { go: GoFn }) {
                   <StatusBadge value={item.status} archived={item.archived} />
                 </div>
                 <p className={`mt-2 text-xs leading-5 text-slate-600 ${expanded.has(item.id) ? "" : "line-clamp-3"}`}>
-                  {item.description || "暂无详细说明"}
+                  {displayIterationText(item.description || "暂无详细说明")}
                 </p>
                 <button type="button" onClick={() => toggleExpand(item.id)} className="mt-1 text-xs font-semibold text-indigo-700">
                   {expanded.has(item.id) ? "收起" : "展开完整内容"}
@@ -544,7 +545,7 @@ export default function IterationPlan({ go }: { go: GoFn }) {
       )}
 
       {viewing && (
-        <Modal title={viewing.title} onClose={() => setViewing(null)} wide>
+        <Modal title={displayIterationText(viewing.title)} onClose={() => setViewing(null)} wide>
           <ItemDetail item={viewing} onOpenChangelog={() => { setViewing(null); go("changelog"); }} />
           <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
             <button type="button" onClick={() => toggleArchive(viewing)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
@@ -624,17 +625,19 @@ function Modal({ title, children, onClose, wide }: { title: string; children: Re
 }
 
 function ItemDetail({ item, onOpenChangelog }: { item: IterationItem; onOpenChangelog: () => void }) {
+  const description = displayIterationText(item.description || "暂无");
+  const note = displayIterationText(item.note);
   return (
     <div className="grid gap-4 text-sm md:grid-cols-[minmax(0,1fr)_240px]">
       <div className="space-y-3">
         <div>
           <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">详细说明</h4>
-          <p className="mt-1 whitespace-pre-wrap leading-6 text-slate-700">{item.description || "暂无"}</p>
+          <p className="mt-1 whitespace-pre-wrap leading-6 text-slate-700">{description}</p>
         </div>
-        {item.note && (
+        {note && (
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">备注</h4>
-            <p className="mt-1 whitespace-pre-wrap leading-6 text-slate-700">{item.note}</p>
+            <p className="mt-1 whitespace-pre-wrap leading-6 text-slate-700">{note}</p>
           </div>
         )}
         {item.externalUrl && (

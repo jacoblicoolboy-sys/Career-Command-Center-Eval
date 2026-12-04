@@ -1204,15 +1204,18 @@ notepadLegacyRoutes.post("/config", async (c) => {
     if ("stt_base_url" in body) cfg.stt_base_url = String(body.stt_base_url || "").trim();
     if ("stt_provider" in body) {
       cfg.stt_provider = normalizeSttProvider(body.stt_provider);
-      cfg.stt_api_key_provider = cfg.stt_provider;
       if (cfg.stt_provider === "funasr-local") {
         cfg.stt_model = cfg.stt_funasr_model || "sensevoice";
         cfg.stt_base_url = cfg.stt_funasr_base_url || "http://127.0.0.1:8000/v1";
+        cfg.stt_api_key = cfg.stt_funasr_api_key || "";
+        cfg.stt_api_key_provider = cfg.stt_funasr_api_key ? "funasr-local" : "";
       } else if (!cfg.stt_model || cfg.stt_model === "sensevoice") {
         cfg.stt_model = "FunAudioLLM/SenseVoiceSmall";
         if (!cfg.stt_base_url || cfg.stt_base_url.includes("127.0.0.1:8000")) {
           cfg.stt_base_url = "https://api.siliconflow.cn/v1";
         }
+        cfg.stt_api_key = cfg.stt_siliconflow_api_key || cfg.api_key || "";
+        cfg.stt_api_key_provider = cfg.stt_siliconflow_api_key ? "siliconflow" : "";
       }
     }
     if ("stt_funasr_model" in body) cfg.stt_funasr_model = String(body.stt_funasr_model || "sensevoice").trim() || "sensevoice";
@@ -1225,13 +1228,25 @@ notepadLegacyRoutes.post("/config", async (c) => {
     const sttKey = String(body.stt_api_key || "").trim();
     if (sttKey && !sttKey.includes("*")) {
       cfg.stt_api_key = sttKey;
-      if (cfg.stt_provider === "funasr-local") cfg.stt_funasr_api_key = sttKey;
+      if (cfg.stt_provider === "funasr-local") {
+        cfg.stt_funasr_api_key = sttKey;
+      } else {
+        cfg.stt_siliconflow_api_key = sttKey;
+      }
       cfg.stt_api_key_provider = cfg.stt_provider;
     }
     if (body.clear_stt_key) {
       cfg.stt_api_key = "";
+      cfg.stt_siliconflow_api_key = "";
       cfg.stt_funasr_api_key = "";
       cfg.stt_api_key_provider = "";
+    }
+    if (cfg.stt_provider === "funasr-local") {
+      // 设置弹窗把当前提供方的 Base/Model/Key 写在通用字段；同步到 FunASR
+      // 专用字段，避免下次切回云端再切回本地时读到陈旧的本地地址或令牌。
+      cfg.stt_funasr_base_url = cfg.stt_base_url || cfg.stt_funasr_base_url || "http://127.0.0.1:8000/v1";
+      cfg.stt_funasr_model = cfg.stt_model || cfg.stt_funasr_model || "sensevoice";
+      if (sttKey && !sttKey.includes("*")) cfg.stt_funasr_api_key = sttKey;
     }
     await saveState(state);
     return cfg;

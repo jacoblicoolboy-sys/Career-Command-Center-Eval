@@ -158,11 +158,27 @@ try {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.waitForFunction(() => document.querySelector("#btnHoldMic")?.textContent?.includes("正在录音"), { timeout: 5000 });
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 100, { steps: 5 });
+  await page.waitForFunction(() => document.querySelector("#btnHoldMic")?.textContent?.includes("松开将取消"), { timeout: 3000 });
+  await page.mouse.up();
+  await page.waitForFunction(() => document.body.innerText.includes("已取消录音"), { timeout: 3000 });
+  await new Promise(resolve => setTimeout(resolve, 500));
+  if (sttCalls !== 0) throw new Error(`R3 slide-cancel must not upload, sttCalls=${sttCalls}`);
+  console.log("OK R3 slide-out cancellation discards audio without upload");
+
+  box = await hold.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForFunction(() => document.querySelector("#btnHoldMic")?.textContent?.includes("正在录音"), { timeout: 5000 });
   await new Promise(resolve => setTimeout(resolve, 1200));
   await page.mouse.up();
+  await page.evaluate(() => {
+    const button = document.querySelector("#btnHoldMic");
+    button?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerId: 1 }));
+  });
   await page.waitForFunction(() => document.querySelector("#aiInput")?.value.includes("医院"), { timeout: 5000 });
   if (sttCalls !== 1) throw new Error(`Expected one hold STT call, got ${sttCalls}`);
-  console.log("OK R3 threshold hold, release and transcription work");
+  console.log("OK R3 threshold hold, repeated release is guarded, transcription works");
 
   await page.click("#btnMic");
   await page.waitForFunction(() => document.querySelector("#btnMic")?.textContent?.includes("停止"), { timeout: 5000 });
@@ -208,6 +224,9 @@ try {
   if (rowCount !== 7) throw new Error(`R1 expected seven seed rows, got ${rowCount}`);
   const navText = await page.$eval("nav", nav => nav.innerText);
   if (!navText.includes("职引助手") || navText.includes("职引求职助手")) throw new Error("R6 nav naming failed");
+  const legacyNameVisible = await page.evaluate(() => document.body.innerText.includes("职引求职助手"));
+  if (legacyNameVisible) throw new Error("R6 legacy display name remains visible in the rendered R1 page");
+  console.log("OK R6 rendered pages expose only the new assistant name");
 
   await page.evaluate(() => [...document.querySelectorAll("button")].find(button => button.textContent.includes("配置石墨"))?.click());
   await page.waitForSelector("#graphite-url");

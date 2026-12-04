@@ -45,6 +45,7 @@ export type LegacyConfig = {
   stt_model: string;
   stt_base_url: string;
   stt_api_key: string;
+  stt_siliconflow_api_key: string;
   stt_funasr_base_url: string;
   stt_funasr_api_key: string;
   stt_funasr_model: string;
@@ -72,6 +73,7 @@ function defaultConfig(): LegacyConfig {
       ? "funasr-local"
       : "siliconflow";
   const cloudSttBaseUrl = envValue("NOTEPAD_STT_BASE_URL") || baseUrl;
+  const cloudSttKey = envValue("NOTEPAD_STT_API_KEY") || apiKey;
   const funasrBaseUrl =
     envValue("NOTEPAD_FUNASR_BASE_URL", "NOTEPAD_STT_FUNASR_BASE_URL") ||
     "http://127.0.0.1:8000/v1";
@@ -90,10 +92,8 @@ function defaultConfig(): LegacyConfig {
         ? funasrModel
         : envValue("NOTEPAD_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall",
     stt_base_url: sttProvider === "funasr-local" ? funasrBaseUrl : cloudSttBaseUrl,
-    stt_api_key:
-      sttProvider === "funasr-local"
-        ? funasrKey
-        : envValue("NOTEPAD_STT_API_KEY") || apiKey,
+    stt_api_key: sttProvider === "funasr-local" ? funasrKey : cloudSttKey,
+    stt_siliconflow_api_key: cloudSttKey,
     stt_funasr_base_url: funasrBaseUrl,
     stt_funasr_api_key: funasrKey,
     stt_funasr_model: funasrModel,

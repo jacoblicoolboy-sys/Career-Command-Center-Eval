@@ -43,7 +43,8 @@ export function sanitizeItem(raw: unknown, index: number): CachedItem | null;
 export function readCache(storage: CacheStorageLike | null | undefined): CacheReadResult;
 export function writeCache(
   storage: CacheStorageLike | null | undefined,
-  payload: { items: CachedItem[]; board?: string; filter?: string },
+  payload: { items: CachedItem[]; board?: string; filter?: string; savedAt?: string },
 ): boolean;
 export function createRequestGuard(): RequestGuard;
+export function isMutationRace(startMutationSeq: number, currentMutationSeq: number): boolean;
 export function formatCachedAt(value: string): string;

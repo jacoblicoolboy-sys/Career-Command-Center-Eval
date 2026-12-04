@@ -131,3 +131,11 @@ curl -f http://127.0.0.1:8000/v1/audio/transcriptions \
 
 # Node 后端健康/日志检查（日志不得包含令牌、音频或完整转写）
 ```
+
+## 9. 第二轮补强后的验证边界
+
+- 仓库内 Vitest 与 Puppeteer 验证使用 mock `fetch`、Puppeteer fake media 和请求拦截，只证明契约、状态机、缓存竞态、幂等交互和桌面 Chromium 主链路；不代表真实模型识别成功。
+- 已覆盖桌面 Chromium 的短按不上传、长按阈值后录音、上滑取消、重复 `pointerup` 防护、松手转写和原点击录音模式。
+- **iOS Safari 与 Android Chrome 的真机麦克风权限、Pointer Events/触控取消、来电/锁屏/切后台中断、蓝牙音频和键盘弹起场景未在本评测环境验证**；部署后需用真机回归，并重点检查 `pagehide`、`pointercancel`、`lostpointercapture` 后麦克风指示灯是否消失。
+- 真实 FunASR/SenseVoiceSmall 服务、模型下载、CPU 推理耗时、FFmpeg 解码、HTTPS 反向代理鉴权和公网延迟仍需在提供服务的环境中执行第 8 节命令验收。
+- 记事本缓存只加速读取和失败兜底；多设备/云端一致性仍以服务端 MySQL 状态为准，不提供离线新增或离线编辑。

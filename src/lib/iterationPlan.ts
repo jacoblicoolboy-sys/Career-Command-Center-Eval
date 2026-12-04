@@ -202,6 +202,20 @@ export function normalizeExternalUrl(value: unknown): string {
   }
 }
 
+const LEGACY_DISPLAY_NAME = "职引求职助手";
+
+/**
+ * R1 初始化数据保留附件中的需求原文；所有页面展示和进入编辑的表单初值
+ * 都经过此函数，确保 R6 更名后的用户可见界面不继续混用旧名称。
+ */
+export function displayIterationText(value: unknown): string {
+  const text = String(value ?? "");
+  if (text.includes("职引求职助手更名为职引助手")) {
+    return text.replace("职引求职助手更名为职引助手", "统一更名为「职引助手」");
+  }
+  return text.split(LEGACY_DISPLAY_NAME).join("职引助手");
+}
+
 function asString(value: unknown, max = 4000): string {
   return String(value ?? "").trim().slice(0, max);
 }

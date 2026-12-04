@@ -31,6 +31,7 @@ function baseConfig() {
     stt_model: "FunAudioLLM/SenseVoiceSmall",
     stt_base_url: "https://api.siliconflow.cn/v1",
     stt_api_key: "test-stt-key",
+    stt_siliconflow_api_key: "test-stt-key",
     stt_funasr_base_url: "http://127.0.0.1:8000/v1",
     stt_funasr_api_key: "",
     stt_funasr_model: "sensevoice",
@@ -162,5 +163,54 @@ describe("R4/R5 notepad AI contracts", () => {
     const data = await res.json() as { code: string };
     expect(data.code).toBe("EMPTY_SCOPE");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("R5 bulk confirmation validates every draft before any save", async () => {
+    const before = state.items.length;
+    const res = await notepadLegacyRoutes.request("/items/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        submitToken: "invalid-bulk-token",
+        items: [
+          { kind: "todo", title: "合法草稿" },
+          { kind: "todo", title: "   " },
+        ],
+      }),
+    });
+    expect(res.status).toBe(400);
+    const data = await res.json() as { error: string };
+    expect(data.error).toContain("标题不能为空");
+    expect(mocks.saveState).not.toHaveBeenCalled();
+    expect(state.items).toHaveLength(before);
+  });
+
+  it("R7 config switch separates FunASR and SiliconFlow keys", async () => {
+    state.config.stt_provider = "siliconflow";
+    state.config.stt_api_key = "cloud-key";
+    state.config.stt_siliconflow_api_key = "cloud-key";
+    state.config.stt_funasr_api_key = "";
+
+    const switchRes = await notepadLegacyRoutes.request("/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stt_provider: "funasr-local" }),
+    });
+    expect(switchRes.status).toBe(200);
+    const switched = await switchRes.json() as { config: { stt_provider: string; has_stt_key: boolean; has_funasr_key: boolean } };
+    expect(switched.config.stt_provider).toBe("funasr-local");
+    expect(switched.config.has_stt_key).toBe(false);
+    expect(switched.config.has_funasr_key).toBe(false);
+    expect(state.config.stt_siliconflow_api_key).toBe("cloud-key");
+
+    const keyRes = await notepadLegacyRoutes.request("/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stt_provider: "funasr-local", stt_api_key: "proxy-token" }),
+    });
+    expect(keyRes.status).toBe(200);
+    expect(state.config.stt_funasr_api_key).toBe("proxy-token");
+    expect(state.config.stt_siliconflow_api_key).toBe("cloud-key");
+    expect(state.config.stt_api_key_provider).toBe("funasr-local");
   });
 });

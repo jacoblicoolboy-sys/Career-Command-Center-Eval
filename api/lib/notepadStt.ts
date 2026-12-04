@@ -5,6 +5,7 @@ export interface SttStoredConfig {
   stt_model?: string;
   stt_base_url?: string;
   stt_api_key?: string;
+  stt_siliconflow_api_key?: string;
   stt_funasr_base_url?: string;
   stt_funasr_api_key?: string;
   stt_funasr_model?: string;
@@ -72,7 +73,7 @@ function trimTrailingSlash(value: string): string {
   return value.trim().replace(/\/+$/, "");
 }
 
-function isLoopbackUrl(value: string): boolean {
+export function isLoopbackUrl(value: string): boolean {
   try {
     const url = new URL(value);
     return ["127.0.0.1", "localhost", "::1", "[::1]"].includes(url.hostname);
@@ -95,30 +96,39 @@ export function resolveSttConfig(options: ResolveSttConfigOptions = {}): Resolve
   const timeoutSeconds = Math.max(5, Number(stored.timeout || env.NOTEPAD_STT_TIMEOUT || 90) || 90);
 
   if (provider === "funasr-local") {
-    const storedBase = trimTrailingSlash(stored.stt_funasr_base_url || "");
     const genericBase = trimTrailingSlash(stored.stt_base_url || "");
+    const storedFunasrBase = trimTrailingSlash(stored.stt_funasr_base_url || "");
+    const envProvider = normalizeSttProvider(env.NOTEPAD_STT_PROVIDER || "");
+    const genericEnvBase = envProvider === "funasr-local" ? trimTrailingSlash(env.NOTEPAD_STT_BASE_URL || "") : "";
+    const genericEnvModel = envProvider === "funasr-local" ? (env.NOTEPAD_STT_MODEL || "").trim() : "";
+    const genericEnvKey = envProvider === "funasr-local" ? (env.NOTEPAD_STT_API_KEY || "").trim() : "";
+    const currentStoredBase = stored.stt_provider === "funasr-local" && genericBase && !isSiliconFlowDefaultBase(genericBase)
+      ? genericBase
+      : "";
     const baseUrl = trimTrailingSlash(
       env.NOTEPAD_FUNASR_BASE_URL ||
         env.NOTEPAD_STT_FUNASR_BASE_URL ||
-        env.NOTEPAD_STT_BASE_URL ||
-        storedBase ||
-        (!isSiliconFlowDefaultBase(genericBase) ? genericBase : "") ||
+        genericEnvBase ||
+        currentStoredBase ||
+        storedFunasrBase ||
         FUNASR_DEFAULT_BASE_URL,
     );
-    const explicitFunasrKey =
+    const storedFunasrKey =
       env.NOTEPAD_FUNASR_API_KEY ||
       env.NOTEPAD_STT_FUNASR_API_KEY ||
+      genericEnvKey ||
       stored.stt_funasr_api_key ||
       "";
-    const remoteProxyKey =
-      !isLoopbackUrl(baseUrl) && !explicitFunasrKey
-        ? (stored.stt_api_key_provider === "funasr-local" ? stored.stt_api_key : stored.stt_api_key || "")
-        : "";
-    const apiKey = (explicitFunasrKey || remoteProxyKey || "").trim();
+    const providerScopedStoredKey = stored.stt_api_key_provider === "funasr-local"
+      ? (stored.stt_api_key || "")
+      : "";
+    const apiKey = (storedFunasrKey || providerScopedStoredKey || "").trim();
     const model =
       env.NOTEPAD_FUNASR_MODEL ||
-      stored.stt_funasr_model ||
+      env.NOTEPAD_STT_FUNASR_MODEL ||
+      (genericEnvModel === FUNASR_STT_MODEL ? genericEnvModel : "") ||
       (stored.stt_model === FUNASR_STT_MODEL ? stored.stt_model : "") ||
+      stored.stt_funasr_model ||
       FUNASR_STT_MODEL;
     return {
       provider,
@@ -142,7 +152,8 @@ export function resolveSttConfig(options: ResolveSttConfigOptions = {}): Resolve
     SILICONFLOW_STT_MODEL;
   const apiKey = (
     env.NOTEPAD_STT_API_KEY ||
-    stored.stt_api_key ||
+    stored.stt_siliconflow_api_key ||
+    (stored.stt_api_key_provider !== "funasr-local" ? stored.stt_api_key : "") ||
     stored.api_key ||
     env.SILICONFLOW_API_KEY ||
     env.AI_API_KEY ||
