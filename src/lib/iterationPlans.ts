@@ -72,7 +72,8 @@ export function safeExternalUrl(value: unknown): string {
   if (!raw) return "";
   try {
     const url = new URL(raw);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : "";
+    const allowedProtocol = url.protocol === "https:" || url.protocol === "http:";
+    return allowedProtocol && !url.username && !url.password ? url.toString() : "";
   } catch {
     return "";
   }

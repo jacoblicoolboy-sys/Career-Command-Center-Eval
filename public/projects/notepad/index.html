@@ -1266,6 +1266,22 @@ import { readNotepadCache, writeNotepadCache, createRequestCoordinator, createHo
   }
 
   function stopHold(cancel) {
+    if (mic.mode === 'click' && cancel) {
+      mic.cancelHold = true;
+      if (mic.starting) {
+        mic.session += 1;
+        micIdle();
+      } else if (mic.rec && !mic.stopRequested) {
+        mic.stopRequested = true;
+        try {
+          if (mic.rec.state !== 'inactive') mic.rec.stop();
+          else if (mic.rec.onstop) mic.rec.onstop(new Event('stop'));
+        } catch (e) {
+          if (mic.rec && mic.rec.onstop) mic.rec.onstop(new Event('stop'));
+        }
+      }
+      return;
+    }
     if (mic.mode !== 'hold') return;
     var shouldCancel = !!cancel || mic.holdCancelArmed;
     mic.holdActive = false;
@@ -1473,7 +1489,9 @@ import { readNotepadCache, writeNotepadCache, createRequestCoordinator, createHo
   var assessmentBusy = { overview: false, board: false };
 
   function assessmentItems(scope) {
-    return scope === 'overview' ? state.items : state.items.filter(function (item) { return item.kind === state.board; });
+    return scope === 'overview' ? state.items : state.items.filter(function (item) {
+      return state.board === 'note' ? item.kind === 'note' : item.kind !== 'note';
+    });
   }
 
   async function generateAssessment(scope) {
@@ -1872,10 +1890,7 @@ import { readNotepadCache, writeNotepadCache, createRequestCoordinator, createHo
     document.addEventListener('visibilitychange', function () { if (document.hidden) cancelGesture(); });
     window.addEventListener('pagehide', function () {
       cancelGesture();
-      if (mic.mode === 'click' && mic.rec) {
-        mic.cancelHold = true;
-        try { mic.rec.stop(); } catch (e) {}
-      }
+      if (mic.mode === 'click') stopHold(true);
     });
   }
 
@@ -1886,6 +1901,8 @@ import { readNotepadCache, writeNotepadCache, createRequestCoordinator, createHo
       if (draftSaving) return;
       draftGeneration += 1;
       drafts = [];
+      $('#btnSend').disabled = false;
+      $('#btnSend').innerHTML = 'AI 整理';
       $('#draftPanel').classList.add('hidden');
       showReply('已取消预览', '原始输入仍保留，可修改后重新整理', false);
     });

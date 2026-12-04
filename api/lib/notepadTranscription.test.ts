@@ -82,6 +82,12 @@ describe("notepad transcription providers", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("rejects non-string transcription payloads instead of fabricating text", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ text: { value: "not text" } }));
+    await expect(transcribeNotepadAudio(config("funasr-local"), audio(), "audio/webm", fetchMock)).rejects.toMatchObject({ status: 502 });
+    await expect(transcribeNotepadAudio(config("funasr-local"), audio(), "audio/webm", fetchMock)).rejects.toThrow("text 必须是字符串");
+  });
+
   it("accepts existing WAV and M4A browser formats", async () => {
     const wavFetch = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ text: "wav" }));
     await expect(transcribeNotepadAudio(config("funasr-local"), audio("wav"), "audio/wav", wavFetch)).resolves.toMatchObject({ text: "wav" });

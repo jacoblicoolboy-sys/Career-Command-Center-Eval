@@ -135,6 +135,6 @@ export function createHoldGate(options) {
 
 export function fingerprintItems(items) {
   return JSON.stringify((Array.isArray(items) ? items : []).map(function (item) {
-    return [item.id, item.title, item.brief, item.detail, item.due, item.done, item.done_at, item.kind, item.bucket, (item.tags || []).join(',')];
+    return [item.id, item.title, item.brief, item.detail, item.due, item.done, item.done_at, item.kind, item.bucket, (Array.isArray(item.tags) ? item.tags : []).join(',')];
   }).sort(function (left, right) { return String(left[0]).localeCompare(String(right[0])); }));
 }

@@ -123,13 +123,6 @@ export default function IterationPlans({ go }: { go: GoFn }) {
     }
   }
 
-  function openSource() {
-    if (!sourceUrl) { setShowSourceConfig(true); return; }
-    const opened = window.open(sourceUrl, "_blank");
-    if (opened) opened.opener = null;
-    else setMessage("浏览器阻止了新标签页，请允许弹出窗口后重试。");
-  }
-
   return (
     <section>
       <SectionHeader code="ITERATION PLAN" title="版本迭代计划" desc="原生维护后续迭代；现有版本记录与自动 changelog 保持不变。数据仅保存在当前浏览器，不与石墨同步。" />
@@ -137,7 +130,7 @@ export default function IterationPlans({ go }: { go: GoFn }) {
 
       <div className="mb-4 flex flex-wrap gap-2">
         <button type="button" onClick={() => openDraft()} className="inline-flex cursor-pointer items-center gap-2 rounded-sm bg-live px-3 py-2 text-sm font-medium text-white"><Plus className="size-4" />新建迭代</button>
-        <button type="button" onClick={openSource} className="inline-flex cursor-pointer items-center gap-2 rounded-sm border border-line bg-panel2 px-3 py-2 text-sm text-slate-100"><ExternalLink className="size-4" />打开石墨原始文档</button>
+        {sourceUrl ? <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex cursor-pointer items-center gap-2 rounded-sm border border-line bg-panel2 px-3 py-2 text-sm text-slate-100"><ExternalLink className="size-4" />打开石墨原始文档</a> : <button type="button" onClick={() => setShowSourceConfig(true)} className="inline-flex cursor-pointer items-center gap-2 rounded-sm border border-line bg-panel2 px-3 py-2 text-sm text-slate-100"><ExternalLink className="size-4" />打开石墨原始文档</button>}
         <button type="button" onClick={() => setShowSourceConfig(value => !value)} className="cursor-pointer rounded-sm border border-line px-3 py-2 text-sm text-dim">配置原文链接</button>
         <button type="button" onClick={() => go("changelog")} className="cursor-pointer rounded-sm border border-line px-3 py-2 text-sm text-dim">查看版本记录</button>
       </div>

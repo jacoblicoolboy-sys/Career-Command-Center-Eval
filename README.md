@@ -99,6 +99,8 @@ npm run build          # 生产构建
 CHROMIUM_PATH=/path/to/chromium node scripts/verify-notepad-iteration-browser.mjs
 ```
 
+该脚本使用桌面 Chromium、模拟指针和模拟麦克风验证状态与资源清理，不替代真机验证；iOS Safari／Android Chrome 的真实麦克风、触摸中断和后台切换仍需在对应设备上复核。
+
 ## 评测协作规则
 
 本节的规则面向每一期评测的任务方和评测 AI。开始新一轮前必须先读完本节；旧文档中的基线提交、测试数量和功能清单只代表当时状态，不能替代本轮确认。

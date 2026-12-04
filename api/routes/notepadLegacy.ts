@@ -671,16 +671,24 @@ notepadLegacyRoutes.post("/items/confirm", async (c) => {
     return c.json({ error: "确认事项必须为 1～6 条" }, 400);
   }
   const drafts = body.items as unknown[];
+  const tokens = new Set<string>();
+  let expectedKind = "";
   for (const draft of drafts) {
     if (!draft || typeof draft !== "object" || Array.isArray(draft)) return c.json({ error: "草稿结构无效" }, 400);
     const value = draft as Record<string, unknown>;
     if (!String(value.title || "").trim()) return c.json({ error: "标题不能为空" }, 400);
-    if (!/^[A-Za-z0-9_-]{8,100}$/.test(String(value.client_token || ""))) return c.json({ error: "草稿确认令牌无效，请重新生成" }, 400);
+    const token = String(value.client_token || "");
+    if (!/^[A-Za-z0-9_-]{8,100}$/.test(token)) return c.json({ error: "草稿确认令牌无效，请重新生成" }, 400);
+    if (tokens.has(token)) return c.json({ error: "同一草稿不能重复确认" }, 400);
+    tokens.add(token);
     if (value.kind !== "todo" && value.kind !== "note") return c.json({ error: "事项类型无效" }, 400);
+    if (expectedKind && expectedKind !== value.kind) return c.json({ error: "一次确认只能保存同一种事项类型" }, 400);
+    expectedKind = value.kind;
   }
   const confirmed = await withNotepadLock(async () => {
     const state = await loadState();
     const saved: LegacyItem[] = [];
+    const inserted: LegacyItem[] = [];
     for (const draft of drafts) {
       const value = draft as Record<string, unknown>;
       const token = String(value.client_token);
@@ -698,10 +706,11 @@ notepadLegacyRoutes.post("/items/confirm", async (c) => {
         bucket: value.kind === "note" ? undefined : "now",
         clientToken: token,
       });
-      if (item.kind === "todo") state.items.unshift(item);
-      else state.items.push(item);
+      inserted.push(item);
       saved.push(item);
     }
+    if (inserted[0]?.kind === "note") state.items.push(...inserted);
+    else state.items.unshift(...inserted);
     await saveState(state);
     return saved;
   });
@@ -927,7 +936,7 @@ notepadLegacyRoutes.post("/ai/assess", async (c) => {
   if (!scope || !board) return c.json({ error: "评估范围无效" }, 400);
   await loadModelSettings().catch(() => undefined);
   const state = await withNotepadLock(loadState);
-  const items = scope === "overview" ? state.items : state.items.filter(item => item.kind === board);
+  const items = scope === "overview" ? state.items : state.items.filter(item => board === "note" ? item.kind === "note" : item.kind !== "note");
   if (!items.length) return c.json({ error: "当前范围没有事项，信息不足，无法生成评估" }, 400);
   const config = configForFeature("notepad-todo", state.config);
   if (config.ai_enabled === false || !config.api_key.trim()) return c.json({ error: "AI 评估未启用或未配置模型，请在「模型与 API」中完成配置" }, 503);
@@ -1009,6 +1018,9 @@ notepadLegacyRoutes.post("/ai/record-title", async (c) => {
 notepadLegacyRoutes.post("/config", async (c) => {
   const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
   if ("__error" in body) return c.json({ error: body.__error }, 400);
+  if ("stt_provider" in body && body.stt_provider !== "siliconflow" && body.stt_provider !== "funasr-local") {
+    return c.json({ error: "转写提供方必须为 siliconflow 或 funasr-local" }, 400);
+  }
   const config = await withNotepadLock(async () => {
     const state = await loadState();
     const cfg = state.config;

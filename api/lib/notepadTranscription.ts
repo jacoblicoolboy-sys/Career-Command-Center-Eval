@@ -89,6 +89,7 @@ export async function transcribeNotepadAudio(
     throw failure(`${local ? "本地 FunASR" : "转写服务"}返回 ${res.status}：${detail || "未知原因"}`);
   }
   const obj = (await res.json().catch(() => null)) as { text?: unknown } | null;
+  if (typeof obj?.text !== "string") throw failure("转写服务返回格式无效：text 必须是字符串");
   const text = cleanSenseVoiceText(obj?.text);
   if (!text) throw failure("没识别出内容（可能太短、无语音或太吵）", 422);
   return { text, model, provider };

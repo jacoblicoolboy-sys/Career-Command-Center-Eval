@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createHoldGate,
   createRequestCoordinator,
+  fingerprintItems,
   readNotepadCache,
   writeNotepadCache,
 } from "../../public/projects/notepad/core.js";
@@ -34,6 +35,15 @@ describe("notepad success cache", () => {
     expect(writeNotepadCache(null, [], {}).ok).toBe(false);
   });
 
+  it("survives storage read and write exceptions", () => {
+    const storage = {
+      getItem() { throw new Error("denied"); },
+      setItem() { throw new Error("quota"); },
+    };
+    expect(readNotepadCache(storage).status).toBe("unavailable");
+    expect(writeNotepadCache(storage, [cachedItem], {}).ok).toBe(false);
+  });
+
   it("drops invalid entries without losing valid cached entries", () => {
     const storage = new MemoryStorage();
     storage.setItem("career-ops-notepad-success-v1", JSON.stringify({ version: 1, savedAt: new Date().toISOString(), items: [cachedItem, { id: "broken" }] }));
@@ -54,6 +64,13 @@ describe("notepad request ordering", () => {
     expect(coordinator.accepts(latest)).toBe(false);
     const afterMutation = coordinator.begin();
     expect(coordinator.accepts(afterMutation)).toBe(true);
+  });
+});
+
+describe("notepad assessment snapshots", () => {
+  it("normalizes malformed legacy tags instead of throwing", () => {
+    expect(() => fingerprintItems([{ id: "legacy", title: "旧待办", tags: "invalid" }])).not.toThrow();
+    expect(fingerprintItems([{ id: "legacy", tags: "invalid" }])).toBe(fingerprintItems([{ id: "legacy", tags: [] }]));
   });
 });
 
@@ -99,6 +116,7 @@ describe("hold gate", () => {
     gate.cancel("touch");
     expect(finish).toHaveBeenCalledWith(true, true);
     expect(gate.state().active).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
   });
 

@@ -36,6 +36,7 @@ async function waitText(page, text) {
 
 try {
   const page = await browser.newPage();
+  page.setDefaultNavigationTimeout(60000);
   await page.setViewport({ width: 1280, height: 900 });
   await page.setRequestInterception(true);
   page.on("request", request => {
@@ -55,15 +56,26 @@ try {
   await page.setViewport({ width: 390, height: 844 });
   await page.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-  console.log("PASS R1 desktop create/persist and mobile layout");
+  await page.evaluate(() => localStorage.setItem("career-ops-iteration-source-url-v1", "https://example.test/document"));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const sourceLink = await page.$eval('a[href="https://example.test/document"]', element => ({ target: element.target, rel: element.rel }));
+  assert.deepEqual(sourceLink, { target: "_blank", rel: "noopener noreferrer" });
+  console.log("PASS R1 desktop create/persist, safe source link and mobile layout");
+  await page.goto(`${baseUrl}/#careerCopilot?view=match&reportId=legacy-report`, { waitUntil: "domcontentloaded" });
+  await waitText(page, "职引助手");
+  assert.equal(await page.evaluate(() => location.hash.startsWith("#careerCopilot")), true);
+  console.log("PASS R6 legacy careerCopilot deep link");
   await page.close();
 
   const notepad = await browser.newPage();
+  notepad.setDefaultNavigationTimeout(60000);
   notepad.on("pageerror", error => console.error("Notepad page error:", error.message));
   await notepad.setViewport({ width: 1100, height: 900 });
   await notepad.setRequestInterception(true);
   let stateCalls = 0;
   let failRefresh = false;
+  let failNextConfirm = false;
+  let delayNextAi = false;
   let confirmCalls = 0;
   let sttCalls = 0;
   const latestItem = { id: "latest", title: "最新待办", brief: "", detail: "", due: "", done: false, done_at: "", created: "2026-12-04T08:00", source: "manual", kind: "todo", tags: [], bucket: "now" };
@@ -75,8 +87,12 @@ try {
       if (failRefresh) return respond(request, { error: "mock refresh failure" }, 500);
       return respond(request, { items: [latestItem], config: { has_key: true, ai_enabled: true, stt_provider: "siliconflow", stt_auto_send: false }, server_time: "2026-12-04T08:00" });
     }
-    if (url.pathname === "/api/ai") return respond(request, { reply: "预览", items: [{ title: "AI 草稿", brief: "", detail: "原始内容", due: "", kind: "todo", tags: [], client_token: "draft-browser-check" }] });
+    if (url.pathname === "/api/ai") {
+      if (delayNextAi) { delayNextAi = false; await pause(500); }
+      return respond(request, { reply: "预览", items: [{ title: "AI 草稿", brief: "", detail: "原始内容", due: "", kind: "todo", tags: [], client_token: "draft-browser-check" }] });
+    }
     if (url.pathname === "/api/items/confirm") {
+      if (failNextConfirm) { failNextConfirm = false; return respond(request, { error: "mock save failure" }, 500); }
       confirmCalls += 1;
       const body = JSON.parse(request.postData() || "{}");
       const draft = body.items[0];
@@ -97,8 +113,14 @@ try {
     localStorage.setItem("career-ops-notepad-success-v1", JSON.stringify({ version: 1, savedAt: "2026-12-03T08:00:00.000Z", items: [cached], config: { has_key: true, ai_enabled: true } }));
     window.__micCalls = 0;
     window.__trackStops = 0;
-    const track = { stop() { window.__trackStops += 1; }, addEventListener() {} };
-    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { async getUserMedia() { window.__micCalls += 1; return { getTracks: () => [track] }; } } });
+    const track = { stop() { window.__trackStops += 1; }, addEventListener(type, callback) { if (type === "ended") this.onended = callback; } };
+    window.__endTrack = () => track.onended?.();
+    window.__delayNextMic = false;
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { async getUserMedia() {
+      window.__micCalls += 1;
+      if (window.__delayNextMic) { window.__delayNextMic = false; await new Promise(resolve => setTimeout(resolve, 500)); }
+      return { getTracks: () => [track] };
+    } } });
     class FakeRecorder {
       constructor(stream, options) { this.stream = stream; this.mimeType = options?.mimeType || "audio/webm"; this.state = "inactive"; }
       static isTypeSupported() { return true; }
@@ -129,6 +151,11 @@ try {
   await notepad.keyboard.press("A");
   await notepad.keyboard.up("Control");
   await notepad.type("#draftFields input", "编辑后的草稿");
+  failNextConfirm = true;
+  await notepad.click("#btnConfirmDraft");
+  await waitText(notepad, "保存失败");
+  assert.equal(await notepad.$eval("#aiInput", element => element.value), "手动输入内容");
+  await notepad.waitForSelector("#draftPanel:not(.hidden)");
   await notepad.click("#btnConfirmDraft");
   await waitText(notepad, "已确认保存");
   assert.equal(confirmCalls, 1);
@@ -138,6 +165,18 @@ try {
   await notepad.$eval('[data-assess="board"]', element => element.click());
   await waitText(notepad, "待办总结");
   console.log("PASS R4 two read-only assessments and R5 editable confirmed draft");
+
+  await notepad.type("#aiInput", "第一次生成");
+  await notepad.click("#btnSend");
+  await notepad.waitForSelector("#draftPanel:not(.hidden)");
+  delayNextAi = true;
+  await notepad.click("#btnSend");
+  await notepad.click("#btnCancelDraft");
+  await notepad.waitForFunction(() => !document.querySelector("#btnSend")?.disabled);
+  await pause(600);
+  assert.equal(await notepad.$eval("#draftPanel", element => element.classList.contains("hidden")), true);
+  await notepad.click("#btnClear");
+  console.log("PASS R5 save-failure retention and pending-generation cancellation");
 
   async function holdButton() {
     const rect = await notepad.$eval("#btnHoldMic", element => {
@@ -177,6 +216,45 @@ try {
   assert.equal(sttCalls, 2);
   assert.equal(await notepad.evaluate(() => window.__trackStops), 3);
   console.log("PASS original click-to-record mode");
+
+  rect = await holdButton();
+  await notepad.mouse.down();
+  await pause(1200);
+  await notepad.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await notepad.mouse.up();
+  await pause(200);
+  assert.equal(sttCalls, 2);
+  assert.equal(await notepad.evaluate(() => window.__trackStops), 4);
+  rect = await holdButton();
+  await notepad.mouse.down();
+  await pause(1200);
+  await notepad.$eval("#btnHoldMic", element => element.dispatchEvent(new PointerEvent("pointercancel", { pointerId: 1, bubbles: true })));
+  await notepad.mouse.up();
+  await pause(200);
+  assert.equal(sttCalls, 2);
+  assert.equal(await notepad.evaluate(() => window.__trackStops), 5);
+  rect = await holdButton();
+  await notepad.mouse.down();
+  await pause(1200);
+  await notepad.$eval("#btnHoldMic", element => element.dispatchEvent(new Event("lostpointercapture")));
+  await notepad.mouse.up();
+  await pause(200);
+  assert.equal(sttCalls, 2);
+  assert.equal(await notepad.evaluate(() => window.__trackStops), 6);
+  await notepad.click("#btnMic");
+  await notepad.waitForFunction(() => document.querySelector("#btnMic")?.textContent?.includes("停止"));
+  await pause(1200);
+  await notepad.evaluate(() => window.__endTrack());
+  await pause(200);
+  assert.equal(sttCalls, 2);
+  assert.equal(await notepad.evaluate(() => window.__trackStops), 7);
+  await notepad.evaluate(() => { window.__delayNextMic = true; });
+  await notepad.click("#btnMic");
+  await notepad.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await pause(700);
+  assert.equal(sttCalls, 2);
+  assert.equal(await notepad.evaluate(() => window.__trackStops), 8);
+  console.log("PASS R3 blur, pointercancel, lostpointercapture, track interruption and pending pagehide cleanup");
 
   failRefresh = false;
   await notepad.setViewport({ width: 390, height: 844 });

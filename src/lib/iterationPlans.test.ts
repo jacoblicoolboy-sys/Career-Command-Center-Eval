@@ -62,6 +62,18 @@ describe("iteration plans", () => {
   it("accepts only HTTP external links", () => {
     expect(safeExternalUrl("https://example.test/document")).toBe("https://example.test/document");
     expect(safeExternalUrl("javascript:alert(1)")).toBe("");
+    expect(safeExternalUrl("https://user:password@example.test/document")).toBe("");
     expect(safeExternalUrl("not-a-url")).toBe("");
+  });
+
+  it("does not duplicate initial items after repeated restoration", () => {
+    const storage = new MemoryStorage();
+    expect(saveIterationPlans(createInitialIterationItems(), storage)).toBe("");
+    const first = loadIterationPlans(storage);
+    const second = loadIterationPlans(storage);
+    expect(second.items.map(item => item.id)).toEqual(first.items.map(item => item.id));
+    expect(new Set(second.items.map(item => item.id)).size).toBe(7);
+    expect(saveIterationPlans([], storage)).toBe("");
+    expect(loadIterationPlans(storage).items).toEqual([]);
   });
 });

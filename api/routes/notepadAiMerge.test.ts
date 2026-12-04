@@ -27,6 +27,7 @@ const state = {
     stt_api_key: "",
     stt_base_url: "",
     stt_model: "",
+    stt_provider: "siliconflow",
     stt_auto_send: false,
   },
 };
@@ -118,7 +119,7 @@ describe("notepad AI preview, confirmation and assessment", () => {
 
   it("总览和当前区域评估只读，建议最多三条且原事项不变", async () => {
     state.items = [
-      { id: "todo-1", title: "待办", kind: "todo" },
+      { id: "todo-1", title: "待办" },
       { id: "note-1", title: "记录", kind: "note" },
     ];
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
@@ -136,6 +137,63 @@ describe("notepad AI preview, confirmation and assessment", () => {
       expect(state.items.map(item => item.id)).toEqual(["todo-1", "note-1"]);
       expect(saveState).not.toHaveBeenCalled();
     } finally { fetchMock.mockRestore(); }
+  });
+
+  it("批量确认保持草稿顺序，重复请求不增加事项", async () => {
+    const items = ["第一项", "第二项"].map((title, index) => ({
+      title, brief: "", detail: "", due: "", tags: [], kind: "todo", client_token: `draft-order-${index}`,
+    }));
+    const confirm = () => notepadLegacyRoutes.request("/items/confirm", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }),
+    });
+    const response = await confirm();
+    expect(response.status).toBe(200);
+    const data = await response.json() as { items: Array<{ title: string }> };
+    expect(data.items.map(item => item.title)).toEqual(["第一项", "第二项"]);
+    expect(state.items.map(item => item.title)).toEqual(["第一项", "第二项", "原有等待事项"]);
+    expect((await confirm()).status).toBe(200);
+    expect(state.items.map(item => item.title)).toEqual(["第一项", "第二项", "原有等待事项"]);
+  });
+
+  it("拒绝重复令牌和混合类型确认，不产生部分保存", async () => {
+    const first = { title: "第一项", detail: "", tags: [], kind: "todo", client_token: "draft-invalid-1" };
+    const duplicate = await notepadLegacyRoutes.request("/items/confirm", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: [first, { ...first, title: "重复项" }] }),
+    });
+    expect(duplicate.status).toBe(400);
+    const mixed = await notepadLegacyRoutes.request("/items/confirm", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: [first, { ...first, kind: "note", client_token: "draft-invalid-2" }] }),
+    });
+    expect(mixed.status).toBe(400);
+    expect(state.items).toEqual([{ id: "existing-waiting", title: "原有等待事项", bucket: "waiting" }]);
+    expect(saveState).not.toHaveBeenCalled();
+  });
+
+  it("拒绝非法转写提供方而不覆盖现有配置", async () => {
+    const before = { ...state.config };
+    const response = await notepadLegacyRoutes.request("/config", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stt_provider: "unknown-provider" }),
+    });
+    expect(response.status).toBe(400);
+    expect(state.config).toEqual(before);
+    expect(saveState).not.toHaveBeenCalled();
+  });
+
+  it("手动切换提供方时隔离模型、Base URL 和访问令牌", async () => {
+    state.config.stt_api_key = "cloud-key";
+    state.config.stt_base_url = "https://api.siliconflow.cn/v1";
+    state.config.stt_model = "FunAudioLLM/SenseVoiceSmall";
+    const local = await notepadLegacyRoutes.request("/config", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stt_provider: "funasr-local" }),
+    });
+    expect(local.status).toBe(200);
+    expect(state.config).toMatchObject({ stt_provider: "funasr-local", stt_base_url: "http://127.0.0.1:8000/v1", stt_model: "sensevoice", stt_api_key: "" });
+    state.config.stt_api_key = "proxy-token";
+    const cloud = await notepadLegacyRoutes.request("/config", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stt_provider: "siliconflow" }),
+    });
+    expect(cloud.status).toBe(200);
+    expect(state.config).toMatchObject({ stt_provider: "siliconflow", stt_base_url: "https://api.siliconflow.cn/v1", stt_model: "FunAudioLLM/SenseVoiceSmall", stt_api_key: "" });
   });
 
   it("空数据评估明确提示信息不足且不调用模型", async () => {
