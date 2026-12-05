@@ -59,7 +59,7 @@ export const SECTIONS: SectionDef[] = [
   { id: "targetCompanies", code: "TARGETS", name: "目标公司", icon: "target", tone: "rose" },
   { id: "jobs", code: "INTEL", name: "机会检索", icon: "search", tone: "sky" },
   { id: "actions", code: "OPS", name: "行动待办", icon: "tasks", tone: "orange" },
-  { id: "resumes", code: "ARCHIVE", name: "简历库", icon: "archive", tone: "rose" },
+  { id: "resumes", code: "ARCHIVE", name: "个人资料库", icon: "archive", tone: "rose" },
   { id: "careerCopilot", code: "COPILOT", name: "求职助手", icon: "compass", tone: "teal" },
   { id: "autoLab", code: "AUTO LAB", name: "副驾实验室", icon: "lab", tone: "lime" },
   { id: "xhsData", code: "XHS DATA", name: "小红书数据看板", icon: "chart", tone: "rose" },
