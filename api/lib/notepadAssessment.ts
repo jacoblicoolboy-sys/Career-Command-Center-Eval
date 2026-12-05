@@ -1,4 +1,4 @@
-export type AssessmentScope = "overview" | "todos" | "records";
+export type AssessmentScope = "todos" | "records";
 
 export interface AssessmentSourceItem {
   id?: string;
@@ -37,7 +37,6 @@ export interface AssessmentResult {
 }
 
 const LABELS: Record<AssessmentScope, string> = {
-  overview: "记事本总览（全部待办与记录）",
   todos: "待办区域（当前待办）",
   records: "记录区域（当前记录）",
 };
@@ -60,7 +59,7 @@ export function selectAssessmentInput(scope: AssessmentScope, todosInput: unknow
   const records = Array.isArray(recordsInput) ? recordsInput.map((item) => asRecord(item) as AssessmentSourceItem) : [];
   if (scope === "todos") return { scope, todos, records: [] };
   if (scope === "records") return { scope, todos: [], records };
-  return { scope: "overview", todos, records };
+  return { scope: "todos", todos, records: [] };
 }
 
 export function assessmentPayload(input: AssessmentInput): Array<Record<string, unknown>> {
@@ -70,10 +69,7 @@ export function assessmentPayload(input: AssessmentInput): Array<Record<string, 
   if (input.scope === "records") {
     return input.records.map((item) => pick(item, ["id", "title", "content", "body", "detail", "created", "createdAt", "tags"]));
   }
-  return [
-    ...input.todos.map((item) => ({ kind: "todo", ...pick(item, ["id", "title", "brief", "status", "done", "due", "priority", "tags", "healthTags"]) })),
-    ...input.records.map((item) => ({ kind: "record", ...pick(item, ["id", "title", "content", "body", "detail", "created", "createdAt", "tags"]) })),
-  ];
+  return input.todos.map((item) => pick(item, ["id", "title", "brief", "detail", "status", "done", "due", "scheduledAt", "priority", "tags", "healthTags"]));
 }
 
 export function assessmentFingerprint(input: AssessmentInput): string {
@@ -89,9 +85,7 @@ export function assessmentFingerprint(input: AssessmentInput): string {
 export function buildAssessmentMessages(input: AssessmentInput): { system: string; user: string } {
   const focus = input.scope === "todos"
     ? "待办侧重紧急程度、逾期、依赖和下一步。"
-    : input.scope === "records"
-      ? "记录侧重近期主题、反复问题和可转化行动。"
-      : "总览侧重整体情况、当前重点、潜在风险和优先行动。";
+    : "记录侧重近期主题、反复问题和可转化行动。";
   return {
     system: "你是记事本复盘助手。只能依据用户给出的已有事项分析，不得编造不存在的时间、金额、状态或事项；输出简体中文 JSON。",
     user: [

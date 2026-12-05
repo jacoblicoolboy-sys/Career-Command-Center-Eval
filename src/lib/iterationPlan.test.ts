@@ -96,5 +96,6 @@ describe("R1 iteration plan", () => {
     expect(iterationModules(items)).toEqual(["全部", "整体", "记事本"]);
     expect(filterIterationItems(items)).toHaveLength(1);
     expect(filterIterationItems(items, { includeArchived: true })).toHaveLength(2);
+    expect(filterIterationItems(items, { includeArchived: true, archiveOnly: true })).toHaveLength(1);
   });
 });

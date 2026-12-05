@@ -794,6 +794,7 @@ notepadLegacyRoutes.post("/ai", async (c) => {
   const isProjectScene = scene === "progress-project" || scene === "project";
   const isModuleScene = scene === "progress-module" || scene === "module";
   if (!text) return c.json({ error: "要先说点什么" }, 400);
+  const clientRequestId = String(body.clientRequestId || body.client_request_id || "").trim().slice(0, 120);
   if (text.length > (isProjectScene || isModuleScene ? 6000 : 2000)) {
     return c.json({ error: isProjectScene || isModuleScene ? "描述太长了，控制在 6000 字以内" : "一句话太长了，分几段说吧" }, 400);
   }
@@ -830,6 +831,12 @@ notepadLegacyRoutes.post("/ai", async (c) => {
       if (cfg.ai_enabled === false) {
         throw Object.assign(new Error("记事转待办的大模型解析已关闭，请在「模型与 API」中启用配置。"), { status: 503 });
       }
+      if (clientRequestId) {
+        const existing = state.items.filter((item) => item.ai_request_id === clientRequestId);
+        if (existing.length) {
+          return { reply: "已处理", items: existing, mode: "ai", duplicate: true, notice: "" };
+        }
+      }
       const parsed = await aiParse(cfg, text).catch(error => {
         if (error instanceof Error && error.message === "NO_KEY") {
           throw Object.assign(new Error("记事转待办尚未配置 API Key，请在「模型与 API」中填写。"), { status: 503 });
@@ -837,6 +844,7 @@ notepadLegacyRoutes.post("/ai", async (c) => {
         throw error;
       });
       const items = parsed.items;
+      if (clientRequestId) items.forEach((item) => { item.ai_request_id = clientRequestId; });
       // 保留 PR #22：AI 新待办进入「马上做」组顶部，buildItem 默认 bucket="now"。
       state.items.unshift(...items);
       await saveState(state);
@@ -849,87 +857,14 @@ notepadLegacyRoutes.post("/ai", async (c) => {
   }
 });
 
-notepadLegacyRoutes.post("/ai/structure", async (c) => {
-  if (!allowRequest(`legacy-structure:${clientIp(c)}`, 18)) {
-    return c.json({ error: "操作太频繁了，歇一分钟再试" }, 429);
-  }
-  const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
-  if ("__error" in body) return c.json({ error: body.__error }, 400);
-  const text = String(body.text || body.content || "").trim();
-  const requestedType = String(body.targetType || body.type || body.kind || "todo").trim();
-  const targetType = requestedType === "note" ? "note" : requestedType === "todo" ? "todo" : "";
-  if (!text) return c.json({ error: "要先说点什么" }, 400);
-  if (!targetType) return c.json({ error: "请明确选择生成待办或记录" }, 400);
-  if (text.length > 5000) return c.json({ error: "内容太长了，请分段整理" }, 400);
-
-  await loadModelSettings().catch(() => undefined);
-  const feature = targetType === "note" ? "notepad-record-title" : "notepad-todo";
-  const baseConfig = await withNotepadLock(loadState);
-  const config = configForFeature(feature as ModelTarget, baseConfig.config);
-  if (config.ai_enabled === false || !config.api_key.trim()) {
-    return c.json({ error: targetType === "note" ? "记录结构化模型未启用或未配置 API Key。" : "待办结构化模型未启用或未配置 API Key。" }, 503);
-  }
-
-  try {
-    if (targetType === "note") {
-      const system = [
-        "你是中文记录标题整理助手。只输出 JSON：{\"title\":\"8~20字标题\"}。",
-        "标题只能依据原文，不编造事项；涉及健康时保留关键健康信息；不要输出 Markdown。",
-      ].join("");
-      const content = await chatCompletion(config, [
-        { role: "system", content: system },
-        { role: "user", content: text.slice(0, 4000) },
-      ]);
-      const data = extractJson(content);
-      const title = String(data.title || data.name || "").trim().slice(0, 60);
-      if (!title) throw new Error("模型没有返回有效标题");
-      return c.json({ targetType, draft: { kind: "note", title, detail: text, content: text, brief: "", due: "", tags: [] } });
-    }
-
-    const now = shanghaiNow();
-    const system = [
-      "你是中文待办结构化助手。只输出一个 JSON 对象，不要 Markdown：",
-      "{\"title\":\"标题\",\"brief\":\"一句话简介\",\"detail\":\"详情\",\"due\":\"YYYY-MM-DDTHH:MM 或空字符串\",\"tags\":[]}",
-      "title 6~14 字动宾短语；未知时间、标签或字段必须留空，不得编造；",
-      "健康相关事项 tags 只能包含 \"健康\"，其他标签数组可为空。",
-      `当前时间：${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}，时区 Asia/Shanghai。`,
-    ].join("");
-    const content = await chatCompletion(config, [
-      { role: "system", content: system },
-      { role: "user", content: text.slice(0, 4000) },
-    ]);
-    const data = extractJson(content);
-    const title = String(data.title || "").trim().slice(0, 60);
-    if (!title) throw new Error("模型没有返回有效待办标题");
-    const tags = normalizeTags([
-      ...(Array.isArray(data.tags) ? data.tags : []),
-      ...healthTagsForText(title, data.brief, data.detail),
-    ]);
-    return c.json({
-      targetType,
-      draft: {
-        kind: "todo",
-        title,
-        brief: String(data.brief || "").trim().slice(0, 120),
-        detail: String(data.detail || text).trim().slice(0, 3000),
-        due: normalizeDue(data.due),
-        tags,
-      },
-    });
-  } catch (error) {
-    const failure = routeFailure(error);
-    return c.json({ error: `AI 结构化失败：${failure.message}；原文已保留，未创建事项。` }, failure.status as 502);
-  }
-});
-
 notepadLegacyRoutes.post("/ai/assessment", async (c) => {
   if (!allowRequest(`legacy-assessment:${clientIp(c)}`, 10)) {
     return c.json({ error: "操作太频繁了，歇一分钟再试" }, 429);
   }
   const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
   if ("__error" in body) return c.json({ error: body.__error }, 400);
-  const scope = String(body.scope || "overview");
-  if (!["overview", "todos", "records"].includes(scope)) return c.json({ error: "未知评估入口" }, 400);
+  const scope = String(body.scope || "todos");
+  if (!["todos", "records"].includes(scope)) return c.json({ error: "未知评估入口" }, 400);
 
   await loadModelSettings().catch(() => undefined);
   const state = await withNotepadLock(loadState);

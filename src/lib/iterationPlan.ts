@@ -28,6 +28,7 @@ export interface IterationPlanFilter {
   query: string;
   sort: "priority" | "updated";
   includeArchived: boolean;
+  archiveOnly: boolean;
 }
 
 export const DEFAULT_ITERATION_FILTER: IterationPlanFilter = {
@@ -37,6 +38,7 @@ export const DEFAULT_ITERATION_FILTER: IterationPlanFilter = {
   query: "",
   sort: "priority",
   includeArchived: false,
+  archiveOnly: false,
 };
 
 const SEED_TIMESTAMP = "2026-12-03T00:00:00.000Z";
@@ -109,8 +111,8 @@ export const ITERATION_PLAN_SEED: IterationPlanItem[] = [
   },
   {
     id: "iteration-006",
-    title: "职引求职助手更名为职引助手",
-    module: "职引助手",
+    title: "职引求职助手更名为求职助手",
+    module: "求职助手",
     priority: "P1",
     status: "待开发",
     description: "统一更新导航、页面标题、入口和相关文案，保持内部模块 ID、旧深链、存储键及历史数据兼容。",
@@ -288,6 +290,7 @@ export function filterIterationItems(items: IterationPlanItem[], filter: Partial
   const resolved: IterationPlanFilter = { ...DEFAULT_ITERATION_FILTER, ...filter };
   const keyword = resolved.query.trim().toLocaleLowerCase();
   const filtered = items.filter((item) => {
+    if (resolved.archiveOnly) return item.archived;
     if (!resolved.includeArchived && item.archived) return false;
     if (resolved.module !== "全部" && item.module !== resolved.module) return false;
     if (resolved.priority !== "全部" && item.priority !== resolved.priority) return false;
@@ -295,7 +298,7 @@ export function filterIterationItems(items: IterationPlanItem[], filter: Partial
     if (keyword) {
       const haystack = [item.title, item.module, item.priority, item.status, item.description, item.note]
         .join(" ")
-        .replace(/职引求职助手/g, "职引助手")
+        .replace(/职引求职助手/g, "求职助手")
         .toLocaleLowerCase();
       if (!haystack.includes(keyword)) return false;
     }

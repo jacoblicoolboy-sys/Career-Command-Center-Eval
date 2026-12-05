@@ -64,6 +64,8 @@ export default function IterationPlan() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const modules = useMemo(() => iterationModules(items), [items]);
+  const activeCount = useMemo(() => items.filter((item) => !item.archived).length, [items]);
+  const archivedCount = useMemo(() => items.filter((item) => item.archived).length, [items]);
   const visibleItems = useMemo(() => filterIterationItems(items, filter), [items, filter]);
   const shimo = useMemo(() => resolveShimoLink({ env: import.meta.env as Record<string, string | undefined> }), []);
 
@@ -169,6 +171,28 @@ export default function IterationPlan() {
         {notice && <span role="status" className="text-sm text-cyan-300">{notice}</span>}
       </div>
 
+      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="迭代计划归档视图">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!filter.archiveOnly}
+          onClick={() => setFilter((value) => ({ ...value, includeArchived: false, archiveOnly: false }))}
+          className={`rounded-md border px-4 py-2 text-sm font-semibold transition ${!filter.archiveOnly ? "border-cyan-400/70 bg-cyan-500/15 text-cyan-200" : "border-line bg-panel text-slate-300 hover:border-cyan-400/50"}`}
+        >
+          未归档（{activeCount}）
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filter.archiveOnly}
+          onClick={() => setFilter(() => ({ ...DEFAULT_ITERATION_FILTER, includeArchived: true, archiveOnly: true }))}
+          className={`rounded-md border px-4 py-2 text-sm font-semibold transition ${filter.archiveOnly ? "border-amber-400/70 bg-amber-500/15 text-amber-200" : "border-line bg-panel text-slate-300 hover:border-amber-400/50"}`}
+        >
+          <Archive className="mr-1 inline size-4" />
+          查看已归档（{archivedCount}）
+        </button>
+      </div>
+
       {(warning || !shimo.configured) && (
         <div className="mb-4 rounded-md border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
           {warning || shimo.reason}
@@ -209,15 +233,6 @@ export default function IterationPlan() {
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-dim" />
             <input className={`${inputClass} pl-9`} value={filter.query} onChange={(event) => setFilter((value) => ({ ...value, query: event.target.value }))} placeholder="标题、说明、备注" />
           </span>
-          <span className="mt-1 flex items-center gap-2 font-normal text-dim">
-            <input
-              type="checkbox"
-              className="size-4"
-              checked={filter.includeArchived}
-              onChange={(event) => setFilter((value) => ({ ...value, includeArchived: event.target.checked }))}
-            />
-            显示已归档事项
-          </span>
         </label>
       </div>
 
@@ -248,12 +263,39 @@ export default function IterationPlan() {
                   )}
                 </header>
 
-                <p className={`whitespace-pre-wrap text-sm leading-6 text-slate-300 ${isExpanded ? "" : "line-clamp-4"}`}>{displayAssistantText(item.description)}</p>
-                {item.note && <p className="text-xs text-dim">备注：{displayAssistantText(item.note)}</p>}
+                {!isExpanded && (
+                  <p className="line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-slate-300">{displayAssistantText(item.description)}</p>
+                )}
+                {isExpanded && (
+                  <div id={`iteration-detail-${item.id}`} className="rounded-md border border-line/70 bg-panel2/60 p-3">
+                    <p className="whitespace-pre-wrap text-sm leading-6 text-slate-200">{displayAssistantText(item.description)}</p>
+                    <dl className="mt-3 grid gap-2 border-t border-line/60 pt-3 text-xs text-dim sm:grid-cols-2">
+                      <div><dt className="inline font-semibold text-slate-400">所属模块：</dt><dd className="inline">{displayAssistantText(item.module)}</dd></div>
+                      <div><dt className="inline font-semibold text-slate-400">优先级：</dt><dd className="inline">{item.priority}</dd></div>
+                      <div><dt className="inline font-semibold text-slate-400">状态：</dt><dd className="inline">{item.status}</dd></div>
+                      <div><dt className="inline font-semibold text-slate-400">归档：</dt><dd className="inline">{item.archived ? "已归档" : "未归档"}</dd></div>
+                      <div><dt className="inline font-semibold text-slate-400">创建时间：</dt><dd className="inline">{formatTime(item.createdAt)}</dd></div>
+                      <div><dt className="inline font-semibold text-slate-400">更新时间：</dt><dd className="inline">{formatTime(item.updatedAt)}</dd></div>
+                      {item.note && <div className="sm:col-span-2"><dt className="inline font-semibold text-slate-400">备注：</dt><dd className="inline">{displayAssistantText(item.note)}</dd></div>}
+                      {item.externalUrl && (
+                        <div className="sm:col-span-2">
+                          <dt className="inline font-semibold text-slate-400">外部链接：</dt>
+                          <dd className="inline"><a className="text-cyan-300 underline-offset-2 hover:underline" href={item.externalUrl} target="_blank" rel="noopener noreferrer">新标签打开原文</a></dd>
+                        </div>
+                      )}
+                    </dl>
+                  </div>
+                )}
 
                 <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
-                  <button type="button" className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-400/60" onClick={() => toggleExpanded(item.id)}>
-                    {isExpanded ? "收起" : "展开详情"}
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    aria-controls={`iteration-detail-${item.id}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-400/60"
+                    onClick={() => toggleExpanded(item.id)}
+                  >
+                    {isExpanded ? "收起详情" : "展开详情"}
                   </button>
                   <button type="button" className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-400/60" onClick={() => openEdit(item)}>
                     <Pencil className="size-3.5" /> 编辑
