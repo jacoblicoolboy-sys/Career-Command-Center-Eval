@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f2f2f2">
-  <meta name="description" content="A～E 五模型 R1～R7 静态实现对比入口">
-  <title>五版同题｜模型实现对比</title>
+  <meta name="description" content="A～E 五模型个人资料库新版静态预览入口">
+  <title>个人资料库｜五模型新版预览</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
@@ -14,7 +14,7 @@
   <header class="topbar">
     <a class="brand" href="./index.html" aria-label="返回模型对比首页">
       <span class="brand-mark" aria-hidden="true"></span>
-      <span>CAREER OPS<small>MODEL REVIEW · 57</small></span>
+      <span>CAREER OPS<small>MODEL REVIEW · PROFILE</small></span>
     </a>
     <nav aria-label="页面导航">
       <a href="#models">五版入口</a>
@@ -25,21 +25,21 @@
   <main>
     <section class="hero" aria-labelledby="page-title">
       <div class="hero-title">
-        <p class="issue">R1—R7 / 静态实现对比</p>
-        <h1 id="page-title">五版同题，<br>逐页验收。</h1>
-        <p class="intro">同一基线、同一需求、五套真实模型代码。选择版本后，直接检查版本迭代计划、记事本缓存、长按交互、AI 流程与本地语音方案。</p>
+        <p class="issue">PROFILE LIBRARY / 静态实现对比</p>
+        <h1 id="page-title">个人资料库，<br>五版验收。</h1>
+        <p class="intro">同一基线、同一需求、五套真实模型代码。选择版本后，直接检查独立门禁、原简历库、五类资料 CRUD、身体历史、附件和 AI 交互。</p>
         <a class="primary" href="#models">开始对比<span aria-hidden="true">↘</span></a>
       </div>
       <aside class="issue-box" aria-label="当前预览状态">
         <span class="box-label">CURRENT SNAPSHOT</span>
-        <strong>第一轮已确认版本</strong>
+        <strong>个人资料库新版</strong>
         <dl>
           <div><dt>统一基线</dt><dd><code>6d5d96d</code></dd></div>
           <div><dt>模型版本</dt><dd>5 套</dd></div>
           <div><dt>静态构建</dt><dd>全部通过</dd></div>
           <div><dt>PR 状态</dt><dd>独立、未合入</dd></div>
         </dl>
-        <p>第二轮结束后可原位替换构建，导航结构不变。</p>
+        <p>五套最新 Commit 已固定；模拟数据统一脱敏。</p>
       </aside>
     </section>
 
@@ -53,17 +53,16 @@
 
     <section class="scope-section" id="scope" aria-labelledby="scope-title">
       <div class="section-heading">
-        <h2 id="scope-title">七项需求，一张核对单</h2>
+        <h2 id="scope-title">个人资料库，一张核对单</h2>
         <p>静态预览用于比较界面、交互和契约效果，不替代真实服务验收。</p>
       </div>
       <ol class="requirements">
-        <li><strong>R1 · 版本迭代计划</strong><span>七项初始化、维护、筛选、归档与本地持久化</span></li>
-        <li><strong>R2 · 记事本缓存</strong><span>缓存优先、后台刷新、损坏恢复与乱序保护</span></li>
-        <li><strong>R3 · 长按防误触</strong><span>阈值、取消、松手结束与录音资源清理</span></li>
-        <li><strong>R4 · 两处 AI 评估</strong><span>总览与待办／记录区域，只读且不改原事项</span></li>
-        <li><strong>R5 · AI 草稿确认</strong><span>手动／语音输入、编辑预览、确认后保存</span></li>
-        <li><strong>R6 · 职引助手更名</strong><span>展示文案更新，旧深链与内部 ID 保持兼容</span></li>
-        <li><strong>R7 · 双提供方转写</strong><span>FunASR／硅基流动切换与禁止静默云端回退</span></li>
+        <li><strong>01 · 独立访问门禁</strong><span>首次设密、错误提示、主动锁定与模拟会话过期</span></li>
+        <li><strong>02 · 原简历库</strong><span>完整保留为默认子板块，既有示例原件继续可见</span></li>
+        <li><strong>03 · 教育与身体历史</strong><span>教育经历 CRUD，多条身高体重按日期保存与比较</span></li>
+        <li><strong>04 · 体检与附件</strong><span>脱敏报告信息、PDF／图片附件和模拟鉴权下载</span></li>
+        <li><strong>05 · 车辆与其他资料</strong><span>车型、购置、保险、年检及自定义分类资料</span></li>
+        <li><strong>06 · AI 与旧功能</strong><span>统一模拟只读建议，同时复核记事本和求职助手</span></li>
       </ol>
     </section>
 
@@ -73,8 +72,8 @@
         <h2 id="boundary-title">能看什么，<br>不能证明什么。</h2>
       </div>
       <div class="boundary-copy">
-        <p><strong>可以看：</strong>五套真实构建、页面布局、R1/R2/R3/R6 的本地行为，以及 R4/R5/R7 在统一模拟数据下的界面和操作流程。</p>
-        <p><strong>不能证明：</strong>真实大模型质量、真实 FunASR 识别、硅基流动调用、MySQL 云端持久化、石墨登录和真机麦克风表现。模拟接口返回统一示例，不代表任何模型调用了真实外部服务。</p>
+        <p><strong>可以看：</strong>五套真实静态生产构建、门禁、原简历库、五类资料 CRUD、身体历史、附件和 AI 在统一模拟数据下的界面与操作流程。</p>
+        <p><strong>不能证明：</strong>真实 bcrypt／Argon2id、MySQL、对象存储、KMS、生产 Cookie、签名服务、服务端限流或真实大模型已联调。模拟接口只用于比较界面与契约。请勿输入真实密码或真实个人资料。</p>
         <p>五套版本使用独立存储前缀，数据只保存在当前浏览器，不会跨设备同步，也不会写入真实主项目。</p>
       </div>
     </section>

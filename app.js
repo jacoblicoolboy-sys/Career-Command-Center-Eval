@@ -1,9 +1,9 @@
 const models = [
-  { id: 'a', name: 'aecium', tier: 'MAX', tests: '149 项测试', extra: '31 项数据校验', commit: '4b34e8ab261bc5d5f059db131e72a04d3b7467e5', pr: 11 },
-  { id: 'b', name: 'bolide', tier: 'MAX', tests: '134 项测试', extra: 'Chromium 主链路', commit: 'ada9a27a9101bf6dd990c4ac1ce9d6078ef84dc8', pr: 10 },
-  { id: 'c', name: 'kame', tier: 'HIGH', tests: '131 项测试', extra: '认证冒烟通过', commit: 'c09757ca1c0a07499ae96544b94105c660366364', pr: 13 },
-  { id: 'd', name: 'labellum', tier: 'HIGH', tests: '139 项测试', extra: 'CDP 冒烟通过', commit: 'fd0676cfd4f9fe8fd86293d74ee86132ecb271b0', pr: 12 },
-  { id: 'e', name: 'follicle', tier: 'HIGH', tests: '135 项测试', extra: '浏览器主链路', commit: '88ef7a16c3f94ab418d290921f3d16fa36bdb3b5', pr: 14 },
+  { id: 'a', name: 'aecium', tier: 'MAX', tests: '172 项测试', extra: '28 个变更文件', commit: '52c3a138cf1df93d0e5228e80f991cd3b5d4ac63', pr: 11 },
+  { id: 'b', name: 'bolide', tier: 'MAX', tests: '162 项测试', extra: '24 个变更文件', commit: '447e5264bef288163e639e1d557d0ed4a9f58b5e', pr: 10 },
+  { id: 'c', name: 'kame', tier: 'HIGH', tests: '152 项测试', extra: '24 个变更文件', commit: 'c694be185d703b7039a87a7f4e615ad552b5d2c3', pr: 13 },
+  { id: 'd', name: 'labellum', tier: 'HIGH', tests: '153 项测试', extra: '26 个变更文件', commit: 'fbd1f35848310774346fd183d39f6b43026bfade', pr: 12 },
+  { id: 'e', name: 'follicle', tier: 'HIGH', tests: '146 项测试', extra: '25 个变更文件', commit: '573595898fff9c80ed12c819ced2bec4a76134b3', pr: 14 },
 ];
 
 const repoName = 'Career-Command-Center-Eval';

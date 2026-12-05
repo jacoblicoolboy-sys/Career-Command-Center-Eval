@@ -14,6 +14,7 @@
 
   var CACHE_VERSION = 1;
   var DEFAULT_KEY = 'career-ops-notepad-cache-v1';
+  var EVAL_CACHE_KEY = 'career-ops-notepad-eval-cache-v1';
   var BOARDS = ['todo', 'note'];
   var FILTERS = ['all', 'now', 'waiting', 'done'];
 
@@ -62,6 +63,68 @@
       ai_enabled: raw.ai_enabled !== false,
       stt_auto_send: raw.stt_auto_send === true
     };
+  }
+
+
+  /** 每日评估缓存：按 board:filter 存结果、日期和事项指纹。 */
+  function createEvalCache(options) {
+    options = options || {};
+    var storage = options.storage || null;
+    var key = options.key || EVAL_CACHE_KEY;
+    var now = options.now || function () { return new Date().toISOString(); };
+
+    function unavailable(message) {
+      return { available: false, entries: {}, error: message || '当前浏览器不可用本地存储，无法缓存自动评估。' };
+    }
+
+    function read() {
+      if (!storage) return unavailable();
+      var raw;
+      try { raw = storage.getItem(key); } catch (err) { return unavailable('读取自动评估缓存失败，将重新生成。'); }
+      if (raw === null || String(raw).trim() === '') return { available: true, entries: {}, error: '' };
+      var parsed;
+      try { parsed = JSON.parse(raw); } catch (err) {
+        return { available: true, entries: {}, error: '自动评估缓存已损坏，将重新生成。' };
+      }
+      if (!parsed || typeof parsed !== 'object' || !parsed.entries || typeof parsed.entries !== 'object') {
+        return { available: true, entries: {}, error: '自动评估缓存结构不符合预期，将重新生成。' };
+      }
+      if (parsed.version !== CACHE_VERSION) {
+        return { available: true, entries: {}, error: '自动评估缓存版本不兼容，将重新生成。' };
+      }
+      var entries = {};
+      var dropped = 0;
+      for (var name in parsed.entries) {
+        if (!Object.prototype.hasOwnProperty.call(parsed.entries, name)) continue;
+        var entry = parsed.entries[name];
+        if (!entry || typeof entry !== 'object' || typeof entry.date !== 'string' || typeof entry.signature !== 'string' || !entry.result || typeof entry.result !== 'object') {
+          dropped += 1;
+          continue;
+        }
+        entries[name] = entry;
+      }
+      return {
+        available: true,
+        entries: entries,
+        error: dropped ? '已忽略 ' + dropped + ' 条损坏的自动评估缓存。' : ''
+      };
+    }
+
+    function write(entries) {
+      if (!storage) return { ok: false, error: '当前浏览器不可用本地存储，自动评估不会缓存。' };
+      try {
+        storage.setItem(key, JSON.stringify({
+          version: CACHE_VERSION,
+          savedAt: now(),
+          entries: entries && typeof entries === 'object' ? entries : {}
+        }));
+        return { ok: true, error: '' };
+      } catch (err) {
+        return { ok: false, error: '写入自动评估缓存失败，本次结果仍会展示。' };
+      }
+    }
+
+    return { read: read, write: write, key: key };
   }
 
   function createCache(options) {
@@ -161,8 +224,10 @@
   root.NotepadCache = {
     CACHE_VERSION: CACHE_VERSION,
     DEFAULT_KEY: DEFAULT_KEY,
+    EVAL_CACHE_KEY: EVAL_CACHE_KEY,
     sanitizeItem: sanitizeItem,
     createCache: createCache,
+    createEvalCache: createEvalCache,
     createRequestGate: createRequestGate
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,1 +1,13 @@
-{"baseline":"6d5d96dff581d1abbcf9563b85e247cea71bf6d8","snapshot":"round1","static":true,"mockedApi":true,"models":{"a":"4b34e8ab261bc5d5f059db131e72a04d3b7467e5","b":"ada9a27a9101bf6dd990c4ac1ce9d6078ef84dc8","c":"c09757ca1c0a07499ae96544b94105c660366364","d":"fd0676cfd4f9fe8fd86293d74ee86132ecb271b0","e":"88ef7a16c3f94ab418d290921f3d16fa36bdb3b5"}}
+{
+  "baseline": "6d5d96dff581d1abbcf9563b85e247cea71bf6d8",
+  "snapshot": "profile-library-20261205",
+  "static": true,
+  "mockedApi": true,
+  "models": {
+    "a": "52c3a138cf1df93d0e5228e80f991cd3b5d4ac63",
+    "b": "447e5264bef288163e639e1d557d0ed4a9f58b5e",
+    "c": "c694be185d703b7039a87a7f4e615ad552b5d2c3",
+    "d": "fbd1f35848310774346fd183d39f6b43026bfade",
+    "e": "573595898fff9c80ed12c819ced2bec4a76134b3"
+  }
+}

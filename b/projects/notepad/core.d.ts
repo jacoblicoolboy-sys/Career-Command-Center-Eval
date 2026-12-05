@@ -12,6 +12,7 @@ export interface NotepadCacheResult {
 }
 
 export const NOTEPAD_CACHE_KEY: string;
+export const NOTEPAD_ASSESSMENT_CACHE_KEY: string;
 export function readNotepadCache(storage: NotepadCacheStorage | null, key?: string): NotepadCacheResult;
 export function writeNotepadCache(storage: NotepadCacheStorage | null, items: unknown[], config: Record<string, unknown>, savedAt?: string, key?: string): { ok: boolean; error: string };
 export function createRequestCoordinator(): {
@@ -35,3 +36,13 @@ export function createHoldGate(options: {
   state(): { active: boolean; started: boolean; cancelled: boolean; pointerId: string | number | null };
 };
 export function fingerprintItems(items: Array<Record<string, unknown>>): string;
+export interface DailyAssessmentResult {
+  summary: string;
+  focus: string;
+  advice: string[];
+  generated_at: string;
+  count: number;
+  readonly: boolean;
+}
+export function readDailyAssessment(storage: NotepadCacheStorage | null, board: "todo" | "note", fingerprint: string, day: string, key?: string): { hit: boolean; result: DailyAssessmentResult | null; error: string };
+export function writeDailyAssessment(storage: NotepadCacheStorage | null, board: "todo" | "note", fingerprint: string, result: DailyAssessmentResult, day: string, key?: string): { ok: boolean; error: string };
