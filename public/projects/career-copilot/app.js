@@ -311,7 +311,7 @@
     $("#appShell").classList.add("is-hidden");
     $("#loginScreen").classList.remove("is-hidden");
     document.body.classList.remove("app-mode");
-    document.title = "登录 · 职引 Career Copilot";
+    document.title = "登录 · 求职助手 Career Copilot";
   }
 
   function enterApp(welcome = false) {
@@ -368,7 +368,7 @@
     });
 
     $("#topbarTitle").textContent = PAGE_TITLES[targetPage];
-    document.title = `${PAGE_TITLES[targetPage]} · 职引 Career Copilot`;
+    document.title = `${PAGE_TITLES[targetPage]} · 求职助手 Career Copilot`;
 
     if (pushHistory && window.location.hash !== `#${targetPage}`) {
       window.history.pushState({ page: targetPage }, "", `#${targetPage}`);

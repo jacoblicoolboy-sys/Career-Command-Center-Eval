@@ -95,7 +95,13 @@ function defaultConfig(): LegacyConfig {
   };
 }
 
-type State = { items: LegacyItem[]; config: LegacyConfig };
+export type AiRequestRecord = { at: string; response: unknown };
+
+type State = {
+  items: LegacyItem[];
+  config: LegacyConfig;
+  requestKeys?: Record<string, AiRequestRecord>;
+};
 
 function parseJsonColumn<T>(value: unknown, fallback: T): T {
   if (value == null) return fallback;
@@ -109,7 +115,7 @@ function parseJsonColumn<T>(value: unknown, fallback: T): T {
   return value as T;
 }
 
-type RawRow = { items?: unknown; config?: unknown };
+type RawRow = { items?: unknown; config?: unknown; requestKeys?: unknown };
 
 async function rawSelect(): Promise<RawRow[]> {
   const result = await getDb().execute(sql`SELECT items, config FROM notepad_state WHERE id = 1`);
@@ -174,6 +180,7 @@ export async function loadState(): Promise<State> {
     return seeded;
   }
   const parsedItems = parseJsonColumn<LegacyItem[]>(row.items, []);
+  const parsedRequestKeys = parseJsonColumn<Record<string, AiRequestRecord>>(row.requestKeys, {});
   const storedConfig = parseJsonColumn<Partial<LegacyConfig>>(row.config, {});
   // 读取时即过滤历史推荐 chips 可能生成的三条示例；不整表清空，其他真实记录与配置原样保留。
   // 后续任意一次保存会把过滤后的 items 随单行 JSON upsert 持久化。
@@ -181,6 +188,7 @@ export async function loadState(): Promise<State> {
   return {
     items,
     config: { ...defaultConfig(), ...storedConfig },
+    requestKeys: parsedRequestKeys && typeof parsedRequestKeys === "object" ? parsedRequestKeys : {},
   };
 }
 

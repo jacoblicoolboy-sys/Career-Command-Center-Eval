@@ -14,7 +14,7 @@ export type IterationStatus = (typeof ITERATION_STATUSES)[number];
 export const ITERATION_MODULES = [
   "整体",
   "记事本",
-  "职引助手",
+  "求职助手",
   "语音对话",
   "版本记录",
   "模型与 API",
@@ -119,8 +119,8 @@ export const INITIAL_ITERATION_ITEMS: IterationPlanItem[] = [
   },
   {
     id: "iteration-006",
-    title: "求职助手名称统一为职引助手",
-    module: "职引助手",
+    title: "助手名称统一为求职助手",
+    module: "求职助手",
     priority: "P1",
     status: "待开发",
     description:

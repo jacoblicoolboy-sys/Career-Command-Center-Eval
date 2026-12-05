@@ -56,7 +56,7 @@ describe("R2 记事本本地缓存", () => {
     expect(read.data.items).toHaveLength(1);
     expect(read.data.config.stt_provider).toBe("siliconflow");
     expect(Date.parse(read.cachedAt)).toBeGreaterThan(0);
-    expect(NotepadCache.formatCacheTime(read.cachedAt, new Date("2026-12-04T08:05:00Z"))).toContain("今天");
+    expect(NotepadCache.formatCacheTime(read.cachedAt, new Date(read.cachedAt))).toContain("今天");
   });
 
   it("处理损坏 JSON、版本不兼容、字段缺失和存储不可用", () => {
@@ -105,20 +105,14 @@ describe("R3 长按手势阈值", () => {
   });
 });
 
-describe("R4/R5 前端纯契约", () => {
-  it("评估签名能识别事项变化，建议最多三条", () => {
-    const a = [{ id: "1", title: "复诊", done: false }];
-    const b = [{ id: "1", title: "复诊", done: true }];
-    expect(NotepadAiUi.assessmentSignature(a)).not.toBe(NotepadAiUi.assessmentSignature(b));
-    expect(NotepadAiUi.shouldCapSuggestions(["a", "b", "c", "d"])).toHaveLength(3);
-  });
-
-  it("AI 失败时保留原文并生成可编辑兜底草稿", () => {
-    const todo = NotepadAiUi.fallbackDrafts("提醒我明天复诊", "todo", () => "本地标题");
-    expect(todo[0]).toMatchObject({ kind: "todo", title: "", detail: "提醒我明天复诊" });
-    expect(todo[0].clientId).toContain("local-todo");
-
-    const note = NotepadAiUi.fallbackDrafts("今天记录了血压和用药情况", "note", (text: string) => text.slice(0, 6));
-    expect(note[0]).toMatchObject({ kind: "note", title: "今天记录了血", detail: "今天记录了血压和用药情况" });
+describe("R4 自动评估前端契约", () => {
+  it("使用稳定指纹识别事项变化，并使用每日评估缓存键", () => {
+    const fingerprint = NotepadAiUi.__test.fingerprint;
+    const a = [{ id: "1", title: "复诊", done: false, tags: [] }];
+    const b = [{ id: "1", title: "复诊", done: true, tags: [] }];
+    expect(fingerprint(a)).not.toBe(fingerprint(b));
+    expect(fingerprint(a)).toBe(fingerprint([...a]));
+    expect(NotepadAiUi.__test.DAILY_CACHE_KEY).toContain("assessment");
+    expect(typeof NotepadAiUi.__test.loadCache).toBe("function");
   });
 });

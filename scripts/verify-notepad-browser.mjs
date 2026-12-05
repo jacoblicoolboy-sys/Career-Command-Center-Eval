@@ -31,8 +31,6 @@ try {
   ]);
 
   let sttCalls = 0;
-  let structureCalls = 0;
-  let itemPosts = 0;
   const stateItems = [];
   await page.setRequestInterception(true);
   page.on("request", (request) => {
@@ -58,44 +56,16 @@ try {
       });
       return;
     }
-    if (url.origin === base && url.pathname === "/api/ai/structure" && request.method() === "POST") {
-      structureCalls += 1;
+    if (url.origin === base && url.pathname === "/api/ai/assessment" && request.method() === "POST") {
       void request.respond({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          kind: "todo",
-          source: "ai",
-          drafts: [{
-            clientId: "browser-health-draft",
-            kind: "todo",
-            title: "去医院复查血压",
-            brief: "明早九点",
-            detail: "明早九点去医院复查血压",
-            due: "",
-            tags: ["健康"],
-          }],
+          summary: "自动区域评估",
+          highlights: ["重点一"],
+          suggestions: ["建议一", "建议二"],
+          readOnly: true,
         }),
-      });
-      return;
-    }
-    if (url.origin === base && url.pathname === "/api/items" && request.method() === "POST") {
-      itemPosts += 1;
-      let payload = {};
-      try { payload = JSON.parse(request.postData() || "{}"); } catch { payload = {}; }
-      const item = {
-        id: `health-demo-${itemPosts}`,
-        done: false,
-        done_at: "",
-        created: "2026-11-17T23:40",
-        source: "ai",
-        ...payload,
-      };
-      stateItems.unshift(item);
-      void request.respond({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ item, duplicate: false }),
       });
       return;
     }
@@ -149,19 +119,12 @@ try {
   console.log("OK original click-to-record mode still works");
 
   await page.click("#btnSend");
-  await page.waitForSelector("#draftOverlay:not(.hidden)", { timeout: 5000 });
-  await page.waitForFunction(
-    () => document.querySelector('[data-testid="draft-title"]')?.value.includes("医院"),
-    { timeout: 5000 },
-  );
-  if (structureCalls < 1) throw new Error("Expected manual/voice text to use the shared structure endpoint");
-  await page.click('[data-testid="draft-confirm"]');
-  await page.waitForSelector("#draftOverlay.hidden", { timeout: 5000 });
   await page.waitForSelector(".chip.health", { timeout: 10000 });
   const healthLabel = await page.$eval(".chip.health", (element) => element.textContent);
-  if (healthLabel !== "健康") throw new Error("Health tag did not render");
-  if (itemPosts < 1) throw new Error("Confirmed draft was not saved through /api/items");
-  console.log("OK AI health tag renders in the todo list");
+  if (healthLabel !== "健康") throw new Error("Health tag did not render after direct AI save");
+  if (await page.$("#draftOverlay")) throw new Error("Draft confirmation flow should be removed");
+  await page.waitForSelector('[data-testid="board-assessment-panel"] .assessment-section', { timeout: 10000 });
+  console.log("OK direct AI save renders health tag and automatic area assessment");
 
   console.log("Notepad browser interaction test passed (simulated microphone and mocked AI/STT).");
 } finally {
