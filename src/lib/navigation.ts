@@ -80,6 +80,8 @@ export const SECTION_ALIASES: Record<string, string> = {
   copilot: "careerCopilot",
   "zhiyin-assistant": "careerCopilot",
   "iteration-plan": "iterationPlan",
+  "personal-library": "resumes",
+  library: "resumes",
   iterations: "iterationPlan",
   iteration: "iterationPlan",
 };
