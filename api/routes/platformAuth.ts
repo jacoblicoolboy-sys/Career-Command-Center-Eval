@@ -4,6 +4,7 @@ import { Hono, type Context, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { env } from "../lib/env";
 import { getSessionCookieOptions } from "../lib/cookies";
+import { PROFILE_UNLOCK_COOKIE } from "../lib/profileSecurity";
 
 const COOKIE_NAME = "career_platform_sid";
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
@@ -150,6 +151,7 @@ platformAuthRoutes.post("/login", async (c) => {
 
 platformAuthRoutes.post("/logout", (c) => {
   deleteCookie(c, COOKIE_NAME, { path: "/" });
+  deleteCookie(c, PROFILE_UNLOCK_COOKIE, { path: "/" });
   c.header("Cache-Control", "no-store");
   return c.redirect(env.platformPassword ? "/login" : "/", 303);
 });

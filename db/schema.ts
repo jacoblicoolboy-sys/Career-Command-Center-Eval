@@ -7,7 +7,49 @@ import {
   timestamp,
   int,
   json,
+  uniqueIndex,
+  index,
 } from "drizzle-orm/mysql-core";
+
+export const profileSecurity = mysqlTable("profile_security", {
+  userId: varchar("user_id", { length: 100 }).primaryKey(),
+  passwordHash: varchar("password_hash", { length: 100 }).notNull(),
+  failedAttempts: int("failed_attempts").notNull().default(0),
+  lockedUntil: timestamp("locked_until"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow().$onUpdate(() => new Date()),
+});
+
+export const profileItems = mysqlTable("profile_items", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  userId: varchar("user_id", { length: 100 }).notNull(),
+  type: varchar("type", { length: 32 }).notNull(),
+  payloadCiphertext: text("payload_ciphertext").notNull(),
+  payloadIv: varchar("payload_iv", { length: 32 }).notNull(),
+  payloadTag: varchar("payload_tag", { length: 64 }).notNull(),
+  requestId: varchar("request_id", { length: 100 }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow().$onUpdate(() => new Date()),
+}, table => [
+  uniqueIndex("profile_item_request").on(table.userId, table.requestId),
+  index("profile_item_owner_type").on(table.userId, table.type),
+]);
+
+export const profileAttachments = mysqlTable("profile_attachments", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  userId: varchar("user_id", { length: 100 }).notNull(),
+  itemId: varchar("item_id", { length: 36 }).notNull().references(() => profileItems.id, { onDelete: "cascade" }),
+  storageKey: varchar("storage_key", { length: 512 }).notNull(),
+  nameCiphertext: text("name_ciphertext").notNull(),
+  nameIv: varchar("name_iv", { length: 32 }).notNull(),
+  nameTag: varchar("name_tag", { length: 64 }).notNull(),
+  contentType: varchar("content_type", { length: 100 }).notNull(),
+  size: int("size").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, table => [
+  uniqueIndex("profile_attachment_key").on(table.storageKey),
+  index("profile_attachment_item").on(table.userId, table.itemId),
+]);
 
 export const users = mysqlTable("users", {
   id: serial("id").primaryKey(),

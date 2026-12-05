@@ -68,6 +68,10 @@
 
 ## 本地运行
 
+个人资料库部署所需的加密密钥、独立解锁会话、MySQL 迁移、私有附件与 AI 边界见 `docs/profile-library.md`。未配置 `PROFILE_DATA_KEY` 时，新增资料接口会安全失败，不会降级保存明文。
+
+记事本语音转写默认使用硅基流动，也支持 FunASR＋官方 SenseVoiceSmall 自托管；配置、部署、手动回退和 mock 验证边界见 `docs/notepad-funasr.md`。
+
 要求 Node.js 22。
 
 ```bash
@@ -90,6 +94,16 @@ npm run build          # 生产构建
 ```
 
 本轮新增测试位于 `src/data/companyDirectory.test.ts`、`src/lib/careerStorage.test.ts`、`src/lib/matching.test.ts`、`src/lib/careerFlow.test.ts`，覆盖公司目录、名单持久化、损坏存储、确定性匹配、信息不足、快照隔离、Markdown 导出、深链参数、参数缺失、重复跟进和两条完整用户路径。
+
+本期迭代计划与记事本新增 `src/lib/iterationPlans.test.ts`、`src/lib/notepadCore.test.ts`、`api/lib/notepadTranscription.test.ts` 和扩展的记事本 AI 路由测试。启动开发服务器后，可用已安装的 Chromium 执行桌面／移动主链路检查；脚本中的 API 均为明确标注的 mock，不代表真实外部服务验证：
+
+```bash
+CHROMIUM_PATH=/path/to/chromium node scripts/verify-notepad-iteration-browser.mjs
+```
+
+该脚本使用桌面 Chromium、模拟指针和模拟麦克风验证状态与资源清理，不替代真机验证；iOS Safari／Android Chrome 的真实麦克风、触摸中断和后台切换仍需在对应设备上复核。
+
+记事本手动输入与语音转写经 AI 结构化后直接幂等保存，保存后使用普通编辑修改。待办和记录区域按日期与事项指纹自动评估，同日同数据读取缓存；不再提供总览评估或 AI 草稿确认流程。
 
 ## 评测协作规则
 

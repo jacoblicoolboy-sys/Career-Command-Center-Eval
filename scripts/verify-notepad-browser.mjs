@@ -9,22 +9,14 @@ if (!fs.existsSync(executablePath)) throw new Error(`Chrome not found: ${executa
 const browser = await puppeteer.launch({
   executablePath,
   headless: true,
-  args: [
-    "--no-sandbox",
-    "--use-fake-device-for-media-stream",
-    "--use-fake-ui-for-media-stream",
-    "--autoplay-policy=no-user-gesture-required",
-  ],
+  args: ["--no-sandbox", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
 });
 
 try {
   const page = await browser.newPage();
   await page.goto(`${base}/login`, { waitUntil: "networkidle0" });
   await page.type("#password", password);
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: "networkidle0" }),
-    page.click('button[type="submit"]'),
-  ]);
+  await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click('button[type="submit"]')]);
 
   let sttCalls = 0;
   await page.setRequestInterception(true);
@@ -32,47 +24,28 @@ try {
     const url = new URL(request.url());
     if (url.origin === base && url.pathname === "/api/state") {
       void request.respond({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          items: [],
-          config: { has_key: true, ai_enabled: true, stt_auto_send: false },
-          server_time: "2026-11-17T23:40",
-        }),
+        status: 200, contentType: "application/json",
+        body: JSON.stringify({ items: [], config: { has_key: true, ai_enabled: true, stt_auto_send: false }, server_time: "2026-11-17T23:40" }),
       });
       return;
     }
     if (url.origin === base && url.pathname === "/api/stt") {
       sttCalls += 1;
-      void request.respond({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ text: "明早九点去医院复查血压", model: "fake-stt", bytes: 1024 }),
-      });
+      void request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ text: "明早九点去医院复查血压", model: "fake-stt", bytes: 1024 }) });
       return;
     }
     if (url.origin === base && url.pathname === "/api/ai") {
       void request.respond({
-        status: 200,
-        contentType: "application/json",
+        status: 200, contentType: "application/json",
         body: JSON.stringify({
-          reply: "已记下健康事项",
-          mode: "ai",
-          items: [{
-            id: "health-demo",
-            title: "去医院复查血压",
-            brief: "明早九点",
-            detail: "明早九点去医院复查血压",
-            due: "",
-            done: false,
-            done_at: "",
-            created: "2026-11-17T23:40",
-            source: "ai",
-            kind: "todo",
-            tags: ["健康"],
-          }],
+          reply: "健康事项已保存", mode: "ai",
+          items: [{ id: "health-demo", title: "去医院复查血压", brief: "", detail: "明早九点去医院复查血压", due: "", done: false, done_at: "", created: "2026-11-17T23:40", source: "ai", kind: "todo", tags: ["健康"], bucket: "now", request_id: "input-health-demo" }],
         }),
       });
+      return;
+    }
+    if (url.origin === base && url.pathname === "/api/ai/assess") {
+      void request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ summary: "区域总结", focus: "重点", advice: ["建议"], generated_at: new Date().toISOString(), count: 1, readonly: true }) });
       return;
     }
     void request.continue();
@@ -104,8 +77,7 @@ try {
   await page.waitForSelector(".chip.health", { timeout: 5000 });
   const healthLabel = await page.$eval(".chip.health", (element) => element.textContent);
   if (healthLabel !== "健康") throw new Error("Health tag did not render");
-  console.log("OK AI health tag renders in the todo list");
-
+  console.log("OK AI health tag renders after direct save");
   console.log("Notepad browser interaction test passed (simulated microphone and mocked AI/STT).");
 } finally {
   await browser.close();
