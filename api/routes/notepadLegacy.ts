@@ -17,6 +17,13 @@ import {
   type LegacyConfig,
   type LegacyItem,
 } from "../lib/notepadStore";
+import {
+  isLikelyAudioBytes,
+  normalizeSttProvider,
+  resolveSttConfig,
+  SttProviderError,
+  transcribeWithConfig,
+} from "../lib/notepadStt";
 import { nowMinute, shanghaiNow, pad } from "../lib/notepadLocal";
 import { healthTagsForText, normalizeTags } from "../lib/health";
 import { isPresetRecommendationContent } from "../lib/notepadPresets";
@@ -122,9 +129,13 @@ function publicConfig(cfg: LegacyConfig) {
     has_key: Boolean(cfg.api_key.trim()),
     base_url: cfg.base_url,
     model: cfg.model,
+    stt_provider: cfg.stt_provider || "siliconflow",
     stt_model: cfg.stt_model,
     stt_base_url: cfg.stt_base_url,
     has_stt_key: Boolean(cfg.stt_api_key.trim()),
+    stt_funasr_base_url: cfg.stt_funasr_base_url || "http://127.0.0.1:8000/v1",
+    stt_funasr_model: cfg.stt_funasr_model || "sensevoice",
+    has_funasr_key: Boolean((cfg.stt_funasr_api_key || "").trim()),
     api_key_masked: maskKey(cfg.api_key),
     ai_enabled: cfg.ai_enabled !== false,
     stt_auto_send: cfg.stt_auto_send === true,
@@ -291,6 +302,103 @@ async function aiParse(cfg: LegacyConfig, text: string): Promise<{ reply: string
   }
   if (items.length === 0) throw new Error("没有解析出事项");
   return { reply, items };
+}
+
+export type AssessmentScope = "todo" | "note";
+
+const ASSESSMENT_SCOPES: AssessmentScope[] = ["todo", "note"];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function selectAssessmentItems(
+  scope: AssessmentScope,
+  body: Record<string, unknown>,
+  stateItems: LegacyItem[],
+): Array<Record<string, unknown>> {
+  const pick = (item: LegacyItem | Record<string, unknown>): Record<string, unknown> => ({
+    id: "id" in item ? String(item.id || "") : "",
+    title: String(item.title || "").slice(0, 160),
+    brief: String(item.brief || "").slice(0, 240),
+    detail: String(item.detail || "").slice(0, 1200),
+    due: String(item.due || ""),
+    done: Boolean(item.done),
+    kind: item.kind === "note" ? "note" : "todo",
+    bucket: "bucket" in item ? String(item.bucket || "") : "",
+    tags: Array.isArray(item.tags) ? item.tags.map(tag => String(tag)).slice(0, 10) : [],
+    created: String(item.created || ""),
+  });
+
+  if (Array.isArray(body.ids)) {
+    const ids = new Set(body.ids.map(id => String(id)));
+    return stateItems.filter(item => ids.has(item.id)).map(pick);
+  }
+  if (Array.isArray(body.items)) {
+    return body.items.filter(isRecord).slice(0, 80).map(item => pick(item as Record<string, unknown>));
+  }
+  return stateItems
+    .filter(item => (scope === "note" ? item.kind === "note" : item.kind !== "note"))
+    .slice(0, 80)
+    .map(pick);
+}
+
+function assessmentSystemPrompt(scope: AssessmentScope): string {
+  const focus = scope === "todo"
+      ? "只评估当前待办：紧急程度、逾期或临近时间、依赖、下一步行动。"
+      : "只评估当前记录：近期主题、反复出现的问题、可转化成的行动。";
+  return [
+    "你是严谨的记事本复盘助手，只能依据用户提供的已有事项分析，不得编造不存在的时间、金额、状态、依赖或事项。",
+    focus,
+    "输出简体中文 JSON，不要 Markdown：",
+    '{"summary":"120字以内总结","highlights":["重点1","重点2"],"suggestions":["建议1","建议2"]}',
+    "highlights 最多 4 条；suggestions 必须具体可执行且最多 3 条；信息不足时减少条目，不要空泛鸡汤。",
+    "这是只读评估，不得要求或暗示系统自动修改原事项。",
+  ].join("");
+}
+
+function parseAssessment(content: string): { summary: string; highlights: string[]; suggestions: string[] } {
+  const data = extractJson(content);
+  const cleanList = (value: unknown, max: number) =>
+    Array.isArray(value)
+      ? value.map(entry => String(entry || "").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, max)
+      : [];
+  const summary = String(data.summary || data.overall || "").replace(/\s+/g, " ").trim().slice(0, 500);
+  const highlights = cleanList(data.highlights || data.focus || data.keyPoints, 4);
+  const suggestions = cleanList(data.suggestions || data.actions || data.advice, 3);
+  if (!summary && highlights.length === 0 && suggestions.length === 0) {
+    throw new Error("评估模型返回结构不完整");
+  }
+  return { summary: summary || "模型未提供总结，请查看重点与建议。", highlights, suggestions };
+}
+
+async function generateNoteTitle(cfg: LegacyConfig, text: string): Promise<string> {
+  const system = [
+    "你是手动输入与语音转写共用的记录标题整理助手。",
+    "请生成一个概括性中文标题：8~20 个字，名词性短语或简短陈述句；",
+    "如果涉及健康、就医、用药、体检、运动、饮食等，标题保留关键健康信息。",
+    "不要把记录拆成待办，不要添加原文没有的结论，不要输出 Markdown。",
+    '只输出 JSON：{"title":"概括标题"}。',
+  ].join("");
+  const content = await chatCompletion(cfg, [
+    { role: "system", content: system },
+    { role: "user", content: text.slice(0, 4000) },
+  ]);
+  let title = "";
+  try {
+    const data = extractJson(content);
+    title = String(data.title || data.name || "").trim();
+  } catch {
+    title = content.replace(/```json|```/g, "").split(/\r?\n/).map(line => line.trim()).find(Boolean) || "";
+  }
+  title = title
+    .replace(/^["'“”]+|["'“”]+$/g, "")
+    .replace(/^(标题|记录标题)\s*[:：]\s*/, "")
+    .replace(/[。！？!?；;\s]+$/, "")
+    .slice(0, 60)
+    .trim();
+  if (!title) throw new Error("当前模型没有返回有效标题");
+  return title;
 }
 
 const PROJECT_STATUS_ALIASES: Record<string, ModuleStatus> = {
@@ -559,7 +667,7 @@ async function parseProjectDraft(
   }
 }
 
-const AUDIO_EXT: Record<string, string> = {
+export const AUDIO_EXT: Record<string, string> = {
   "audio/webm": "webm",
   "audio/ogg": "ogg",
   "audio/mp4": "m4a",
@@ -570,56 +678,10 @@ const AUDIO_EXT: Record<string, string> = {
   "audio/x-wav": "wav",
 };
 
-async function transcribeAudio(cfg: LegacyConfig, data: Uint8Array, mimeInput: unknown): Promise<{ text: string; model: string }> {
-  const key = cfg.stt_api_key.trim() || cfg.api_key.trim();
-  if (!key) throw new Error("还没有填 API Key，语音用不了");
-  const base = (cfg.stt_base_url.trim() || cfg.base_url.trim()).replace(/\/+$/, "");
-  const model = cfg.stt_model.trim() || "whisper-1";
-  if (!base) throw new Error("没有可用的 Base URL");
-
-  const mime = (String(mimeInput || "audio/webm").split(";")[0] || "audio/webm").trim().toLowerCase();
-  const ext = AUDIO_EXT[mime] || "webm";
-  const url = base + "/audio/transcriptions";
-
-  async function call(fields: Record<string, string>): Promise<Response> {
-    const form = new FormData();
-    for (const [name, value] of Object.entries(fields)) form.append(name, value);
-    const bytes = new ArrayBuffer(data.byteLength);
-    new Uint8Array(bytes).set(data);
-    form.append("file", new Blob([bytes], { type: mime || "audio/webm" }), `audio.${ext}`);
-    return fetch(url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}` },
-      body: form,
-      signal: AbortSignal.timeout(Math.max(5, Number(cfg.timeout) || 30) * 1000),
-    });
-  }
-
-  let res: Response;
-  try {
-    res = await call({ model, language: "zh", response_format: "json" });
-    // 有些服务商（硅基流动等）只认 model，多传字段会 400：退回最小参数再试一次
-    if (res.status === 400) res = await call({ model });
-  } catch (error) {
-    throw new Error(`网络不通：${error instanceof Error ? error.message : String(error)}`);
-  }
-  if (!res.ok) {
-    const detail = (await res.text().catch(() => "")).slice(0, 200);
-    if (res.status === 401) throw new Error("Key 无效或没有转写权限（401）");
-    if (res.status === 404) {
-      throw new Error(
-        "这家服务商没有 /audio/transcriptions 接口（404）。你要么换一家做转写，" +
-        "要么在设置里给「语音 Base URL / 语音模型 / 语音 Key」单独填一套支持转写的。" +
-        "国内能直接用的：硅基流动 https://api.siliconflow.cn/v1 + 模型 " +
-        "FunAudioLLM/SenseVoiceSmall；火山方舟 https://ark.cn-beijing.volces.com/api/v3",
-      );
-    }
-    throw new Error(`接口返回 ${res.status}：${detail || "未知原因"}`);
-  }
-  const obj = (await res.json().catch(() => null)) as { text?: string } | null;
-  const text = String(obj?.text || "").trim();
-  if (!text) throw new Error("没识别出内容（可能太短或太吵）");
-  return { text, model };
+export async function transcribeAudio(cfg: LegacyConfig, data: Uint8Array, mimeInput: unknown): Promise<{ text: string; model: string }> {
+  const providerConfig = resolveSttConfig({ stored: cfg, env: process.env });
+  const result = await transcribeWithConfig(providerConfig, data, mimeInput);
+  return { text: result.text, model: result.model };
 }
 
 /* ---------- 轻量限流：AI / STT 走真实付费接口，防止公开预览页被刷 ---------- */
@@ -679,6 +741,7 @@ notepadLegacyRoutes.post("/items", async (c) => {
   });
   return c.json({ item: created });
 });
+
 
 notepadLegacyRoutes.post("/items/clear-done", async (c) => {
   const removed = await withNotepadLock(async () => {
@@ -826,6 +889,33 @@ notepadLegacyRoutes.delete("/items/:id", async (c) => {
   return c.json({ ok: true });
 });
 
+const aiSubmitTokens = new Map<string, { at: number; result: unknown }>();
+const aiSubmitPending = new Map<string, Promise<unknown>>();
+
+async function runAiSubmitIdempotent(
+  token: string,
+  producer: () => Promise<unknown>,
+): Promise<{ result: unknown; duplicated: boolean }> {
+  const key = token.trim().slice(0, 120);
+  if (!key) return { result: await producer(), duplicated: false };
+  const cached = aiSubmitTokens.get(key);
+  if (cached && Date.now() - cached.at < 10 * 60_000) {
+    return { result: cached.result, duplicated: true };
+  }
+  const pending = aiSubmitPending.get(key);
+  if (pending) return { result: await pending, duplicated: true };
+  const promise = producer()
+    .then((result) => {
+      aiSubmitTokens.set(key, { at: Date.now(), result });
+      return result;
+    })
+    .finally(() => {
+      aiSubmitPending.delete(key);
+    });
+  aiSubmitPending.set(key, promise);
+  return { result: await promise, duplicated: false };
+}
+
 notepadLegacyRoutes.post("/ai", async (c) => {
   if (!allowRequest(`legacy-ai:${clientIp(c)}`, 12)) {
     return c.json({ error: "操作太频繁了，歇一分钟再试" }, 429);
@@ -833,7 +923,9 @@ notepadLegacyRoutes.post("/ai", async (c) => {
   const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
   if ("__error" in body) return c.json({ error: body.__error }, 400);
   const text = String(body.text || "").trim();
-  const scene = String(body.scene || body.sceneType || body.kind || "notepad").trim();
+  const submitToken = String(body.submitToken || body.clientToken || "").trim();
+  const requestedKind = body.kind === "note" || body.type === "note" ? "note" : "todo";
+  const scene = String(body.scene || body.sceneType || (requestedKind === "note" ? "note" : body.kind) || "notepad").trim();
   const isProjectScene = scene === "progress-project" || scene === "project";
   const isModuleScene = scene === "progress-module" || scene === "module";
   if (!text) return c.json({ error: "要先说点什么" }, 400);
@@ -867,28 +959,121 @@ notepadLegacyRoutes.post("/ai", async (c) => {
   }
 
   try {
-    const result = await withNotepadLock(async () => {
-      const state = await loadState();
-      const cfg = configForFeature("notepad-todo", state.config);
-      if (cfg.ai_enabled === false) {
-        throw Object.assign(new Error("记事转待办的大模型解析已关闭，请在「模型与 API」中启用配置。"), { status: 503 });
-      }
-      const parsed = await aiParse(cfg, text).catch(error => {
-        if (error instanceof Error && error.message === "NO_KEY") {
-          throw Object.assign(new Error("记事转待办尚未配置 API Key，请在「模型与 API」中填写。"), { status: 503 });
+    const { result, duplicated } = await runAiSubmitIdempotent(submitToken, async () => {
+      return withNotepadLock(async () => {
+        const state = await loadState();
+
+        if (requestedKind === "note") {
+          const noteConfig = configForFeature("notepad-record-title", state.config);
+          if (noteConfig.ai_enabled === false || !noteConfig.api_key.trim()) {
+            throw Object.assign(new Error("记录标题模型未启用或未配置 API Key。"), { status: 503 });
+          }
+          const title = await generateNoteTitle(noteConfig, text).catch(error => {
+            if (error instanceof Error && error.message === "NO_KEY") {
+              throw Object.assign(new Error("记录标题模型尚未配置 API Key。"), { status: 503 });
+            }
+            throw error;
+          });
+          const item = buildItem({
+            title,
+            brief: "",
+            detail: text,
+            due: "",
+            source: body.source === "voice" ? "voice" : "ai",
+            kind: "note",
+            tags: [],
+          });
+          state.items.push(item);
+          await saveState(state);
+          return { reply: `已保存记录：${title}`, items: [item], kind: "note", mode: "ai", notice: "" };
         }
-        throw error;
+
+        const cfg = configForFeature("notepad-todo", state.config);
+        if (cfg.ai_enabled === false) {
+          throw Object.assign(new Error("记事转待办的大模型解析已关闭，请在「模型与 API」中启用配置。"), { status: 503 });
+        }
+        const parsed = await aiParse(cfg, text).catch(error => {
+          if (error instanceof Error && error.message === "NO_KEY") {
+            throw Object.assign(new Error("记事转待办尚未配置 API Key，请在「模型与 API」中填写。"), { status: 503 });
+          }
+          throw error;
+        });
+        const items = parsed.items;
+        // AI 结构化成功后直接保存；普通编辑仍可在列表中修改。
+        state.items.unshift(...items);
+        await saveState(state);
+        return { reply: parsed.reply, items, kind: "todo", mode: "ai", notice: "" };
       });
-      const items = parsed.items;
-      // 保留 PR #22：AI 新待办进入「马上做」组顶部，buildItem 默认 bucket="now"。
-      state.items.unshift(...items);
-      await saveState(state);
-      return { reply: parsed.reply, items, mode: "ai", notice: "" };
     });
-    return c.json(result);
+    return c.json({
+      ...(result as Record<string, unknown>),
+      duplicated,
+      idempotent: Boolean(submitToken),
+    });
   } catch (error) {
     const failure = routeFailure(error);
-    return c.json({ error: `记事转待办失败：${failure.message}；未使用其他模型或本地结果兜底。` }, failure.status as 502);
+    const prefix = requestedKind === "note" ? "AI 记录保存失败" : "记事转待办失败";
+    return c.json({ error: `${prefix}：${failure.message}；原文已保留，未使用其他模型或本地结果兜底。` }, failure.status as 502);
+  }
+});
+
+
+notepadLegacyRoutes.post("/ai/assessment", async (c) => {
+  if (!allowRequest(`legacy-ai-assessment:${clientIp(c)}`, 12)) {
+    return c.json({ error: "评估请求太频繁了，歇一分钟再试" }, 429);
+  }
+  const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
+  if ("__error" in body) return c.json({ error: body.__error }, 400);
+  const scope = String(body.scope || "todo").trim() as AssessmentScope;
+  if (!ASSESSMENT_SCOPES.includes(scope)) {
+    return c.json({ error: "评估范围只能是 todo 或 note" }, 400);
+  }
+
+  await loadModelSettings().catch(() => undefined);
+  const state = await withNotepadLock(loadState);
+  const sourceItems = selectAssessmentItems(scope, body, state.items);
+  if (sourceItems.length === 0) {
+    return c.json({
+      error: "当前区域没有事项，信息不足，暂不生成评估。",
+      code: "EMPTY_SCOPE",
+      scope,
+      dataCount: 0,
+    }, 400);
+  }
+
+  const cfg = configForFeature("notepad-todo", state.config);
+  if (cfg.ai_enabled === false || !cfg.api_key.trim()) {
+    return c.json({ error: "AI 评估尚未启用或未配置模型 Key；不会编造评估结论。", code: "NO_MODEL" }, 503);
+  }
+
+  try {
+    const compact = sourceItems.map(item => ({
+      title: item.title,
+      brief: item.brief,
+      detail: item.detail,
+      due: item.due,
+      done: item.done,
+      kind: item.kind,
+      bucket: item.bucket,
+      tags: item.tags,
+    }));
+    const content = await chatCompletion(cfg, [
+      { role: "system", content: assessmentSystemPrompt(scope) },
+      { role: "user", content: JSON.stringify({ scope, now: nowMinute(), items: compact }) },
+    ]);
+    const assessment = parseAssessment(content);
+    return c.json({
+      ...assessment,
+      scope,
+      dataCount: sourceItems.length,
+      itemIds: sourceItems.map(item => String(item.id || "")).filter(Boolean),
+      generatedAt: new Date().toISOString(),
+      disclaimer: "AI 建议，供参考",
+      readOnly: true,
+    });
+  } catch (error) {
+    const failure = routeFailure(error);
+    return c.json({ error: `AI 评估失败：${failure.message}；原有事项未被修改。`, scope }, failure.status as 502);
   }
 });
 
@@ -963,10 +1148,52 @@ notepadLegacyRoutes.post("/config", async (c) => {
     if (apiKey && !apiKey.includes("*")) cfg.api_key = apiKey;
     if ("stt_model" in body) cfg.stt_model = String(body.stt_model || "").trim();
     if ("stt_base_url" in body) cfg.stt_base_url = String(body.stt_base_url || "").trim();
+    if ("stt_provider" in body) {
+      cfg.stt_provider = normalizeSttProvider(body.stt_provider);
+      if (cfg.stt_provider === "funasr-local") {
+        cfg.stt_model = cfg.stt_funasr_model || "sensevoice";
+        cfg.stt_base_url = cfg.stt_funasr_base_url || "http://127.0.0.1:8000/v1";
+        cfg.stt_api_key = cfg.stt_funasr_api_key || "";
+        cfg.stt_api_key_provider = cfg.stt_funasr_api_key ? "funasr-local" : "";
+      } else if (!cfg.stt_model || cfg.stt_model === "sensevoice") {
+        cfg.stt_model = "FunAudioLLM/SenseVoiceSmall";
+        if (!cfg.stt_base_url || cfg.stt_base_url.includes("127.0.0.1:8000")) {
+          cfg.stt_base_url = "https://api.siliconflow.cn/v1";
+        }
+        cfg.stt_api_key = cfg.stt_siliconflow_api_key || cfg.api_key || "";
+        cfg.stt_api_key_provider = cfg.stt_siliconflow_api_key ? "siliconflow" : "";
+      }
+    }
+    if ("stt_funasr_model" in body) cfg.stt_funasr_model = String(body.stt_funasr_model || "sensevoice").trim() || "sensevoice";
+    if ("stt_funasr_base_url" in body) {
+      cfg.stt_funasr_base_url = String(body.stt_funasr_base_url || "").trim();
+      if (cfg.stt_provider === "funasr-local") cfg.stt_base_url = cfg.stt_funasr_base_url || cfg.stt_base_url;
+    }
     if ("ai_enabled" in body) cfg.ai_enabled = Boolean(body.ai_enabled);
     if ("stt_auto_send" in body) cfg.stt_auto_send = Boolean(body.stt_auto_send);
     const sttKey = String(body.stt_api_key || "").trim();
-    if (sttKey && !sttKey.includes("*")) cfg.stt_api_key = sttKey;
+    if (sttKey && !sttKey.includes("*")) {
+      cfg.stt_api_key = sttKey;
+      if (cfg.stt_provider === "funasr-local") {
+        cfg.stt_funasr_api_key = sttKey;
+      } else {
+        cfg.stt_siliconflow_api_key = sttKey;
+      }
+      cfg.stt_api_key_provider = cfg.stt_provider;
+    }
+    if (body.clear_stt_key) {
+      cfg.stt_api_key = "";
+      cfg.stt_siliconflow_api_key = "";
+      cfg.stt_funasr_api_key = "";
+      cfg.stt_api_key_provider = "";
+    }
+    if (cfg.stt_provider === "funasr-local") {
+      // 设置弹窗把当前提供方的 Base/Model/Key 写在通用字段；同步到 FunASR
+      // 专用字段，避免下次切回云端再切回本地时读到陈旧的本地地址或令牌。
+      cfg.stt_funasr_base_url = cfg.stt_base_url || cfg.stt_funasr_base_url || "http://127.0.0.1:8000/v1";
+      cfg.stt_funasr_model = cfg.stt_model || cfg.stt_funasr_model || "sensevoice";
+      if (sttKey && !sttKey.includes("*")) cfg.stt_funasr_api_key = sttKey;
+    }
     await saveState(state);
     return cfg;
   });
@@ -1014,12 +1241,20 @@ notepadLegacyRoutes.post(
     }
     if (raw.length < 512) return c.json({ error: "录音太短了，按住多说两句" }, 400);
     if (raw.length > 25 * 1024 * 1024) return c.json({ error: "音频超过 25MB，分几段说吧" }, 400);
+    if (!isLikelyAudioBytes(raw, body.mime)) {
+      return c.json({ error: "音频格式无法识别，请使用 WebM、M4A 或 WAV 录音" }, 400);
+    }
     const state = await withNotepadLock(loadState);
     try {
-      const { text, model } = await transcribeAudio(state.config, raw, body.mime || "audio/webm");
-      return c.json({ text, model, bytes: raw.length });
+      const providerConfig = resolveSttConfig({ stored: state.config, env: process.env });
+      const result = await transcribeWithConfig(providerConfig, raw, body.mime || "audio/webm");
+      return c.json({ text: result.text, model: result.model, provider: result.provider, bytes: raw.length });
     } catch (error) {
-      return c.json({ error: error instanceof Error ? error.message : String(error) }, 502);
+      const status = error instanceof SttProviderError ? error.status : 502;
+      return c.json({
+        error: error instanceof Error ? error.message : String(error),
+        provider: error instanceof SttProviderError ? error.provider : state.config.stt_provider || "siliconflow",
+      }, status as 400 | 422 | 502);
     }
   },
 );

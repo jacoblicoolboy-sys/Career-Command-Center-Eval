@@ -3,6 +3,7 @@ import {
   AudioLines,
   BarChart3,
   Building2,
+  CalendarRange,
   ChartGantt,
   Compass,
   Cpu,
@@ -33,13 +34,14 @@ import AutoLab from "@/sections/AutoLab";
 import CareerCopilot from "@/sections/CareerCopilot";
 import Changelog from "@/sections/Changelog";
 import GitHubPanel from "@/sections/GitHubPanel";
+import IterationPlan from "@/sections/IterationPlan";
 import Jobs from "@/sections/Jobs";
 import LoanStatistics from "@/sections/LoanStatistics";
 import ModelSettings from "@/sections/ModelSettings";
 import Notepad from "@/sections/Notepad";
 import Overview from "@/sections/Overview";
+import PersonalLibrary from "@/sections/PersonalLibrary";
 import ProjectProgressBoard from "@/sections/ProjectProgressBoard";
-import ResumeLibrary from "@/sections/ResumeLibrary";
 import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
 import TargetCompanies from "@/sections/TargetCompanies";
@@ -53,12 +55,13 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   situation: Situation,
   targetCompanies: TargetCompanies,
   actions: Actions,
-  resumes: ResumeLibrary,
+  resumes: PersonalLibrary,
   careerCopilot: CareerCopilot,
   autoLab: AutoLab,
   xhsData: XhsData,
   voiceDialogue: VoiceDialogue,
   notepad: Notepad,
+  iterationPlan: IterationPlan,
   github: GitHubPanel,
   "progress-board": ProjectProgressBoard,
   loanStatistics: LoanStatistics,
@@ -88,6 +91,7 @@ const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
   loan: Landmark,
   strategy: Map,
   history: History,
+  iteration: CalendarRange,
   cpu: Cpu,
   target: Building2,
 };
@@ -121,7 +125,7 @@ const DEFAULT_SECTION = "notepad";
 
 // 第三轮导航分组：12 个既有板块全部保留，不新增/改名；顺序按用户指定类别组织。
 const NAV_GROUPS: Array<{ title: string; ids: string[] }> = [
-  { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "changelog"] },
+  { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "iterationPlan", "changelog"] },
   // loanStatistics 是第二轮新增并要求保留的既有板块；放在“项目与实验”组末尾，不改变第三轮指定的 12 个板块归属。
   { title: "项目与实验", ids: ["progress-board", "autoLab", "xhsData", "modelSettings", "github", "loanStatistics"] },
   { title: "求职作战", ids: ["situation", "targetCompanies", "jobs", "resumes", "careerCopilot", "strategy"] },

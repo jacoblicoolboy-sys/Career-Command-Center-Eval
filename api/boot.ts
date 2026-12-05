@@ -17,6 +17,7 @@ import { aiRoutes } from "./routes/ai";
 import { voiceRoutes } from "./routes/voice";
 import { loanStatisticsRoutes } from "./loanStatisticsRouter";
 import { notepadLegacyRoutes } from "./routes/notepadLegacy";
+import { expireLibrarySession, libraryRoutes, requireLibraryUnlock } from "./routes/library";
 import { platformAuthRoutes, requirePlatformAuth } from "./routes/platformAuth";
 import { modelSettingsRoutes } from "./routes/modelSettings";
 
@@ -60,6 +61,12 @@ app.use("*", async (c, next) => {
   });
 });
 
+// 主账号退出时同步吊销独立资料库会话。
+app.use("/logout", async (c, next) => {
+  expireLibrarySession(c as never);
+  await next();
+});
+
 // 平台密码门：密码页、退出和会话查询保持公开，其余页面、静态项目与 API 全部需要会话。
 app.route("/", platformAuthRoutes);
 app.use("*", requirePlatformAuth);
@@ -97,6 +104,9 @@ app.route("/api", notepadLegacyRoutes);
 // 企业官网岗位检索与 GitHub 只读连接，必须早于 /api/* 404。
 app.route("/api/jobs", jobsRoutes);
 app.route("/api/github", githubRoutes);
+app.use("/api/resumes/*", requireLibraryUnlock);
+app.use("/api/ai/resume*", requireLibraryUnlock);
+app.route("/api/library", libraryRoutes);
 app.route("/api/resumes", resumeRoutes);
 app.route("/api/ai", aiRoutes);
 app.route("/api/voice", voiceRoutes);

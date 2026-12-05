@@ -41,9 +41,15 @@ export type LegacyConfig = {
   model: string;
   api_key: string;
   timeout: number;
+  stt_provider: "siliconflow" | "funasr-local";
   stt_model: string;
   stt_base_url: string;
   stt_api_key: string;
+  stt_siliconflow_api_key: string;
+  stt_funasr_base_url: string;
+  stt_funasr_api_key: string;
+  stt_funasr_model: string;
+  stt_api_key_provider: "siliconflow" | "funasr-local" | "";
   lan_token: string;
   ai_enabled: boolean;
   stt_auto_send: boolean;
@@ -61,6 +67,18 @@ function envValue(...keys: string[]): string {
 function defaultConfig(): LegacyConfig {
   const baseUrl = envValue("AI_BASE_URL") || "https://api.siliconflow.cn/v1";
   const apiKey = envValue("SILICONFLOW_API_KEY", "AI_API_KEY");
+  const sttProviderRaw = envValue("NOTEPAD_STT_PROVIDER").toLowerCase();
+  const sttProvider: LegacyConfig["stt_provider"] =
+    sttProviderRaw === "funasr-local" || sttProviderRaw === "funasr"
+      ? "funasr-local"
+      : "siliconflow";
+  const cloudSttBaseUrl = envValue("NOTEPAD_STT_BASE_URL") || baseUrl;
+  const cloudSttKey = envValue("NOTEPAD_STT_API_KEY") || apiKey;
+  const funasrBaseUrl =
+    envValue("NOTEPAD_FUNASR_BASE_URL", "NOTEPAD_STT_FUNASR_BASE_URL") ||
+    "http://127.0.0.1:8000/v1";
+  const funasrKey = envValue("NOTEPAD_FUNASR_API_KEY", "NOTEPAD_STT_FUNASR_API_KEY");
+  const funasrModel = envValue("NOTEPAD_FUNASR_MODEL") || "sensevoice";
   return {
     base_url: baseUrl,
     // 待办解析是轻量结构化任务，推理型模型动辄 60s+ 且会在 JSON 里夹注释；
@@ -68,9 +86,18 @@ function defaultConfig(): LegacyConfig {
     model: envValue("NOTEPAD_AI_MODEL") || "Qwen/Qwen2.5-7B-Instruct",
     api_key: apiKey,
     timeout: 90,
-    stt_model: envValue("NOTEPAD_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall",
-    stt_base_url: baseUrl,
-    stt_api_key: envValue("NOTEPAD_STT_API_KEY") || apiKey,
+    stt_provider: sttProvider,
+    stt_model:
+      sttProvider === "funasr-local"
+        ? funasrModel
+        : envValue("NOTEPAD_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall",
+    stt_base_url: sttProvider === "funasr-local" ? funasrBaseUrl : cloudSttBaseUrl,
+    stt_api_key: sttProvider === "funasr-local" ? funasrKey : cloudSttKey,
+    stt_siliconflow_api_key: cloudSttKey,
+    stt_funasr_base_url: funasrBaseUrl,
+    stt_funasr_api_key: funasrKey,
+    stt_funasr_model: funasrModel,
+    stt_api_key_provider: sttProvider,
     lan_token: "",
     ai_enabled: true,
     stt_auto_send: false,
