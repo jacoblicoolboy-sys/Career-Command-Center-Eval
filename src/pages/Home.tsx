@@ -11,6 +11,7 @@ import {
   Github,
   History,
   Landmark,
+  ListTodo,
   ListChecks,
   LogOut,
   Map,
@@ -32,6 +33,7 @@ import Actions from "@/sections/Actions";
 import AutoLab from "@/sections/AutoLab";
 import CareerCopilot from "@/sections/CareerCopilot";
 import Changelog from "@/sections/Changelog";
+import IterationPlan from "@/sections/IterationPlan";
 import GitHubPanel from "@/sections/GitHubPanel";
 import Jobs from "@/sections/Jobs";
 import LoanStatistics from "@/sections/LoanStatistics";
@@ -39,7 +41,7 @@ import ModelSettings from "@/sections/ModelSettings";
 import Notepad from "@/sections/Notepad";
 import Overview from "@/sections/Overview";
 import ProjectProgressBoard from "@/sections/ProjectProgressBoard";
-import ResumeLibrary from "@/sections/ResumeLibrary";
+import PersonalLibrary from "@/sections/PersonalLibrary";
 import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
 import TargetCompanies from "@/sections/TargetCompanies";
@@ -53,7 +55,8 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   situation: Situation,
   targetCompanies: TargetCompanies,
   actions: Actions,
-  resumes: ResumeLibrary,
+  resumes: PersonalLibrary,
+  profileLibrary: PersonalLibrary,
   careerCopilot: CareerCopilot,
   autoLab: AutoLab,
   xhsData: XhsData,
@@ -63,6 +66,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   "progress-board": ProjectProgressBoard,
   loanStatistics: LoanStatistics,
   strategy: Strategy,
+  iterationPlan: IterationPlan,
   changelog: Changelog,
   modelSettings: ModelSettings,
   // 兼容旧版导航链接，全部归入求职策略。
@@ -90,6 +94,7 @@ const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
   history: History,
   cpu: Cpu,
   target: Building2,
+  iteration: ListTodo,
 };
 
 const SECTION_COLORS: Record<SectionTone, { base: string; faint: string; tint: string }> = {
@@ -119,12 +124,12 @@ function useClock() {
 
 const DEFAULT_SECTION = "notepad";
 
-// 第三轮导航分组：12 个既有板块全部保留，不新增/改名；顺序按用户指定类别组织。
+// 第三轮导航分组：既有板块全部保留；R1 新增“版本迭代计划”入口，不替换版本记录。
 const NAV_GROUPS: Array<{ title: string; ids: string[] }> = [
-  { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "changelog"] },
+  { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "iterationPlan", "changelog"] },
   // loanStatistics 是第二轮新增并要求保留的既有板块；放在“项目与实验”组末尾，不改变第三轮指定的 12 个板块归属。
   { title: "项目与实验", ids: ["progress-board", "autoLab", "xhsData", "modelSettings", "github", "loanStatistics"] },
-  { title: "求职作战", ids: ["situation", "targetCompanies", "jobs", "resumes", "careerCopilot", "strategy"] },
+  { title: "求职作战", ids: ["situation", "targetCompanies", "jobs", "profileLibrary", "careerCopilot", "strategy"] },
 ];
 
 const SECTION_MAP = new globalThis.Map(

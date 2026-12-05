@@ -57,3 +57,43 @@ export const progressBoardState = mysqlTable("progress_board_state", {
 //
 // Note: FK columns referencing a serial() PK must use:
 //   bigint("columnName", { mode: "number", unsigned: true }).notNull()
+
+// ── 个人资料库 ─────────────────────────────────────────────────
+// 结构化敏感字段 data_encrypted 由应用层 AES-256-GCM 加密；数据库只存密文。
+export const profileLibraryAccess = mysqlTable("profile_library_access", {
+  ownerId: varchar("owner_id", { length: 191 }).primaryKey(),
+  passwordHash: varchar("password_hash", { length: 255 }).notNull(),
+  failedAttempts: int("failed_attempts").notNull().default(0),
+  lockedUntil: timestamp("locked_until"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull().$onUpdate(() => new Date()),
+});
+
+export const profileLibrarySessions = mysqlTable("profile_library_sessions", {
+  sessionHash: varchar("session_hash", { length: 64 }).primaryKey(),
+  ownerId: varchar("owner_id", { length: 191 }).notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  revokedAt: timestamp("revoked_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const profileLibraryItems = mysqlTable("profile_library_items", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  ownerId: varchar("owner_id", { length: 191 }).notNull(),
+  type: varchar("type", { length: 24 }).notNull(),
+  dataEncrypted: text("data_encrypted").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull().$onUpdate(() => new Date()),
+});
+
+export const profileLibraryAttachments = mysqlTable("profile_library_attachments", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  ownerId: varchar("owner_id", { length: 191 }).notNull(),
+  itemId: varchar("item_id", { length: 64 }).notNull(),
+  storageKey: varchar("storage_key", { length: 512 }).notNull(),
+  fileName: varchar("file_name", { length: 255 }).notNull(),
+  contentType: varchar("content_type", { length: 120 }).notNull(),
+  size: int("size").notNull(),
+  kind: varchar("kind", { length: 16 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});

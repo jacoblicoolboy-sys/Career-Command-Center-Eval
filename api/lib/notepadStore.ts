@@ -34,6 +34,8 @@ export type LegacyItem = {
   tags?: string[];
   /** 待办分组：now=马上做，waiting=等待；老数据缺省时按马上做处理。已完成事项不依赖该字段。 */
   bucket?: "now" | "waiting";
+  /** R5 幂等键：重复提交同一批 AI 结构化请求时返回已有事项，避免重复创建。 */
+  client_key?: string;
 };
 
 export type LegacyConfig = {
@@ -41,9 +43,11 @@ export type LegacyConfig = {
   model: string;
   api_key: string;
   timeout: number;
+  stt_provider: "siliconflow" | "funasr-local";
   stt_model: string;
   stt_base_url: string;
   stt_api_key: string;
+  stt_local_token: string;
   lan_token: string;
   ai_enabled: boolean;
   stt_auto_send: boolean;
@@ -58,9 +62,16 @@ function envValue(...keys: string[]): string {
 }
 
 /** 首次播种：直接接上工作台已有的硅基流动配置，用户打开就能用，无需再填 Key。 */
-function defaultConfig(): LegacyConfig {
+export function defaultConfig(): LegacyConfig {
   const baseUrl = envValue("AI_BASE_URL") || "https://api.siliconflow.cn/v1";
   const apiKey = envValue("SILICONFLOW_API_KEY", "AI_API_KEY");
+  const sttProvider = envValue("NOTEPAD_STT_PROVIDER").toLowerCase() === "funasr-local"
+    ? "funasr-local"
+    : "siliconflow";
+  const sttBaseUrl = envValue("NOTEPAD_STT_BASE_URL")
+    || (sttProvider === "funasr-local" ? "http://127.0.0.1:8000/v1" : baseUrl);
+  const sttModel = envValue("NOTEPAD_STT_MODEL")
+    || (sttProvider === "funasr-local" ? "sensevoice" : "FunAudioLLM/SenseVoiceSmall");
   return {
     base_url: baseUrl,
     // 待办解析是轻量结构化任务，推理型模型动辄 60s+ 且会在 JSON 里夹注释；
@@ -68,9 +79,11 @@ function defaultConfig(): LegacyConfig {
     model: envValue("NOTEPAD_AI_MODEL") || "Qwen/Qwen2.5-7B-Instruct",
     api_key: apiKey,
     timeout: 90,
-    stt_model: envValue("NOTEPAD_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall",
-    stt_base_url: baseUrl,
-    stt_api_key: envValue("NOTEPAD_STT_API_KEY") || apiKey,
+    stt_provider: sttProvider,
+    stt_model: sttModel,
+    stt_base_url: sttBaseUrl,
+    stt_api_key: envValue("NOTEPAD_STT_API_KEY") || (sttProvider === "siliconflow" ? apiKey : ""),
+    stt_local_token: envValue("NOTEPAD_STT_LOCAL_TOKEN"),
     lan_token: "",
     ai_enabled: true,
     stt_auto_send: false,
@@ -157,12 +170,26 @@ export async function loadState(): Promise<State> {
   }
   const parsedItems = parseJsonColumn<LegacyItem[]>(row.items, []);
   const storedConfig = parseJsonColumn<Partial<LegacyConfig>>(row.config, {});
+  const defaults = defaultConfig();
   // 读取时即过滤历史推荐 chips 可能生成的三条示例；不整表清空，其他真实记录与配置原样保留。
   // 后续任意一次保存会把过滤后的 items 随单行 JSON upsert 持久化。
   const { items } = filterPresetRecommendationItems(Array.isArray(parsedItems) ? parsedItems : []);
+  const migrated: LegacyConfig = { ...defaults, ...storedConfig };
+  // 老配置没有 stt_provider 字段：如果部署默认已切到 funasr-local，不能继续复用旧的
+  // 硅基流动 Base URL/Key 冒充本地服务。只迁移明显是云端默认值的旧字段。
+  if (!Object.prototype.hasOwnProperty.call(storedConfig, "stt_provider") && defaults.stt_provider === "funasr-local") {
+    const oldBase = String(storedConfig.stt_base_url || "").trim();
+    const looksLikeCloudDefault = !oldBase || oldBase === defaults.base_url || oldBase.includes("siliconflow.cn");
+    if (looksLikeCloudDefault) {
+      migrated.stt_base_url = defaults.stt_base_url;
+      migrated.stt_model = defaults.stt_model;
+      migrated.stt_api_key = defaults.stt_api_key;
+      migrated.stt_local_token = defaults.stt_local_token;
+    }
+  }
   return {
     items,
-    config: { ...defaultConfig(), ...storedConfig },
+    config: migrated,
   };
 }
 
