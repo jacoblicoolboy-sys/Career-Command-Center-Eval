@@ -1022,28 +1022,21 @@ export function evaluationSignature(items: LegacyItem[]): string {
 
 function selectEvaluationItems(
   items: LegacyItem[],
-  scope: "overview" | "board",
   board: "todo" | "note",
   filter: string,
 ): { selected: LegacyItem[]; scopeLabel: string } {
-  let selected = items;
-  let scopeLabel = "全部待办与记录";
-  if (scope === "overview") {
-    selected = items;
-  } else if (board === "note") {
-    selected = items.filter((item) => item.kind === "note");
-    scopeLabel = "当前记录";
-  } else {
-    selected = items.filter((item) => item.kind !== "note");
-    if (filter === "now" || filter === "waiting") {
-      selected = selected.filter((item) => !item.done && (item.bucket || "now") === filter);
-      scopeLabel = filter === "now" ? "当前待办 · 马上做" : "当前待办 · 等待";
-    } else if (filter === "done") {
-      selected = selected.filter((item) => item.done);
-      scopeLabel = "当前待办 · 已完成";
-    } else {
-      scopeLabel = "当前待办 · 全部";
-    }
+  if (board === "note") {
+    const selected = items.filter((item) => item.kind === "note");
+    return { selected, scopeLabel: `当前记录（${selected.length} 条）` };
+  }
+  let selected = items.filter((item) => item.kind !== "note");
+  let scopeLabel = "当前待办 · 全部";
+  if (filter === "now" || filter === "waiting") {
+    selected = selected.filter((item) => !item.done && (item.bucket || "now") === filter);
+    scopeLabel = filter === "now" ? "当前待办 · 马上做" : "当前待办 · 等待";
+  } else if (filter === "done") {
+    selected = selected.filter((item) => item.done);
+    scopeLabel = "当前待办 · 已完成";
   }
   return { selected, scopeLabel: `${scopeLabel}（${selected.length} 条）` };
 }
@@ -1057,8 +1050,16 @@ function evaluationInput(items: LegacyItem[]): string {
   }).join("\n");
 }
 
-notepadLegacyRoutes.post("/ai/structure", async (c) => {
-  if (!allowRequest(`legacy-ai-structure:${clientIp(c)}`, 12)) {
+function findSavedBatch(items: LegacyItem[], batchKey: string): LegacyItem[] {
+  if (!batchKey) return [];
+  return items.filter((item) => {
+    const key = String(item.client_key || "");
+    return key === batchKey || key.startsWith(`${batchKey}:`);
+  });
+}
+
+notepadLegacyRoutes.post("/ai/save", async (c) => {
+  if (!allowRequest(`legacy-ai-save:${clientIp(c)}`, 12)) {
     return c.json({ error: "操作太频繁了，歇一分钟再试" }, 429);
   }
   const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
@@ -1066,68 +1067,105 @@ notepadLegacyRoutes.post("/ai/structure", async (c) => {
   const kind = body.kind === "note" ? "note" : body.kind === "todo" ? "todo" : "";
   if (!kind) return c.json({ error: "请明确选择生成待办还是记录。" }, 400);
   const text = String(body.text || "").trim();
-  if (!text) return c.json({ error: "原文为空，无法生成预览。" }, 400);
+  if (!text) return c.json({ error: "原文为空，无法生成事项。" }, 400);
   const maxLength = kind === "note" ? 5000 : 2000;
   if (text.length > maxLength) return c.json({ error: `原文太长了，控制在 ${maxLength} 字以内。` }, 400);
+  const source = body.source === "voice" ? "voice" : "manual";
+  const requestedKey = String(body.client_request_id || body.client_key || "").trim().slice(0, 100);
+  const batchKey = requestedKey || `server-${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
   await loadModelSettings().catch(() => undefined);
+  // 先查幂等键：如果同一个请求已经保存，重复点击/超时重试都不再调用模型或创建第二条。
+  const existingBefore = await withNotepadLock(async () => findSavedBatch((await loadState()).items, batchKey));
+  if (existingBefore.length > 0) {
+    return c.json({
+      reply: "这次输入已经保存过，未重复创建。",
+      items: existingBefore,
+      kind,
+      mode: "ai",
+      duplicate: true,
+      notice: "",
+    });
+  }
+
   const baseConfig = await withNotepadLock(async () => (await loadState()).config);
   const config = configForFeature(kind === "note" ? "notepad-record-title" : "notepad-todo", baseConfig);
   if (config.ai_enabled === false || !config.api_key.trim()) {
     return c.json({ error: "AI 结构化尚未启用或未配置 API Key，请在「模型与 API」中完成配置；原文仍保留在输入框。" }, 503);
   }
 
-  if (kind === "note") {
-    try {
-      const title = await generateRecordTitle(config, text);
-      return c.json({
-        reply: "已生成记录标题，请确认或修改后保存。",
-        kind,
-        drafts: [{
-          title,
-          brief: "",
-          detail: text,
-          due: "",
-          tags: normalizeTags(healthTagsForText(text)),
-        }],
-        mode: "ai",
-        notice: "",
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return c.json({ error: `记录标题生成失败：${message}；原文仍保留，未保存任何内容。` }, 502);
-    }
-  }
-
+  let reply = "";
+  let drafts: NotepadDraft[] = [];
   try {
-    const parsed = await aiParseDrafts(config, text);
-    return c.json({
-      reply: parsed.reply || "已生成待办预览，请确认或修改后保存。",
-      kind,
-      drafts: parsed.drafts,
-      mode: "ai",
-      notice: "",
-    });
+    if (kind === "note") {
+      const title = await generateRecordTitle(config, text);
+      drafts = [{
+        title,
+        brief: "",
+        detail: text,
+        due: "",
+        tags: normalizeTags(healthTagsForText(text)),
+      }];
+      reply = `已保存记录：${title}`;
+    } else {
+      const parsed = await aiParseDrafts(config, text);
+      drafts = parsed.drafts;
+      reply = parsed.reply || `已保存 ${drafts.length} 条待办`;
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return c.json({ error: `待办结构化失败：${message}；原文仍保留，未保存任何事项。` }, 502);
+    return c.json({ error: `AI 整理失败：${message}；原文仍保留，未保存任何内容。` }, 502);
   }
+  if (drafts.length === 0) {
+    return c.json({ error: "AI 没有返回可保存的事项；原文仍保留，未生成空事项。" }, 502);
+  }
+
+  const result = await withNotepadLock(async () => {
+    const state = await loadState();
+    // 并发重复请求在锁内再查一次，避免两个请求同时通过前置检查。
+    const existing = findSavedBatch(state.items, batchKey);
+    if (existing.length > 0) return { items: existing, duplicate: true };
+    const items = drafts.map((draft, index) => buildItem({
+      title: draft.title,
+      brief: draft.brief,
+      detail: draft.detail,
+      due: draft.due,
+      source,
+      kind,
+      tags: draft.tags,
+      autoHealth: false,
+      bucket: kind === "todo" ? "now" : undefined,
+      clientKey: `${batchKey}:${index}`,
+    }));
+    if (kind === "todo") state.items.unshift(...items);
+    else state.items.push(...items);
+    await saveState(state);
+    return { items, duplicate: false };
+  });
+  return c.json({
+    reply: result.duplicate ? "这次输入已经保存过，未重复创建。" : reply,
+    items: result.items,
+    kind,
+    mode: "ai",
+    duplicate: result.duplicate,
+    notice: "",
+  });
 });
 
 notepadLegacyRoutes.post("/ai/evaluate", async (c) => {
-  if (!allowRequest(`legacy-ai-evaluate:${clientIp(c)}`, 6)) {
-    return c.json({ error: "生成评估太频繁了，歇一分钟再试" }, 429);
+  if (!allowRequest(`legacy-ai-evaluate:${clientIp(c)}`, 12)) {
+    return c.json({ error: "自动评估太频繁了，稍后会随数据变化重试" }, 429);
   }
   const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
   if ("__error" in body) return c.json({ error: body.__error }, 400);
-  const scope = body.scope === "board" ? "board" : body.scope === "overview" ? "overview" : "";
-  if (!scope) return c.json({ error: "评估范围必须是 overview 或 board。" }, 400);
-  const board = body.board === "note" ? "note" : "todo";
+  if (body.scope === "overview") return c.json({ error: "总览评估已移除，只保留待办和记录区域评估。" }, 400);
+  const board = body.board === "note" ? "note" : body.board === "todo" ? "todo" : "";
+  if (!board) return c.json({ error: "评估范围必须是当前待办或记录区域。" }, 400);
   const filter = ["all", "now", "waiting", "done"].includes(String(body.filter)) ? String(body.filter) : "all";
 
   await loadModelSettings().catch(() => undefined);
   const state = await withNotepadLock(loadState);
-  const { selected, scopeLabel } = selectEvaluationItems(state.items, scope, board, filter);
+  const { selected, scopeLabel } = selectEvaluationItems(state.items, board, filter);
   const dataSignature = evaluationSignature(selected);
   const generatedAt = nowMinute();
   if (selected.length === 0) {
@@ -1150,11 +1188,9 @@ notepadLegacyRoutes.post("/ai/evaluate", async (c) => {
     return c.json({ error: "AI 评估尚未启用或未配置 API Key，请在「模型与 API」中完成配置。" }, 503);
   }
 
-  const focusRule = scope === "overview"
-    ? "总览：概括整体情况、当前重点、潜在风险和优先行动；不要逐条复述。"
-    : board === "note"
-      ? "记录：提炼近期主题、反复出现的问题和可以转化为行动的事项；不要编造情绪或事实。"
-      : "待办：侧重紧急程度、逾期、依赖关系和下一步；优先指出最需要处理的事项。";
+  const focusRule = board === "note"
+    ? "记录：提炼近期主题、反复出现的问题和可以转化为行动的事项；不要编造情绪或事实。"
+    : "待办：侧重紧急程度、逾期、依赖关系和下一步；优先指出最需要处理的事项。";
   const system = [
     "你是记事本复盘助手。只能基于用户提供的事项做简短评估，不能编造不存在的时间、金额、状态、依赖或事项。",
     "输出必须是 JSON 对象，不要 Markdown：",

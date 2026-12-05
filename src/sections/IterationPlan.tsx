@@ -46,7 +46,7 @@ import {
 import type { GoFn } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
-const MODULE_SUGGESTIONS = ["整体", "记事本", "职引助手", "项目进度看板", "语音对话"];
+const MODULE_SUGGESTIONS = ["整体", "记事本", "求职助手", "项目进度看板", "语音对话"];
 const RELEASE_VERSIONS = RELEASES.map((release) => release.version);
 
 function formatTime(value: string): string {
@@ -536,6 +536,14 @@ export default function IterationPlan({ go }: { go: GoFn }) {
                       )}
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId("")}
+                        className="cursor-pointer rounded-sm border border-live/40 bg-live/10 px-3 py-1.5 text-xs text-live hover:bg-live/20"
+                        aria-expanded={true}
+                      >
+                        收起详情
+                      </button>
                       <button type="button" onClick={() => openEdit(item)} className="cursor-pointer rounded-sm border border-line px-3 py-1.5 text-xs text-slate-200 hover:bg-panel2">
                         编辑
                       </button>
@@ -565,6 +573,14 @@ export default function IterationPlan({ go }: { go: GoFn }) {
 
                 {!expanded && (
                   <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(item.id)}
+                      className="cursor-pointer rounded-sm border border-live/40 bg-live/10 px-2.5 py-1 text-[11px] text-live hover:bg-live/20"
+                      aria-expanded={false}
+                    >
+                      查看详情
+                    </button>
                     <button type="button" onClick={() => openEdit(item)} className="cursor-pointer rounded-sm border border-line px-2.5 py-1 text-[11px] text-dim hover:text-slate-100">
                       编辑
                     </button>

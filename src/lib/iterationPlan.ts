@@ -54,7 +54,8 @@ function canParseDate(value: string): boolean {
 
 /** 用户可见模块名统一；内部 ID 与历史数据不因 R6 改名而改写。 */
 export function normalizeModuleName(value: string): string {
-  return value.trim() === "职引求职助手" ? "职引助手" : value.trim();
+  const normalized = value.trim();
+  return normalized === "职引求职助手" || normalized === "职引助手" ? "求职助手" : normalized;
 }
 
 /**

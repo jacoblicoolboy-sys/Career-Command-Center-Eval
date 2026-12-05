@@ -59,12 +59,12 @@ export const ITERATION_PLAN_SEED: IterationPlanItem[] = [
   },
   {
     id: "iteration-004",
-    title: "记事本增加两个位置的 AI 评估结论",
+    title: "记事本待办与记录增加自动 AI 评估",
     module: "记事本",
     priority: "P1",
     status: "待开发",
     description:
-      "在记事本总览及待办／记录区域，根据已有事项生成简短总结、重点关注和最多三条行动建议；只读，不自动修改原数据。",
+      "在记事本待办和记录区域按各自数据范围每日自动生成简短总结、重点关注和最多三条行动建议；只读，不自动修改原数据。",
     note: "本期不扩展其他板块",
     externalUrl: "",
     releaseVersion: "",
@@ -79,7 +79,7 @@ export const ITERATION_PLAN_SEED: IterationPlanItem[] = [
     priority: "P1",
     status: "待开发",
     description:
-      "手动输入与语音转写共用结构化能力；待办生成标题、简介、详情、时间和健康等标签，记录生成标题；预览可编辑，确认后保存，失败保留原文。",
+      "手动输入与语音转写共用结构化能力；待办生成标题、简介、详情、时间和健康等标签，记录生成标题；成功后直接保存，失败保留原文并按幂等键防重复。",
     note: "首批需求之一",
     externalUrl: "",
     releaseVersion: "",
@@ -89,12 +89,12 @@ export const ITERATION_PLAN_SEED: IterationPlanItem[] = [
   },
   {
     id: "iteration-006",
-    title: "职引助手名称统一",
-    module: "职引助手",
+    title: "求职助手名称统一",
+    module: "求职助手",
     priority: "P1",
     status: "待开发",
     description:
-      "统一更新导航、页面标题、入口和相关文案为「职引助手」，保持内部模块 ID、旧深链、存储键及历史数据兼容。",
+      "统一更新导航、页面标题、入口和相关文案为「求职助手」，保持内部模块 ID、旧深链、存储键及历史数据兼容。",
     note: "首批需求之一",
     externalUrl: "",
     releaseVersion: "",

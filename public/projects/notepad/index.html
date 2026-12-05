@@ -305,7 +305,6 @@ body.drag-active{user-select:none;-webkit-user-select:none}
 .eval-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .eval-head .eval-title{font-size:13.5px;font-weight:700;color:var(--ink)}
 .eval-head .eval-sub{font-size:11.5px;color:var(--faint);margin-top:1px}
-.eval-head .spacer{flex:1}
 .eval-body{margin-top:10px;border-top:1px solid var(--line-2);padding-top:10px;font-size:13.5px;line-height:1.65}
 .eval-block{margin-bottom:8px}
 .eval-block:last-child{margin-bottom:0}
@@ -316,26 +315,11 @@ body.drag-active{user-select:none;-webkit-user-select:none}
 .eval-meta.warn{color:var(--warn)}
 .eval-error{color:#8d2f1c;font-size:13px}
 .eval-loading{color:var(--muted);font-size:13px}
+.eval-status{font-size:11px;color:var(--faint);white-space:nowrap;margin-left:auto}
+.eval-status.warn{color:var(--warn)}
+.eval-status.bad{color:#8d2f1c}
 
-/* ---------- R5 结构化预览 ---------- */
-.draft-panel{background:var(--card);border:1px solid #cfe4da;border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px;margin-top:12px}
-.draft-head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-.draft-head .draft-title{font-size:14.5px;font-weight:700;color:var(--accent)}
-.draft-head .draft-sub{font-size:11.5px;color:var(--faint);margin-top:1px}
-.draft-head .link{margin-left:auto;color:var(--danger)}
-.draft-card{border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin-bottom:10px;background:#fdfdfb}
-.draft-card:last-child{margin-bottom:0}
-.draft-card.is-saved{background:var(--accent-soft);border-color:#cfe4da}
-.draft-card .draft-index{font-size:11.5px;color:var(--faint);margin-bottom:7px}
-.draft-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.draft-grid .field{margin-bottom:0}
-.draft-card .field textarea{min-height:70px}
-.draft-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
-.draft-actions .primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.draft-actions .primary:disabled{opacity:.55;cursor:default}
-.draft-actions .cancel{color:var(--muted)}
-.draft-note{font-size:12px;color:var(--warn);margin:0 0 9px}
-@media (max-width:600px){.draft-grid{grid-template-columns:1fr}.eval-head .spacer{display:none}.eval-head button{margin-left:auto}}
+@media (max-width:600px){.eval-head .eval-status{margin-left:auto}}
 @media (max-width:600px){
   body{padding:0 12px 64px;font-size:14.5px}
   header{margin:0 -12px;padding:12px}
@@ -382,18 +366,6 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     <button class="link" id="btnRefreshState" type="button">刷新</button>
   </div>
 
-  <section class="eval-card" aria-labelledby="overviewEvalTitle">
-    <div class="eval-head">
-      <div>
-        <div class="eval-title" id="overviewEvalTitle">AI 总览评估</div>
-        <div class="eval-sub">基于当前全部待办和记录 · 只读，不修改原事项</div>
-      </div>
-      <span class="spacer"></span>
-      <button class="btn tiny" id="btnEvalOverview" type="button">生成评估</button>
-    </div>
-    <div class="eval-body hidden" id="evalOverviewBody"></div>
-  </section>
-
   <div class="board-tabs" id="boardTabs">
     <button data-board="todo" class="on">待办</button>
     <button data-board="note">记录</button>
@@ -407,7 +379,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     <textarea id="aiInput" placeholder="输入要记录的内容，也可以点下方语音直接说"></textarea>
     <div class="prefs">
       <label class="switch" id="prefAiRow" title="关闭后模型功能会直接报错，不会使用本地规则兜底"><span class="s-label">大模型解析</span><input type="checkbox" id="prefAi"><span class="track"></span></label>
-      <label class="switch" title="转写完成后自动生成可编辑预览，仍需你确认才会保存"><span class="s-label">语音后自动整理</span><input type="checkbox" id="prefAuto"><span class="track"></span></label>
+      <label class="switch" title="转写完成后直接 AI 结构化并保存；失败保留原文"><span class="s-label">语音后自动保存</span><input type="checkbox" id="prefAuto"><span class="track"></span></label>
     </div>
     <div class="c-bar">
       <button class="btn mic" id="btnMic" type="button" title="点一下开始录音，停顿自动结束，也可以再点一下停止">
@@ -427,22 +399,6 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     </button>
     <input type="file" id="micFile" accept="audio/*" capture="microphone" hidden>
     <div class="ai-msg hidden" id="aiMsg"></div>
-  </section>
-
-  <section class="draft-panel hidden" id="draftPanel" aria-label="AI 结构化预览">
-    <div class="draft-head">
-      <div>
-        <div class="draft-title" id="draftTitle">AI 结构化预览</div>
-        <div class="draft-sub" id="draftSub">请检查并编辑字段，确认后才会保存。</div>
-      </div>
-      <button class="link" id="btnCancelDraft" type="button">取消预览</button>
-    </div>
-    <div id="draftList"></div>
-    <div class="testmsg bad hidden" id="draftError"></div>
-    <div class="draft-actions">
-      <button class="btn tiny cancel" id="btnCancelDraft2" type="button">取消</button>
-      <button class="btn tiny primary" id="btnConfirmDraft" type="button">确认保存</button>
-    </div>
   </section>
 
   <div class="toolbar">
@@ -475,10 +431,9 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     <div class="eval-head">
       <div>
         <div class="eval-title" id="boardEvalTitle">AI 待办评估</div>
-        <div class="eval-sub" id="boardEvalSub">基于当前标签下的待办 · 只读，不修改原事项</div>
+        <div class="eval-sub" id="boardEvalSub">每日自动更新 · 只读，不修改原事项</div>
       </div>
-      <span class="spacer"></span>
-      <button class="btn tiny" id="btnEvalBoard" type="button">生成评估</button>
+      <span class="eval-status" id="evalBoardStatus">准备自动评估</span>
     </div>
     <div class="eval-body hidden" id="evalBoardBody"></div>
   </section>
@@ -566,12 +521,21 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   var stateLoading = false;
   var stateError = '';
   var liveAt = '';
-  var evals = {
-    overview: { running: false, result: null, error: '', stale: false },
-    board: { running: false, result: null, error: '', stale: false }
+  var evalState = {
+    running: false,
+    key: '',
+    signature: '',
+    result: null,
+    error: '',
+    stale: false,
+    requestSeq: 0,
+    abort: null,
+    timer: null,
+    retryCount: 0
   };
-  var draftState = null;
-  var draftSourceText = '';
+  var evalCacheApi = null;
+  var evalCacheData = { available: true, entries: {}, error: '' };
+  var sendState = { busy: false, key: '', text: '' };
 
   /* ============ 时间 ============ */
   function p2(n) { return String(n).padStart(2, '0'); }
@@ -668,7 +632,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   }
 
   function render() {
-    if (state.board === 'note') { renderNotes(); renderEval('board'); renderEval('overview'); return; }
+    if (state.board === 'note') { renderNotes(); renderEval(); return; }
     var all = state.items.filter(function (i) { return i.kind !== 'note'; });
     var nowList = openTodos('now');
     var waitingList = openTodos('waiting');
@@ -701,8 +665,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       $('#emptyText').textContent = stateError ? '加载失败，暂无可用数据' : t[0];
       $('#emptyHint').textContent = stateError ? '检查网络后点上方刷新；已有缓存不会被清空' : t[1];
       $('#list').innerHTML = '';
-      renderEval('board');
-      renderEval('overview');
+      renderEval();
       return;
     }
 
@@ -720,8 +683,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       html += groupHtml('done', doneList, { title: '已完成', clear: true });
     }
     $('#list').innerHTML = html;
-    renderEval('board');
-    renderEval('overview');
+    renderEval();
   }
 
   /* ---------- 记录板块 ---------- */
@@ -740,16 +702,26 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     $('#manualForm').classList.add('hidden');
     $('#boardEvalTitle').textContent = note ? 'AI 记录评估' : 'AI 待办评估';
     $('#boardEvalSub').textContent = note
-      ? '基于当前记录 · 侧重近期主题、反复问题和可转化行动 · 只读'
-      : '基于当前待办 · 侧重紧急程度、逾期和下一步 · 只读';
+      ? '每日自动更新 · 侧重近期主题、反复问题和可转化行动 · 只读'
+      : '每日自动更新 · 侧重紧急程度、逾期和下一步 · 只读';
     render();
   }
 
   function resetBoardEval() {
-    evals.board.result = null;
-    evals.board.error = '';
-    evals.board.stale = false;
-    renderEval('board');
+    if (evalState.abort) {
+      try { evalState.abort.abort(); } catch (e) {}
+      evalState.abort = null;
+    }
+    evalState.requestSeq += 1;
+    evalState.running = false;
+    evalState.key = '';
+    evalState.signature = '';
+    evalState.result = null;
+    evalState.error = '';
+    evalState.stale = false;
+    evalState.retryCount = 0;
+    renderEval();
+    scheduleAutoEval(50);
   }
 
   function setBoard(b, options) {
@@ -961,6 +933,10 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     if (!window.NotepadCache) return null;
     if (!cacheApi) cacheApi = window.NotepadCache.createCache({ storage: getStorage() });
     if (!requestGate) requestGate = window.NotepadCache.createRequestGate();
+    if (!evalCacheApi) {
+      evalCacheApi = window.NotepadCache.createEvalCache({ storage: getStorage() });
+      evalCacheData = evalCacheApi.read();
+    }
     return cacheApi;
   }
 
@@ -1033,6 +1009,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       syncPrefs();
       syncSeg();
       updateBoardUi();
+      scheduleAutoEval(600);
     }
     renderCacheBar();
   }
@@ -1047,8 +1024,10 @@ body.drag-active{user-select:none;-webkit-user-select:none}
 
   function markMutationSuccess() {
     stateError = '';
+    evalState.retryCount = 0;
     invalidateStateRequests();
     persistCache();
+    scheduleAutoEval(150);
   }
 
   async function refreshState(manual) {
@@ -1075,6 +1054,8 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       updateBoardUi();
       persistCache();
       renderCacheBar();
+      evalState.retryCount = 0;
+      scheduleAutoEval(100);
     } catch (err) {
       if (seq !== requestSeq || (err && err.name === 'AbortError')) return;
       stateError = (err && err.message) || '未知错误';
@@ -1275,7 +1256,7 @@ body.drag-active{user-select:none;-webkit-user-select:none}
       appendText(text);
       sndDone();
       if (state.cfg.stt_auto_send) {
-        showReply('听到的是：' + text, '已开启自动整理，正在生成可编辑预览；确认后才保存', false);
+        showReply('听到的是：' + text, '已开启自动保存，正在用 AI 整理并直接保存', false);
         setTimeout(sendAI, 50);
       } else {
         showReply('听到的是：' + text, state.board === 'note' ? '点「记一下」会生成概括标题，并保留转写原文' : '再点「记一下」就会排进待办', false);
@@ -1553,12 +1534,6 @@ body.drag-active{user-select:none;-webkit-user-select:none}
   }
 
   /* ============ AI 提交 ============ */
-  function localRecordTitle(text) {
-    var first = String(text || '').split(/[。！？!?；;\n]/)[0] || String(text || '');
-    var clean = first.replace(/^(帮我记(录)?(一下)?|记(录)?一下|我想说|那个|这个|就是|嗯+|啊+|呃+|额+|哦+)[，,：:\s]*/, '').trim();
-    return Array.from(clean || text || '语音记录').slice(0, 24).join('') || '语音记录';
-  }
-
   function currentVoiceTranscript(inputText) {
     var transcript = String(mic.voiceTranscript || '').trim();
     if (!transcript) return '';
@@ -1573,9 +1548,12 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     return '';
   }
 
-  /* ---------- R4 AI 评估（只读） ---------- */
-  function evalItemsFor(key) {
-    if (key === 'overview') return state.items.slice();
+  /* ---------- R4 自动 AI 评估（只读，仅当前待办/记录区域） ---------- */
+  function evalBoardKey() {
+    return state.board === 'note' ? 'note' : ('todo:' + state.filter);
+  }
+
+  function evalItemsForBoard() {
     if (state.board === 'note') return state.items.filter(function (i) { return i.kind === 'note'; });
     var todos = state.items.filter(function (i) { return i.kind !== 'note'; });
     if (state.filter === 'done') return todos.filter(function (i) { return i.done; });
@@ -1598,8 +1576,8 @@ body.drag-active{user-select:none;-webkit-user-select:none}
         item.done_at,
         (item.tags || []).join(','),
         item.bucket || ''
-      ].join('\u001f');
-    }).join('\u001e');
+      ].join('');
+    }).join('');
     var hash = 2166136261;
     for (var i = 0; i < compact.length; i++) {
       hash ^= compact.charCodeAt(i);
@@ -1608,73 +1586,179 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     return (hash >>> 0).toString(16).padStart(8, '0');
   }
 
-  function renderEval(key) {
-    var body = $(key === 'overview' ? '#evalOverviewBody' : '#evalBoardBody');
-    var btn = $(key === 'overview' ? '#btnEvalOverview' : '#btnEvalBoard');
-    var slot = evals[key];
-    if (!body || !btn) return;
-    btn.disabled = slot.running;
-    btn.textContent = slot.running ? '生成中…' : (slot.result ? '重新生成' : '生成评估');
-    if (slot.error) {
-      body.classList.remove('hidden');
-      body.innerHTML = '<div class="eval-error">' + esc(slot.error) + '</div><div class="eval-meta">原事项未发生任何修改。</div>';
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  }
+
+  function persistEvalCache() {
+    if (!evalCacheApi) return;
+    var result = evalCacheApi.write(evalCacheData.entries);
+    if (!result.ok) evalCacheData.error = result.error;
+  }
+
+  function scheduleAutoEval(delay) {
+    if (evalState.timer) clearTimeout(evalState.timer);
+    evalState.timer = setTimeout(function () {
+      evalState.timer = null;
+      autoEvaluate();
+    }, typeof delay === 'number' ? delay : 180);
+  }
+
+  function abortEvalRequest() {
+    evalState.requestSeq += 1;
+    if (evalState.abort) {
+      try { evalState.abort.abort(); } catch (e) {}
+      evalState.abort = null;
+    }
+    evalState.running = false;
+  }
+
+  function autoEvaluate() {
+    var key = evalBoardKey();
+    var items = evalItemsForBoard();
+    var signature = evalSignatureFor(items);
+    if (evalState.running && evalState.key === key && evalState.signature === signature) return;
+
+    if (evalState.key !== key) evalState.retryCount = 0;
+    if (evalState.running) abortEvalRequest();
+    var cached = evalCacheData.entries[key];
+    if (items.length === 0) {
+      evalState.key = key;
+      evalState.signature = signature;
+      evalState.result = {
+        insufficient: true,
+        message: '当前范围没有可评估的事项，信息不足，未生成结论。',
+        summary: '',
+        focus: '',
+        suggestions: [],
+        scopeLabel: state.board === 'note' ? '当前记录（0 条）' : '当前待办（0 条）',
+        dataCount: 0,
+        dataSignature: signature,
+        generatedAt: ''
+      };
+      evalState.error = '';
+      evalState.stale = false;
+      evalState.running = false;
+      renderEval();
       return;
     }
-    if (slot.running) {
-      body.classList.remove('hidden');
-      body.innerHTML = '<div class="eval-loading">正在基于当前 ' + evalItemsFor(key).length + ' 条事项生成评估…</div>';
+    if (cached && cached.date === todayKey() && cached.signature === signature && cached.result) {
+      evalState.key = key;
+      evalState.signature = signature;
+      evalState.result = cached.result;
+      evalState.error = '';
+      evalState.stale = false;
+      evalState.running = false;
+      renderEval();
       return;
     }
-    if (!slot.result) {
+
+    var previousResult = cached && cached.result
+      ? cached.result
+      : (evalState.key === key ? evalState.result : null);
+    var seq = evalState.requestSeq + 1;
+    evalState.requestSeq = seq;
+    evalState.key = key;
+    evalState.signature = signature;
+    evalState.result = previousResult;
+    evalState.error = '';
+    evalState.stale = false;
+    evalState.running = true;
+    var controller = null;
+    try { controller = new AbortController(); } catch (e) { controller = null; }
+    evalState.abort = controller;
+    renderEval();
+
+    api('POST', '/api/ai/evaluate', {
+      board: state.board,
+      filter: state.board === 'todo' ? state.filter : 'all'
+    }, controller ? { signal: controller.signal } : undefined).then(function (result) {
+      if (seq !== evalState.requestSeq) return;
+      evalState.running = false;
+      evalState.abort = null;
+      evalState.result = result;
+      evalState.error = '';
+      evalState.signature = result.dataSignature || signature;
+      var currentSignature = evalSignatureFor(evalItemsForBoard());
+      evalState.stale = Boolean(result.dataSignature && result.dataSignature !== currentSignature);
+      if (!result.insufficient) {
+        evalCacheData.entries[key] = {
+          date: todayKey(),
+          signature: evalState.signature,
+          result: result,
+          generatedAt: result.generatedAt || new Date().toISOString()
+        };
+        persistEvalCache();
+      }
+      renderEval();
+      if (evalState.stale && evalState.retryCount < 2) {
+        evalState.retryCount += 1;
+        scheduleAutoEval(900);
+      } else if (!evalState.stale) {
+        evalState.retryCount = 0;
+      }
+    }).catch(function (err) {
+      if (seq !== evalState.requestSeq || (err && err.name === 'AbortError')) return;
+      evalState.running = false;
+      evalState.abort = null;
+      evalState.error = '自动评估失败：' + ((err && err.message) || '未知错误') + '；不会修改记事本事项。';
+      renderEval();
+    });
+  }
+
+  function renderEval() {
+    var body = $('#evalBoardBody');
+    var status = $('#evalBoardStatus');
+    if (!body || !status) return;
+    status.className = 'eval-status';
+    var result = evalState.result;
+    if (evalState.running) {
+      status.classList.add('warn');
+      status.textContent = result ? '数据已变化，正在自动更新…' : '正在自动生成评估…';
+      if (!result) {
+        body.classList.remove('hidden');
+        body.innerHTML = '<div class="eval-loading">正在基于当前 ' + evalItemsForBoard().length + ' 条事项自动生成评估…</div>';
+        return;
+      }
+    }
+    if (evalState.error) {
+      status.classList.add('bad');
+      status.textContent = result ? '自动更新失败 · 显示上次结果' : '自动评估失败';
+      if (!result) {
+        body.classList.remove('hidden');
+        body.innerHTML = '<div class="eval-error">' + esc(evalState.error) + '</div><div class="eval-meta">不影响记事本浏览、新增和编辑；下次进入或数据变化时会自动重试。</div>';
+        return;
+      }
+    }
+    if (!result) {
+      status.textContent = '每日自动更新 · 等待数据';
       body.classList.add('hidden');
       body.innerHTML = '';
       return;
     }
-    var result = slot.result;
     body.classList.remove('hidden');
     if (result.insufficient) {
+      status.textContent = '信息不足 · 未调用模型';
       body.innerHTML = '<div class="eval-block"><b>信息不足</b><div>' + esc(result.message || '当前没有可评估的事项。') + '</div></div>'
-        + '<div class="eval-meta">数据范围：' + esc(result.scopeLabel || '0 条') + ' · 生成于 ' + esc(result.generatedAt || '') + '</div>';
+        + '<div class="eval-meta">数据范围：' + esc(result.scopeLabel || '0 条') + '</div>';
       return;
     }
+    if (!evalState.running && !evalState.error) {
+      status.textContent = '每日自动评估 · 更新于 ' + (result.generatedAt || '今日');
+    }
     var suggestions = Array.isArray(result.suggestions) ? result.suggestions.slice(0, 3) : [];
-    var stale = result.dataSignature && result.dataSignature !== evalSignatureFor(evalItemsFor(key));
     body.innerHTML = '<div class="eval-block"><b>总结</b><div>' + esc(result.summary || '') + '</div></div>'
       + (result.focus ? '<div class="eval-block"><b>重点关注</b><div>' + esc(result.focus) + '</div></div>' : '')
       + (suggestions.length
         ? '<div class="eval-block"><b>建议怎么做</b><ul>' + suggestions.map(function (text) { return '<li>' + esc(text) + '</li>'; }).join('') + '</ul></div>'
         : '<div class="eval-block"><b>建议怎么做</b><div>当前信息不足以给出具体建议。</div></div>')
-      + '<div class="eval-meta">数据范围：' + esc(result.scopeLabel || '') + ' · 生成于 ' + esc(result.generatedAt || '') + ' · ' + esc(result.notice || 'AI 建议，供参考') + '</div>'
-      + (stale ? '<div class="eval-meta warn">生成后事项已发生变化，建议重新生成评估。</div>' : '');
+      + '<div class="eval-meta">数据范围：' + esc(result.scopeLabel || '') + ' · ' + esc(result.notice || 'AI 建议，供参考') + '</div>'
+      + (evalState.stale ? '<div class="eval-meta warn">生成后事项已发生变化，正在自动更新评估。</div>' : '')
+      + (evalState.error ? '<div class="eval-meta warn">' + esc(evalState.error) + '</div>' : '');
   }
 
-  async function runEvaluation(key) {
-    var slot = evals[key];
-    if (!slot || slot.running) return;
-    if (draftState && !draftState.submitting) {
-      toast('请先确认或取消当前 AI 预览');
-      return;
-    }
-    slot.running = true;
-    slot.error = '';
-    slot.result = null;
-    renderEval(key);
-    try {
-      var result = await api('POST', '/api/ai/evaluate', {
-        scope: key === 'overview' ? 'overview' : 'board',
-        board: state.board,
-        filter: state.filter
-      });
-      slot.result = result;
-    } catch (err) {
-      slot.error = '生成失败：' + err.message;
-    } finally {
-      slot.running = false;
-      renderEval(key);
-    }
-  }
-
-  /* ---------- R5 AI 结构化预览与确认保存 ---------- */
+  /* ---------- R5 AI 直接结构化并保存（无草稿确认） ---------- */
   function newClientKey() {
     try {
       if (window.crypto && typeof window.crypto.randomUUID === 'function') return 'notepad-' + window.crypto.randomUUID();
@@ -1682,226 +1766,70 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     return 'notepad-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
   }
 
-  function closeDraft() {
-    if (draftState && draftState.submitting) return;
-    draftState = null;
-    draftSourceText = '';
-    $('#draftPanel').classList.add('hidden');
-    $('#draftList').innerHTML = '';
-    $('#draftError').classList.add('hidden');
-  }
-
-  function showDraftError(message) {
-    var box = $('#draftError');
-    box.textContent = message || '';
-    box.classList.toggle('hidden', !message);
-  }
-
-  function renderDraft() {
-    var panel = $('#draftPanel');
-    if (!draftState) { panel.classList.add('hidden'); return; }
-    panel.classList.remove('hidden');
-    var kindLabel = draftState.kind === 'note' ? '记录' : '待办';
-    $('#draftTitle').textContent = draftState.kind === 'note' ? 'AI 记录预览' : 'AI 待办预览';
-    $('#draftSub').textContent = '共 ' + draftState.drafts.length + ' 条' + kindLabel + '；请编辑字段，确认后才会写入。';
-    var html = draftState.localFallback
-      ? '<div class="draft-note">AI 标题暂不可用，已用本地摘要生成可编辑预览；正文仍保留原文。确认前不会保存。</div>'
-      : '';
-    html += draftState.drafts.map(function (d, idx) {
-      var health = (d.tags || []).indexOf('健康') >= 0;
-      var locked = d.saved ? ' disabled' : '';
-      var common = '<div class="draft-card' + (d.saved ? ' is-saved' : '') + '" data-index="' + idx + '">'
-        + '<div class="draft-index">' + (draftState.kind === 'note' ? '记录' : '待办') + ' ' + (idx + 1)
-        + (d.saved ? ' <span class="chip health">已保存</span>' : '')
-        + (!d.saved && draftState.kind === 'todo' && draftState.drafts.length > 1 ? ' <button class="link" type="button" data-remove="' + idx + '">移除此条</button>' : '')
-        + '</div>'
-        + '<label class="field"><span>标题 *</span><input data-field="title" maxlength="60"' + locked + ' value="' + esc(d.title || '') + '"></label>';
-      var body;
-      if (draftState.kind === 'note') {
-        body = '<label class="field"><span>正文</span><textarea data-field="detail" rows="4"' + locked + '>' + esc(d.detail || '') + '</textarea></label>'
-          + '<label class="health-check"><input type="checkbox" data-field="health"' + locked + ' ' + (health ? 'checked' : '') + '><span>健康标签</span></label>';
-      } else {
-        body = '<div class="draft-grid">'
-          + '<label class="field"><span>一句话简介</span><input data-field="brief" maxlength="120"' + locked + ' value="' + esc(d.brief || '') + '"></label>'
-          + '<label class="field"><span>时间（可留空）</span><input type="datetime-local" data-field="due"' + locked + ' value="' + esc(d.due || '') + '"></label>'
-          + '<label class="field" style="grid-column:1/-1"><span>详情</span><textarea data-field="detail" rows="3"' + locked + '>' + esc(d.detail || '') + '</textarea></label>'
-          + '</div>'
-          + '<label class="health-check"><input type="checkbox" data-field="health"' + locked + ' ' + (health ? 'checked' : '') + '><span>健康标签</span></label>';
-      }
-      return common + body + (d.saved ? '<div class="draft-note">本条已保存，重试只处理未保存条目。</div>' : '') + '</div>';
-    }).join('');
-    $('#draftList').innerHTML = html;
-    $('#btnConfirmDraft').disabled = !!draftState.submitting;
-    $('#btnConfirmDraft').textContent = draftState.submitting
-      ? '正在保存…'
-      : (draftState.drafts.some(function (d) { return d.saved; }) ? '保存剩余条目' : '确认保存');
-    $('#btnCancelDraft').disabled = !!draftState.submitting;
-    $('#btnCancelDraft2').disabled = !!draftState.submitting;
-  }
-
-  function updateDraftField(target) {
-    if (!draftState) return;
-    var card = target.closest('.draft-card');
-    if (!card) return;
-    var idx = Number(card.getAttribute('data-index'));
-    var item = draftState.drafts[idx];
-    if (!item) return;
-    if (item.saved) return;
-    var field = target.getAttribute('data-field');
-    if (field === 'health') item.tags = target.checked ? ['健康'] : [];
-    else if (field) item[field] = target.value;
-  }
-
-  function removeDraftItem(index) {
-    if (!draftState || draftState.submitting || draftState.kind !== 'todo') return;
-    if (draftState.drafts[index] && draftState.drafts[index].saved) return;
-    if (draftState.drafts.length <= 1) {
-      showDraftError('至少保留一条待办；如果不需要，请点“取消预览”。');
-      return;
-    }
-    draftState.drafts.splice(index, 1);
-    showDraftError('');
-    renderDraft();
-  }
-
-  async function beginDraft(kind, text, source) {
-    if (draftState) {
-      toast('请先确认或取消当前 AI 预览');
-      return;
-    }
-    if (!text) { toast('先写点什么吧'); $('#aiInput').focus(); return; }
-    var btn = $('#btnSend');
-    if (btn.disabled) return;
-    var label = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = kind === 'note' ? '正在生成标题…' : '正在整理…';
-    showReply(kind === 'note' ? '正在用 AI 生成记录标题…' : '正在用 AI 整理待办字段…', '保存前会先给你预览', false);
-    try {
-      var r = await api('POST', '/api/ai/structure', { text: text, kind: kind, source: source });
-      if (!r || !Array.isArray(r.drafts) || r.drafts.length === 0) throw new Error('模型没有返回可预览的字段');
-      draftState = {
-        kind: r.kind === 'note' ? 'note' : 'todo',
-        drafts: r.drafts.map(function (d) {
-          return {
-            title: String(d.title || ''),
-            brief: String(d.brief || ''),
-            detail: String(d.detail || text),
-            due: String(d.due || ''),
-            tags: Array.isArray(d.tags) ? d.tags.slice(0, 5) : [],
-            clientKey: newClientKey(),
-            saved: false
-          };
-        }),
-        submitting: false,
-        localFallback: false,
-        source: source
-      };
-      draftSourceText = text;
-      showDraftError('');
-      renderDraft();
-      $('#draftPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      showReply(r.reply || '已生成预览，请确认或修改后保存。', '确认之前不会写入待办或记录。', false);
-    } catch (err) {
-      if (kind === 'note') {
-        // 记录标题是轻量能力：AI 不可用时仍给一个可编辑的本地摘要预览，但明确标注不是 AI 结果。
-        draftState = {
-          kind: 'note',
-          drafts: [{ title: localRecordTitle(text), brief: '', detail: text, due: '', tags: [], clientKey: newClientKey(), saved: false }],
-          submitting: false,
-          localFallback: true,
-          source: source
-        };
-        draftSourceText = text;
-        showDraftError('');
-        renderDraft();
-        showReply('AI 标题暂不可用，已生成可编辑的本地摘要预览', '原文保留；确认后才保存，且会明确标注本地摘要。', true);
-      } else {
-        showReply('AI 整理失败：' + err.message, '原文仍在输入框，不会被清空；可重试或直接手动新建。', true);
-      }
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = label;
-    }
-  }
-
-  async function confirmDraft() {
-    if (!draftState || draftState.submitting) return;
-    var drafts = draftState.drafts;
-    for (var i = 0; i < drafts.length; i++) {
-      if (!String(drafts[i].title || '').trim()) {
-        showDraftError('请给第 ' + (i + 1) + ' 条填写标题后再保存。');
-        return;
-      }
-    }
-    showDraftError('');
-    draftState.submitting = true;
-    renderDraft();
-    var savedItems = [];
-    try {
-      for (var j = 0; j < drafts.length; j++) {
-        var d = drafts[j];
-        if (d.saved) continue;
-        var payload = {
-          title: String(d.title || '').trim().slice(0, 60),
-          brief: String(d.brief || '').trim().slice(0, 120),
-          detail: String(d.detail || '').trim().slice(0, 3000),
-          due: String(d.due || '').trim(),
-          tags: Array.isArray(d.tags) ? d.tags : [],
-          kind: draftState.kind,
-          source: draftState.source || 'manual',
-          client_request_id: d.clientKey
-        };
-        var r = await api('POST', '/api/items', payload);
-        d.saved = true;
-        if (r && r.item) {
-          var exists = state.items.some(function (x) { return x.id === r.item.id; });
-          if (!exists) {
-            if (draftState.kind === 'todo') state.items.unshift(r.item);
-            else state.items.push(r.item);
-          }
-          savedItems.push(r.item);
-        }
-      }
-      markMutationSuccess();
-      render();
-      sndDone();
-      var input = $('#aiInput');
-      if (input.value.trim() === String(draftSourceText || '').trim()) {
-        input.value = '';
-        syncClearBtn();
-      }
-      mic.voiceTranscript = '';
-      mic.voiceTranscriptAt = 0;
-      var totalCount = drafts.length;
-      var kindLabel = draftState.kind === 'note' ? '记录' : '待办';
-      draftState = null;
-      draftSourceText = '';
-      $('#draftPanel').classList.add('hidden');
-      $('#draftList').innerHTML = '';
-      showReply('已保存 ' + totalCount + ' 条' + kindLabel, '保存前预览已确认；AI 未自动修改其他事项。', false);
-      if (savedItems.length) {
-        setTimeout(function () {
-          var el = document.querySelector('.item[data-id="' + savedItems[0].id + '"]');
-          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }, 80);
-      }
-    } catch (err) {
-      if (savedItems.length) {
-        markMutationSuccess();
-        render();
-      }
-      showDraftError('保存失败：' + err.message + (savedItems.length ? '；已保存的条目不会重复创建，可修正后重试。' : '；原文仍在输入框，未丢失。'));
-      draftState.submitting = false;
-      renderDraft();
-    }
+  function addSavedItems(kind, items) {
+    var existing = new Set(state.items.map(function (item) { return item.id; }));
+    var fresh = items.filter(function (item) { return item && item.id && !existing.has(item.id); });
+    if (kind === 'todo') state.items = fresh.concat(state.items);
+    else state.items = state.items.concat(fresh);
+    state.fresh = new Set(fresh.map(function (item) { return item.id; }));
+    fresh.forEach(function (item) { state.open.add(item.id); });
+    return fresh;
   }
 
   async function sendAI() {
     var input = $('#aiInput');
     var text = input.value.trim();
     if (!text) { toast(state.board === 'note' ? '先写点什么吧' : '先说点什么吧'); input.focus(); return; }
+    if (sendState.busy) return;
     var kind = state.board === 'note' ? 'note' : 'todo';
-    await beginDraft(kind, text, currentVoiceTranscript(text) ? 'voice' : 'manual');
+    var source = currentVoiceTranscript(text) ? 'voice' : 'manual';
+    if (sendState.text !== text || !sendState.key) {
+      sendState.key = newClientKey();
+      sendState.text = text;
+    }
+    var btn = $('#btnSend');
+    var label = btn.innerHTML;
+    sendState.busy = true;
+    btn.disabled = true;
+    btn.innerHTML = kind === 'note' ? '正在整理并保存…' : '正在整理并保存…';
+    showReply('正在用 AI 整理并直接保存…', '失败会保留原文；不会生成空事项。', false);
+    try {
+      var result = await api('POST', '/api/ai/save', {
+        text: text,
+        kind: kind,
+        source: source,
+        client_request_id: sendState.key
+      });
+      var items = Array.isArray(result.items) ? result.items : [];
+      if (items.length === 0) throw new Error('AI 没有返回可保存的事项');
+      var fresh = addSavedItems(kind, items);
+      markMutationSuccess();
+      render();
+      sndDone();
+      input.value = '';
+      syncClearBtn();
+      mic.voiceTranscript = '';
+      mic.voiceTranscriptAt = 0;
+      sendState.key = '';
+      sendState.text = '';
+      showReply(
+        result.duplicate ? '这次输入已经保存过，未重复创建。' : (result.reply || '已保存'),
+        result.duplicate ? '服务端幂等保护已生效。' : '已直接保存，可在列表里用普通编辑继续修改。',
+        false
+      );
+      if (fresh.length) {
+        setTimeout(function () {
+          var el = document.querySelector('.item[data-id="' + fresh[0].id + '"]');
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 80);
+      }
+    } catch (err) {
+      showReply('AI 整理或保存失败：' + err.message, '原文仍保留在输入框；不会生成空事项，也不会伪造成功。', true);
+    } finally {
+      sendState.busy = false;
+      btn.disabled = false;
+      btn.innerHTML = label;
+    }
   }
 
   /* ============ 增删改 ============ */
@@ -2403,6 +2331,8 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     $('#btnClear').addEventListener('click', function () {
       var input = $('#aiInput');
       input.value = '';
+      sendState.key = '';
+      sendState.text = '';
       mic.voiceTranscript = '';
       mic.voiceTranscriptAt = 0;
       syncClearBtn();
@@ -2411,6 +2341,10 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     $('#aiInput').addEventListener('input', function (event) {
       syncClearBtn();
       var value = (event.target && event.target.value || '').trim();
+      if (sendState.text && value !== sendState.text) {
+        sendState.key = '';
+        sendState.text = '';
+      }
       if (!value) {
         mic.voiceTranscript = '';
         mic.voiceTranscriptAt = 0;
@@ -2425,17 +2359,6 @@ body.drag-active{user-select:none;-webkit-user-select:none}
     });
     $('#prefAi').addEventListener('change', function () { savePref('ai_enabled', this.checked); });
     $('#prefAuto').addEventListener('change', function () { savePref('stt_auto_send', this.checked); });
-    $('#btnEvalOverview').addEventListener('click', function () { runEvaluation('overview'); });
-    $('#btnEvalBoard').addEventListener('click', function () { runEvaluation('board'); });
-    $('#btnConfirmDraft').addEventListener('click', confirmDraft);
-    $('#btnCancelDraft').addEventListener('click', closeDraft);
-    $('#btnCancelDraft2').addEventListener('click', closeDraft);
-    $('#draftList').addEventListener('input', function (e) { updateDraftField(e.target); });
-    $('#draftList').addEventListener('change', function (e) { updateDraftField(e.target); });
-    $('#draftList').addEventListener('click', function (e) {
-      var remove = e.target.closest('[data-remove]');
-      if (remove) removeDraftItem(Number(remove.getAttribute('data-remove')));
-    });
 
     $('#micFile').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];

@@ -40,7 +40,7 @@ describe("R1 iteration plan data", () => {
       expect(item.createdAt).toBeTruthy();
       expect(item.updatedAt).toBeTruthy();
     }
-    expect(ITERATION_PLAN_SEED.find((item) => item.id === "iteration-006")?.module).toBe("职引助手");
+    expect(ITERATION_PLAN_SEED.find((item) => item.id === "iteration-006")?.module).toBe("求职助手");
   });
 
   it("validates required fields and rejects unsafe external links", () => {
@@ -114,7 +114,9 @@ describe("R1 iteration plan data", () => {
     expect(parsed?.externalUrl).toBe("");
     expect(parsed?.title).toBe(ITERATION_PLAN_SEED[5].title);
     const legacy = parseIterationPlanItem({ ...ITERATION_PLAN_SEED[5], module: "职引求职助手" });
-    expect(legacy?.module).toBe("职引助手");
+    expect(legacy?.module).toBe("求职助手");
+    const older = parseIterationPlanItem({ ...ITERATION_PLAN_SEED[5], module: "职引助手" });
+    expect(older?.module).toBe("求职助手");
   });
 
   it("round-trips the versioned envelope and handles damage/version mismatch/storage unavailable", () => {

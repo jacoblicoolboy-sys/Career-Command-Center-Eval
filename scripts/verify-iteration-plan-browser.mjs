@@ -73,12 +73,32 @@ try {
 
   await page.evaluate(() => {
     const card = Array.from(document.querySelectorAll("article.panel-card")).find((el) => el.textContent?.includes("浏览器验证迭代事项"));
-    card?.querySelector("button")?.click();
+    const button = Array.from(card?.querySelectorAll("button") || []).find((el) => el.textContent?.trim() === "查看详情");
+    button?.click();
+  });
+  await page.waitForFunction(() => {
+    const card = Array.from(document.querySelectorAll("article.panel-card")).find((el) => el.textContent?.includes("浏览器验证迭代事项"));
+    return card?.textContent?.includes("详细说明") && card?.textContent?.includes("创建：");
+  }, { timeout: 3000 });
+  await page.evaluate(() => {
+    const card = Array.from(document.querySelectorAll("article.panel-card")).find((el) => el.textContent?.includes("浏览器验证迭代事项"));
+    const button = Array.from(card?.querySelectorAll("button") || []).find((el) => el.textContent?.trim() === "收起详情");
+    button?.click();
+  });
+  await page.waitForFunction(() => {
+    const card = Array.from(document.querySelectorAll("article.panel-card")).find((el) => el.textContent?.includes("浏览器验证迭代事项"));
+    return !card?.textContent?.includes("详细说明");
+  }, { timeout: 3000 });
+  await page.evaluate(() => {
+    const card = Array.from(document.querySelectorAll("article.panel-card")).find((el) => el.textContent?.includes("浏览器验证迭代事项"));
+    const button = Array.from(card?.querySelectorAll("button") || []).find((el) => el.textContent?.trim() === "查看详情");
+    button?.click();
   });
   await page.waitForFunction(() => {
     const card = Array.from(document.querySelectorAll("article.panel-card")).find((el) => el.textContent?.includes("浏览器验证迭代事项"));
     return card?.textContent?.includes("删除");
   }, { timeout: 3000 });
+  console.log("OK explicit 查看详情 / 收起详情 controls open complete fields");
   await page.evaluate(() => {
     const card = Array.from(document.querySelectorAll("article.panel-card")).find((el) => el.textContent?.includes("浏览器验证迭代事项"));
     const button = Array.from(card?.querySelectorAll("button") || []).find((el) => el.textContent?.trim() === "删除");
@@ -95,6 +115,14 @@ try {
   await page.goto(`${base}/#changelog`, { waitUntil: "networkidle0" });
   await page.waitForFunction(() => document.body.textContent?.includes("版本迭代记录"), { timeout: 5000 });
   console.log("OK existing changelog page remains reachable");
+
+  await page.goto(`${base}/#careerCopilot?view=match`, { waitUntil: "networkidle0" });
+  await page.waitForFunction(() => document.body.textContent?.includes("求职助手"), { timeout: 5000 });
+  const copilotText = await page.$eval("body", (el) => el.textContent || "");
+  if (copilotText.includes("职引助手") || copilotText.includes("职引求职助手")) {
+    throw new Error("Old assistant name is still visible");
+  }
+  console.log("OK old careerCopilot deep link works with 求职助手 label");
 
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
   await page.goto(`${base}/#iterationPlan`, { waitUntil: "networkidle0" });

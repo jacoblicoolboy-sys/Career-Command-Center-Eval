@@ -34,7 +34,7 @@ export type LegacyItem = {
   tags?: string[];
   /** 待办分组：now=马上做，waiting=等待；老数据缺省时按马上做处理。已完成事项不依赖该字段。 */
   bucket?: "now" | "waiting";
-  /** R5 幂等键：重复确认同一份 AI 预览时返回已有事项，避免重复创建。 */
+  /** R5 幂等键：重复提交同一批 AI 结构化请求时返回已有事项，避免重复创建。 */
   client_key?: string;
 };
 

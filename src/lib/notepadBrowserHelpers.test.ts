@@ -39,6 +39,10 @@ describe("R2 notepad cache helper", () => {
       write: (payload: Record<string, unknown>) => { ok: boolean; error: string };
     };
     createRequestGate: () => { begin: () => number; isCurrent: (id: number) => boolean; invalidate: () => void };
+    createEvalCache: (options: { storage: unknown }) => {
+      read: () => { available: boolean; entries: Record<string, { date: string; signature: string; result: { summary: string } }>; error: string };
+      write: (entries: Record<string, unknown>) => { ok: boolean; error: string };
+    };
   };
 
   it("round-trips items, board and filter and records savedAt", () => {
@@ -87,6 +91,22 @@ describe("R2 notepad cache helper", () => {
     });
     expect(failing.read().available).toBe(false);
     expect(failing.write({ items: [] }).ok).toBe(false);
+  });
+
+  it("round-trips daily evaluation cache and rejects corrupt/old versions", () => {
+    const storage = memoryStorage();
+    const cache = NotepadCache.createEvalCache({ storage });
+    expect(cache.write({ "todo:all": { date: "2026-12-05", signature: "abc12345", result: { summary: "总结" } } }).ok).toBe(true);
+    const read = cache.read();
+    expect(read.available).toBe(true);
+    expect(read.entries["todo:all"]?.signature).toBe("abc12345");
+    storage.data.set("career-ops-notepad-eval-cache-v1", "{broken");
+    expect(cache.read().entries).toEqual({});
+    expect(cache.read().error).toContain("损坏");
+    storage.data.set("career-ops-notepad-eval-cache-v1", JSON.stringify({ version: 0, entries: { x: {} } }));
+    expect(cache.read().entries).toEqual({});
+    expect(cache.read().error).toContain("版本");
+    expect(NotepadCache.createEvalCache({ storage: null }).read().available).toBe(false);
   });
 
   it("only lets the newest request win", () => {

@@ -465,7 +465,7 @@ export default function CareerCopilot({ go }: { go: GoFn }) {
               tab === "assistant" ? "bg-panel text-slate-100 shadow-sm" : "text-dim",
             )}
           >
-            职引助手
+            求职助手
           </button>
           <button
             role="tab"
@@ -486,7 +486,7 @@ export default function CareerCopilot({ go }: { go: GoFn }) {
 
       {tab === "assistant" ? (
         <iframe
-          title="职引助手 Career Copilot"
+          title="求职助手 Career Copilot"
           src="/projects/career-copilot/index.html?v=20261126-flagship-resume"
           className="block h-[calc(100dvh-160px)] w-full border-0 bg-white"
           allow="clipboard-read; clipboard-write"
