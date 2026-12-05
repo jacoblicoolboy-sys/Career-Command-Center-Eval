@@ -3,6 +3,8 @@ import {
   createHoldGate,
   createRequestCoordinator,
   fingerprintItems,
+  readDailyAssessment,
+  writeDailyAssessment,
   readNotepadCache,
   writeNotepadCache,
 } from "../../public/projects/notepad/core.js";
@@ -13,7 +15,7 @@ class MemoryStorage {
   setItem(key: string, value: string) { this.values.set(key, value); }
 }
 
-const cachedItem = { id: "todo-1", title: "提交周报", kind: "todo", done: false, tags: [] };
+const cachedItem = { id: "todo-1", title: "提交周报", kind: "todo", done: false, tags: [], request_id: "input-cache-1" };
 
 describe("notepad success cache", () => {
   it("restores the last successful payload", () => {
@@ -22,6 +24,7 @@ describe("notepad success cache", () => {
     const restored = readNotepadCache(storage);
     expect(restored.status).toBe("ok");
     expect(restored.items[0]).toMatchObject({ id: "todo-1", title: "提交周报" });
+    expect(restored.items[0]?.request_id).toBe("input-cache-1");
     expect(restored.savedAt).toBe("2026-12-04T00:00:00.000Z");
   });
 
@@ -50,6 +53,35 @@ describe("notepad success cache", () => {
     const restored = readNotepadCache(storage);
     expect(restored.items).toHaveLength(1);
     expect(restored.error).toContain("部分损坏");
+  });
+});
+
+describe("daily board assessment cache", () => {
+  const result = { summary: "总结", focus: "重点", advice: ["一"], generated_at: "2026-12-05T08:00:00.000Z", count: 1, readonly: true };
+
+  it("hits only the same day, board and item fingerprint", () => {
+    const storage = new MemoryStorage();
+    expect(writeDailyAssessment(storage, "todo", "v1", result, "2026-12-05").ok).toBe(true);
+    expect(readDailyAssessment(storage, "todo", "v1", "2026-12-05")).toMatchObject({ hit: true, result });
+    expect(readDailyAssessment(storage, "todo", "v2", "2026-12-05").hit).toBe(false);
+    expect(readDailyAssessment(storage, "note", "v1", "2026-12-05").hit).toBe(false);
+    expect(readDailyAssessment(storage, "todo", "v1", "2026-12-06").hit).toBe(false);
+  });
+
+  it("keeps independent todo and note entries and limits advice", () => {
+    const storage = new MemoryStorage();
+    expect(writeDailyAssessment(storage, "todo", "v1", { ...result, advice: ["一", "二", "三", "四"] }, "2026-12-05").ok).toBe(true);
+    expect(writeDailyAssessment(storage, "note", "v1", result, "2026-12-05").ok).toBe(true);
+    expect(readDailyAssessment(storage, "todo", "v1", "2026-12-05").result?.advice).toEqual(["一", "二", "三"]);
+    expect(readDailyAssessment(storage, "note", "v1", "2026-12-05").hit).toBe(true);
+  });
+
+  it("handles corrupt caches and unavailable storage without throwing", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("career-ops-notepad-assessment-v1", "broken");
+    expect(readDailyAssessment(storage, "todo", "v1", "2026-12-05").hit).toBe(false);
+    expect(writeDailyAssessment(null, "todo", "v1", result, "2026-12-05").ok).toBe(false);
+    expect(readDailyAssessment(null, "todo", "v1", "2026-12-05").hit).toBe(false);
   });
 });
 

@@ -1,4 +1,5 @@
 export const NOTEPAD_CACHE_KEY = 'career-ops-notepad-success-v1';
+export const NOTEPAD_ASSESSMENT_CACHE_KEY = 'career-ops-notepad-assessment-v1';
 
 function record(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
@@ -26,7 +27,8 @@ function normalizeItem(value) {
     kind: value.kind === 'note' ? 'note' : 'todo',
     tags: Array.isArray(value.tags) ? value.tags.filter(function (tag) { return typeof tag === 'string'; }).slice(0, 10) : [],
     bucket: value.bucket === 'waiting' ? 'waiting' : 'now',
-    client_token: string(value.client_token, 100) || undefined
+    client_token: string(value.client_token, 100) || undefined,
+    request_id: string(value.request_id, 100) || undefined
   };
 }
 
@@ -58,6 +60,50 @@ export function writeNotepadCache(storage, items, config, savedAt = new Date().t
     return { ok: true, error: '' };
   } catch (error) {
     return { ok: false, error: '本地缓存写入失败，不影响记事本正常使用。' };
+  }
+}
+
+function validAssessment(value) {
+  if (!record(value)) return null;
+  var summary = string(value.summary, 300).trim();
+  var focus = string(value.focus, 300).trim();
+  var advice = Array.isArray(value.advice) ? value.advice.slice(0, 3).map(function (item) { return string(item, 120).trim(); }).filter(Boolean) : [];
+  if (!summary || !focus || !advice.length || !string(value.generated_at)) return null;
+  return { summary: summary, focus: focus, advice: advice, generated_at: string(value.generated_at, 40), count: Number(value.count) || 0, readonly: true };
+}
+
+export function readDailyAssessment(storage, board, fingerprint, day, key = NOTEPAD_ASSESSMENT_CACHE_KEY) {
+  if (!storage) return { hit: false, result: null, error: '浏览器存储不可用，将请求最新评估。' };
+  try {
+    var raw = storage.getItem(key);
+    if (!raw) return { hit: false, result: null, error: '' };
+    var parsed = JSON.parse(raw);
+    if (!record(parsed) || parsed.version !== 1 || parsed.date !== day || !record(parsed.boards)) return { hit: false, result: null, error: '' };
+    var entry = parsed.boards[board];
+    if (!record(entry) || entry.fingerprint !== fingerprint) return { hit: false, result: null, error: '' };
+    var result = validAssessment(entry.result);
+    return result ? { hit: true, result: result, error: '' } : { hit: false, result: null, error: '当日评估缓存已损坏，将重新生成。' };
+  } catch (error) {
+    return { hit: false, result: null, error: '当日评估缓存不可用，将重新生成。' };
+  }
+}
+
+export function writeDailyAssessment(storage, board, fingerprint, result, day, key = NOTEPAD_ASSESSMENT_CACHE_KEY) {
+  if (!storage) return { ok: false, error: '浏览器存储不可用，本次评估未缓存。' };
+  var valid = validAssessment(result);
+  if (!valid) return { ok: false, error: '评估结果结构无效，未写入缓存。' };
+  var envelope = { version: 1, date: day, boards: {} };
+  try {
+    var raw = storage.getItem(key);
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      if (record(parsed) && parsed.version === 1 && parsed.date === day && record(parsed.boards)) envelope.boards = parsed.boards;
+    }
+    envelope.boards[board] = { fingerprint: fingerprint, result: valid };
+    storage.setItem(key, JSON.stringify(envelope));
+    return { ok: true, error: '' };
+  } catch (error) {
+    return { ok: false, error: '当日评估缓存写入失败，不影响使用。' };
   }
 }
 

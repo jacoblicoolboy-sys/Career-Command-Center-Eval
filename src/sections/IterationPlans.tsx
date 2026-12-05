@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ExternalLink, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { SectionHeader, Tag } from "@/components/chrome";
 import { RELEASES } from "@/data/changelog";
@@ -54,12 +54,21 @@ export default function IterationPlans({ go }: { go: GoFn }) {
   const [items, setItems] = useState(initial.items);
   const [message, setMessage] = useState(initial.error);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const editorRef = useRef<HTMLFormElement>(null);
   const [sourceUrl, setSourceUrl] = useState(initialSourceUrl);
   const [sourceInput, setSourceInput] = useState(initialSourceUrl);
   const [showSourceConfig, setShowSourceConfig] = useState(false);
   const [filters, setFilters] = useState({ module: "", priority: "", status: "", archived: false, sort: "updated-desc" });
   const modules = useMemo(() => [...new Set(items.map(item => item.module))].sort(), [items]);
   const visible = useMemo(() => filterAndSortIterations(items, filters), [items, filters]);
+  const editorOpen = draft !== null;
+  const editorId = draft?.id;
+
+  useEffect(() => {
+    if (!editorOpen || !editorRef.current) return;
+    editorRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    editorRef.current.querySelector("input")?.focus({ preventScroll: true });
+  }, [editorId, editorOpen]);
 
   function commit(next: IterationItem[]) {
     setItems(next);
@@ -144,7 +153,7 @@ export default function IterationPlans({ go }: { go: GoFn }) {
         <p className="mt-2 text-xs text-dim">仅在新标签页打开；不嵌入 iframe，不托管石墨登录态。</p>
       </form>}
 
-      {draft && <form onSubmit={submit} className="mb-5 grid gap-3 rounded-sm border border-live/30 bg-panel2 p-4 md:grid-cols-2">
+      {draft && <form ref={editorRef} id="iteration-editor" onSubmit={submit} className="mb-5 grid gap-3 rounded-sm border border-live/30 bg-panel2 p-4 md:grid-cols-2">
         <h3 className="text-base font-semibold text-slate-100 md:col-span-2">{draft.id ? "编辑迭代" : "新建迭代"}</h3>
         <label className="text-xs text-dim">迭代项目<input required maxLength={120} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} className="mt-1 w-full rounded-sm border border-line bg-panel px-3 py-2 text-sm text-slate-100" /></label>
         <label className="text-xs text-dim">所属模块<input required maxLength={80} value={draft.module} onChange={event => setDraft({ ...draft, module: event.target.value })} className="mt-1 w-full rounded-sm border border-line bg-panel px-3 py-2 text-sm text-slate-100" /></label>

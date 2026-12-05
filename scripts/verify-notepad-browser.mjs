@@ -38,16 +38,14 @@ try {
       void request.respond({
         status: 200, contentType: "application/json",
         body: JSON.stringify({
-          reply: "已生成健康事项预览", mode: "ai",
-          items: [{ title: "去医院复查血压", brief: "明早九点", detail: "明早九点去医院复查血压", due: "", kind: "todo", tags: ["健康"], client_token: "draft-health-demo" }],
+          reply: "健康事项已保存", mode: "ai",
+          items: [{ id: "health-demo", title: "去医院复查血压", brief: "", detail: "明早九点去医院复查血压", due: "", done: false, done_at: "", created: "2026-11-17T23:40", source: "ai", kind: "todo", tags: ["健康"], bucket: "now", request_id: "input-health-demo" }],
         }),
       });
       return;
     }
-    if (url.origin === base && url.pathname === "/api/items/confirm") {
-      const body = JSON.parse(request.postData() || "{}");
-      const items = body.items.map((item) => ({ ...item, id: "health-demo", done: false, done_at: "", created: "2026-11-17T23:40", source: "ai", bucket: "now" }));
-      void request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ items }) });
+    if (url.origin === base && url.pathname === "/api/ai/assess") {
+      void request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ summary: "区域总结", focus: "重点", advice: ["建议"], generated_at: new Date().toISOString(), count: 1, readonly: true }) });
       return;
     }
     void request.continue();
@@ -76,12 +74,10 @@ try {
   console.log("OK original click-to-record mode still works");
 
   await page.click("#btnSend");
-  await page.waitForSelector("#draftPanel:not(.hidden)", { timeout: 5000 });
-  await page.click("#btnConfirmDraft");
   await page.waitForSelector(".chip.health", { timeout: 5000 });
   const healthLabel = await page.$eval(".chip.health", (element) => element.textContent);
   if (healthLabel !== "健康") throw new Error("Health tag did not render");
-  console.log("OK AI health tag renders after editable preview confirmation");
+  console.log("OK AI health tag renders after direct save");
   console.log("Notepad browser interaction test passed (simulated microphone and mocked AI/STT).");
 } finally {
   await browser.close();

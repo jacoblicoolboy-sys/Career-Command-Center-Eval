@@ -53,6 +53,17 @@ try {
   await waitText(page, "浏览器验证事项");
   await page.reload({ waitUntil: "domcontentloaded" });
   await waitText(page, "浏览器验证事项");
+  await page.click('button[aria-label="编辑 浏览器验证事项"]');
+  await page.waitForSelector("#iteration-editor");
+  await pause(500);
+  assert.equal(await page.$eval("#iteration-editor", element => { const rect = element.getBoundingClientRect(); return rect.top >= 0 && rect.bottom <= window.innerHeight + 200; }), true);
+  await page.click("#iteration-editor input[required]");
+  await page.keyboard.press("End");
+  await page.type("#iteration-editor input[required]", "（已编辑）");
+  await clickText(page, "button", "保存");
+  await waitText(page, "浏览器验证事项（已编辑）");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitText(page, "浏览器验证事项（已编辑）");
   await page.setViewport({ width: 390, height: 844 });
   await page.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
@@ -60,9 +71,9 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   const sourceLink = await page.$eval('a[href="https://example.test/document"]', element => ({ target: element.target, rel: element.rel }));
   assert.deepEqual(sourceLink, { target: "_blank", rel: "noopener noreferrer" });
-  console.log("PASS R1 desktop create/persist, safe source link and mobile layout");
+  console.log("PASS R1 create/edit/persist, safe source link and mobile layout");
   await page.goto(`${baseUrl}/#careerCopilot?view=match&reportId=legacy-report`, { waitUntil: "domcontentloaded" });
-  await waitText(page, "职引助手");
+  await waitText(page, "求职助手");
   assert.equal(await page.evaluate(() => location.hash.startsWith("#careerCopilot")), true);
   console.log("PASS R6 legacy careerCopilot deep link");
   await page.close();
@@ -74,33 +85,36 @@ try {
   await notepad.setRequestInterception(true);
   let stateCalls = 0;
   let failRefresh = false;
-  let failNextConfirm = false;
-  let delayNextAi = false;
-  let confirmCalls = 0;
+  let failNextAi = false;
+  let aiCalls = 0;
   let sttCalls = 0;
-  const latestItem = { id: "latest", title: "最新待办", brief: "", detail: "", due: "", done: false, done_at: "", created: "2026-12-04T08:00", source: "manual", kind: "todo", tags: [], bucket: "now" };
+  const assessmentCalls = [];
+  const latestItem = { id: "latest", title: "最新待办", brief: "旧简介兼容内容", detail: "", due: "", done: false, done_at: "", created: "2026-12-04T08:00", source: "manual", kind: "todo", tags: ["健康"], bucket: "now" };
+  const noteItem = { id: "note-latest", title: "旧记录", brief: "", detail: "一条旧记录", due: "", done: false, done_at: "", created: "2026-12-04T08:00", source: "manual", kind: "note", tags: [], bucket: "now" };
+  const remoteItems = [latestItem, noteItem];
   notepad.on("request", async request => {
     const url = new URL(request.url());
     if (url.pathname === "/api/state") {
       stateCalls += 1;
       if (stateCalls === 1) await pause(700);
       if (failRefresh) return respond(request, { error: "mock refresh failure" }, 500);
-      return respond(request, { items: [latestItem], config: { has_key: true, ai_enabled: true, stt_provider: "siliconflow", stt_auto_send: false }, server_time: "2026-12-04T08:00" });
+      return respond(request, { items: remoteItems, config: { has_key: true, ai_enabled: true, stt_provider: "siliconflow", stt_auto_send: false }, server_time: "2026-12-04T08:00" });
     }
     if (url.pathname === "/api/ai") {
-      if (delayNextAi) { delayNextAi = false; await pause(500); }
-      return respond(request, { reply: "预览", items: [{ title: "AI 草稿", brief: "", detail: "原始内容", due: "", kind: "todo", tags: [], client_token: "draft-browser-check" }] });
-    }
-    if (url.pathname === "/api/items/confirm") {
-      if (failNextConfirm) { failNextConfirm = false; return respond(request, { error: "mock save failure" }, 500); }
-      confirmCalls += 1;
+      if (failNextAi) { failNextAi = false; return respond(request, { error: "mock AI save failure" }, 500); }
       const body = JSON.parse(request.postData() || "{}");
-      const draft = body.items[0];
-      return respond(request, { items: [{ ...latestItem, ...draft, id: "saved-draft" }] });
+      const existing = remoteItems.find(item => item.request_id === body.request_id);
+      if (existing) return respond(request, { reply: "重复请求已合并", items: [existing], deduplicated: true });
+      aiCalls += 1;
+      const saved = { ...latestItem, id: `saved-ai-${aiCalls}`, title: `AI 直接保存 ${aiCalls}`, brief: "", detail: body.text, request_id: body.request_id };
+      remoteItems.unshift(saved);
+      return respond(request, { reply: "AI 已直接保存", items: [saved], deduplicated: false });
     }
     if (url.pathname === "/api/ai/assess") {
       const body = JSON.parse(request.postData() || "{}");
-      return respond(request, { summary: body.scope === "overview" ? "总览总结" : "待办总结", focus: "重点关注", advice: ["第一步"], generated_at: new Date().toISOString(), count: 1, readonly: true });
+      assessmentCalls.push(body.board);
+      const count = remoteItems.filter(item => body.board === "note" ? item.kind === "note" : item.kind !== "note").length;
+      return respond(request, { summary: body.board === "note" ? "记录区域总结" : "待办区域总结", focus: "重点关注", advice: ["第一步"], generated_at: new Date().toISOString(), count, readonly: true });
     }
     if (url.pathname === "/api/stt") {
       sttCalls += 1;
@@ -143,40 +157,35 @@ try {
   await waitText(notepad, "最新待办");
   console.log("PASS R2 cache-first, background refresh and failure retention");
 
-  await notepad.type("#aiInput", "手动输入内容");
-  await notepad.click("#btnSend");
-  await notepad.waitForSelector("#draftPanel:not(.hidden)");
-  await notepad.click("#draftFields input");
-  await notepad.keyboard.down("Control");
-  await notepad.keyboard.press("A");
-  await notepad.keyboard.up("Control");
-  await notepad.type("#draftFields input", "编辑后的草稿");
-  failNextConfirm = true;
-  await notepad.click("#btnConfirmDraft");
-  await waitText(notepad, "保存失败");
-  assert.equal(await notepad.$eval("#aiInput", element => element.value), "手动输入内容");
-  await notepad.waitForSelector("#draftPanel:not(.hidden)");
-  await notepad.click("#btnConfirmDraft");
-  await waitText(notepad, "已确认保存");
-  assert.equal(confirmCalls, 1);
-  await waitText(notepad, "编辑后的草稿");
-  await notepad.$eval('[data-assess="overview"]', element => element.click());
-  await waitText(notepad, "总览总结");
-  await notepad.$eval('[data-assess="board"]', element => element.click());
-  await waitText(notepad, "待办总结");
-  console.log("PASS R4 two read-only assessments and R5 editable confirmed draft");
+  await waitText(notepad, "待办区域总结");
+  assert.equal(await notepad.$("#overviewAssessment"), null);
+  const initialAssessmentCalls = assessmentCalls.length;
+  failRefresh = false;
+  await notepad.reload({ waitUntil: "domcontentloaded" });
+  await waitText(notepad, "当日缓存");
+  assert.equal(assessmentCalls.length, initialAssessmentCalls);
+  assert.equal(await notepad.$eval('.item[data-id="latest"] .item-detail-preview', element => element.textContent), "旧简介兼容内容");
+  assert.equal(await notepad.$('.item[data-id="latest"] .l1 .item-tags .chip.none') !== null, true);
+  assert.equal(await notepad.$$eval('input[name="brief"]', elements => elements.length), 0);
+  console.log("PASS daily automatic assessment cache, overview removal and compact legacy display");
 
-  await notepad.type("#aiInput", "第一次生成");
+  await notepad.type("#aiInput", "手动输入内容");
+  failNextAi = true;
   await notepad.click("#btnSend");
-  await notepad.waitForSelector("#draftPanel:not(.hidden)");
-  delayNextAi = true;
+  await waitText(notepad, "整理或保存失败");
+  assert.equal(await notepad.$eval("#aiInput", element => element.value), "手动输入内容");
   await notepad.click("#btnSend");
-  await notepad.click("#btnCancelDraft");
-  await notepad.waitForFunction(() => !document.querySelector("#btnSend")?.disabled);
-  await pause(600);
-  assert.equal(await notepad.$eval("#draftPanel", element => element.classList.contains("hidden")), true);
-  await notepad.click("#btnClear");
-  console.log("PASS R5 save-failure retention and pending-generation cancellation");
+  await waitText(notepad, "AI 直接保存 1");
+  assert.equal(await notepad.$eval("#aiInput", element => element.value), "");
+  assert.equal(await notepad.$("#draftPanel"), null);
+  assert.equal(await notepad.$("#btnConfirmDraft"), null);
+  await pause(800);
+  assert.equal(assessmentCalls.length > initialAssessmentCalls, true);
+  await notepad.click('#boardTabs [data-board="note"]');
+  await waitText(notepad, "记录区域总结");
+  await notepad.click('#boardTabs [data-board="todo"]');
+  await waitText(notepad, "待办区域总结");
+  console.log("PASS direct idempotent AI save, failure retention and automatic todo/note assessments");
 
   async function holdButton() {
     const rect = await notepad.$eval("#btnHoldMic", element => {
@@ -257,11 +266,41 @@ try {
   console.log("PASS R3 blur, pointercancel, lostpointercapture, track interruption and pending pagehide cleanup");
 
   failRefresh = false;
-  await notepad.setViewport({ width: 390, height: 844 });
+  await notepad.setViewport({ width: 390, height: 500, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await notepad.reload({ waitUntil: "domcontentloaded" });
   await waitText(notepad, "最新待办");
   assert.equal(await notepad.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-  console.log("PASS notepad mobile layout");
+  await notepad.$eval("#btnHoldMic", element => element.scrollIntoView({ block: "center" }));
+  const cdp = await notepad.createCDPSession();
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  const touchPoint = await notepad.$eval("#btnHoldMic", element => {
+    const box = element.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  });
+  const scrollBefore = await notepad.evaluate(() => window.scrollY);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: touchPoint.x, y: touchPoint.y }] });
+  for (let step = 1; step <= 7; step += 1) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: touchPoint.x, y: touchPoint.y - step * 20 }] });
+    await pause(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await pause(400);
+  const scrollAfter = await notepad.evaluate(() => window.scrollY);
+  assert.equal(scrollAfter > scrollBefore, true, `Expected touch scroll to move page: ${scrollBefore} -> ${scrollAfter}`);
+  assert.equal(await notepad.evaluate(() => window.__micCalls), 0);
+  await pause(800);
+  await notepad.$eval("#btnHoldMic", element => element.scrollIntoView({ block: "center" }));
+  await pause(100);
+  const stationaryPoint = await notepad.$eval("#btnHoldMic", element => {
+    const box = element.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: stationaryPoint.x, y: stationaryPoint.y }] });
+  await pause(500);
+  assert.equal(await notepad.evaluate(() => window.__micCalls), 1);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await pause(200);
+  console.log("PASS mobile layout and real Chromium touch scroll without microphone activation");
   await notepad.close();
 } finally {
   await browser.close();

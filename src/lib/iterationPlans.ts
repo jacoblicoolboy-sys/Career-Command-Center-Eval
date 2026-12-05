@@ -42,9 +42,9 @@ const initialItems: Array<Pick<IterationItem, "id" | "title" | "module" | "prior
   { id: "iteration-001", title: "增加版本迭代计划页面", module: "整体", priority: "P2", status: "待开发", description: "在主平台原生记录迭代项目、模块、优先级、详细说明、状态和备注，支持筛选、排序、持久化及石墨原文新标签跳转；不做自动同步或第三方登录态托管。", note: "首批需求之一" },
   { id: "iteration-002", title: "记事本增加本地缓存", module: "记事本", priority: "P2", status: "待开发", description: "缓存最近一次成功加载的数据，再次进入时先展示缓存并后台刷新；处理损坏缓存、请求乱序和刷新失败，不扩展离线编辑。", note: "首批需求之一" },
   { id: "iteration-003", title: "按住防误触功能优化", module: "记事本", priority: "P1", status: "待开发", description: "完善长按阈值、松手结束、滑出取消和状态反馈，处理页面切换、录音中断、重复触发以及触屏和鼠标兼容。", note: "首批需求之一" },
-  { id: "iteration-004", title: "记事本增加两个位置的 AI 评估结论", module: "记事本", priority: "P1", status: "待开发", description: "在记事本总览及待办／记录区域，根据已有事项生成简短总结、重点关注和最多三条行动建议；只读，不自动修改原数据。", note: "本期不扩展其他板块" },
-  { id: "iteration-005", title: "手动输入也使用 AI 转化为待办或记录", module: "记事本", priority: "P1", status: "待开发", description: "手动输入与语音转写共用结构化能力；待办生成标题、简介、详情、时间和健康等标签，记录生成标题；预览可编辑，确认后保存，失败保留原文。", note: "首批需求之一" },
-  { id: "iteration-006", title: "职引求职助手更名为职引助手", module: "职引求职助手", priority: "P1", status: "待开发", description: "统一更新导航、页面标题、入口和相关文案，保持内部模块 ID、旧深链、存储键及历史数据兼容。", note: "首批需求之一" },
+  { id: "iteration-004", title: "记事本待办和记录区域自动 AI 评估", module: "记事本", priority: "P1", status: "待开发", description: "待办和记录区域每日首次进入自动评估，事项变化后按新数据更新；输出简短总结、重点关注和最多三条建议，只读且不修改原事项。", note: "使用当日缓存、指纹、请求去重和乱序保护" },
+  { id: "iteration-005", title: "手动输入使用 AI 直接保存待办或记录", module: "记事本", priority: "P1", status: "待开发", description: "手动输入与语音转写共用结构化能力；成功后直接保存，保存后可普通编辑；未知字段留空，失败保留原文，重复请求幂等。", note: "不再使用草稿预览确认流程" },
+  { id: "iteration-006", title: "职引求职助手更名为求职助手", module: "求职助手", priority: "P1", status: "待开发", description: "统一更新导航、页面标题、入口和相关文案，保持内部模块 ID、旧深链、存储键及历史数据兼容。", note: "首批需求之一" },
   { id: "iteration-007", title: "语音转写增加 FunASR 自托管方案", module: "记事本", priority: "P1", status: "待开发", description: "采用 FunASR 官方 SenseVoiceSmall 和 HTTP 服务，增加 siliconflow／funasr-local 双提供方；本地失败不静默上云，保留手动回退，不修改 AI 语音对话腾讯云 ASR。", note: "固定技术方案，不自行换模型" },
 ];
 

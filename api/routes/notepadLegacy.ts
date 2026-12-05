@@ -79,6 +79,7 @@ function buildItem(input: {
   autoHealth?: boolean;
   bucket?: unknown;
   clientToken?: unknown;
+  requestId?: unknown;
 }): LegacyItem {
   const title = String(input.title ?? "").replace(/\s+/g, " ").trim();
   const brief = String(input.brief ?? "").trim().slice(0, 120);
@@ -103,6 +104,7 @@ function buildItem(input: {
     // 新待办默认进「马上做」；记录（note）不使用该字段。
     bucket: kind === "todo" ? normalizeBucket(input.bucket) ?? "now" : undefined,
     client_token: String(input.clientToken || "").trim().slice(0, 100) || undefined,
+    request_id: String(input.requestId || "").trim().slice(0, 100) || undefined,
   };
 }
 
@@ -246,12 +248,11 @@ const AI_SYSTEM = `你是一个中文待办解析助手，负责把用户随口�
 当前时间：{now}（星期{wd}，时区 Asia/Shanghai）
 
 只输出一个 JSON 对象，不要任何解释、不要 Markdown 代码块：
-{"reply": "给用户看的一句话，20 字以内，语气自然", "items": [{"title": "标题", "brief": "一句话简介", "detail": "详情", "due": "YYYY-MM-DDTHH:MM", "tags": []}]}
+{"reply": "给用户看的一句话，20 字以内，语气自然", "items": [{"title": "标题", "detail": "详情", "due": "YYYY-MM-DDTHH:MM", "tags": []}]}
 
 规则：
 1. title：6~14 个字，动宾短语，例如「提交下周周报」。
-2. brief：补充关键信息（对象、地点、要带的东西），不超过 30 字，可为空字符串。
-3. detail：把用户原话里的其余细节整理成一段通顺的话，可为空字符串。
+2. detail：把对象、地点、要带的东西和其余细节整理成一段通顺的话，可为空字符串，不另设简介。
 4. due：把相对时间换算成绝对时间，格式严格为 YYYY-MM-DDTHH:MM。
    - 说了「上午/中午/下午/晚上」但没给钟点，分别取 09:00 / 12:00 / 14:00 / 20:00。
    - 只给日期没给钟点，取 09:00。
@@ -263,10 +264,10 @@ const AI_SYSTEM = `你是一个中文待办解析助手，负责把用户随口�
 
 const NOTE_AI_SYSTEM = `你是中文记录整理助手，把手动输入或语音转写整理成一条记录。
 只输出一个 JSON 对象，不要解释或 Markdown：
-{"reply":"已生成记录预览，确认后保存","items":[{"title":"概括标题","brief":"","detail":"保留原始语义的正文","due":"","tags":[]}]}
+{"reply":"已保存记录","items":[{"title":"概括标题","detail":"保留原始语义的正文","due":"","tags":[]}]}
 规则：只生成一条记录；标题 8~20 字；正文不得添加原文没有的结论；没有明确健康信息时 tags 为空；时间和未知字段留空。`;
 
-async function aiParse(cfg: LegacyConfig, text: string, kind: "todo" | "note" = "todo"): Promise<{ reply: string; items: LegacyItem[] }> {
+async function aiParse(cfg: LegacyConfig, text: string, kind: "todo" | "note", requestId: string): Promise<{ reply: string; items: LegacyItem[] }> {
   if (!cfg.api_key.trim()) throw new Error("NO_KEY");
   const now = shanghaiNow();
   const prompt = (kind === "note" ? NOTE_AI_SYSTEM : AI_SYSTEM).replace("{now}", `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`)
@@ -287,15 +288,16 @@ async function aiParse(cfg: LegacyConfig, text: string, kind: "todo" | "note" = 
     if (!title) continue;
     items.push(buildItem({
       title,
-      brief: it.brief || "",
+      brief: "",
       detail: it.detail || text,
       due: kind === "note" ? "" : it.due || "",
       source: "ai",
       kind,
-      clientToken: `draft-${crypto.randomUUID()}`,
+      clientToken: `${requestId}-${items.length}`,
+      requestId,
       tags: normalizeTags([
         ...normalizeTags(it.tags),
-        ...healthTagsForText(title, it.brief || ""),
+        ...healthTagsForText(title, it.detail || ""),
       ]),
       autoHealth: false,
     }));
@@ -307,12 +309,11 @@ async function aiParse(cfg: LegacyConfig, text: string, kind: "todo" | "note" = 
 async function assessNotepadItems(
   cfg: LegacyConfig,
   items: LegacyItem[],
-  scope: "overview" | "board",
   board: "todo" | "note",
 ): Promise<{ summary: string; focus: string; advice: string[] }> {
   const system = [
     "你是记事本只读分析助手。只能依据给定事项分析，不得编造时间、金额、状态、依赖或事项。",
-    scope === "overview" ? "分析全部待办和记录的整体情况、当前重点、潜在风险和优先行动。" : board === "todo" ? "只分析当前待办，侧重紧急程度、逾期、明确依赖和下一步。" : "只分析当前记录，侧重近期主题、反复问题和可转化行动。",
+    board === "todo" ? "只分析当前待办，侧重紧急程度、逾期、明确依赖和下一步。" : "只分析当前记录，侧重近期主题、反复问题和可转化行动。",
     "输出简短中文 JSON，不要 Markdown：{\"summary\":\"80字以内总结\",\"focus\":\"80字以内重点关注\",\"advice\":[\"最多三条具体可执行建议\"]}",
     "建议最多三条，每条不超过60字；信息不足就直接说明，不输出空泛鼓励。",
   ].join("\n");
@@ -664,59 +665,6 @@ notepadLegacyRoutes.post("/items", async (c) => {
   return c.json({ item: created });
 });
 
-notepadLegacyRoutes.post("/items/confirm", async (c) => {
-  const body = await readJson(c).catch((error: Error) => ({ __error: error.message }));
-  if ("__error" in body) return c.json({ error: body.__error }, 400);
-  if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 6) {
-    return c.json({ error: "确认事项必须为 1～6 条" }, 400);
-  }
-  const drafts = body.items as unknown[];
-  const tokens = new Set<string>();
-  let expectedKind = "";
-  for (const draft of drafts) {
-    if (!draft || typeof draft !== "object" || Array.isArray(draft)) return c.json({ error: "草稿结构无效" }, 400);
-    const value = draft as Record<string, unknown>;
-    if (!String(value.title || "").trim()) return c.json({ error: "标题不能为空" }, 400);
-    const token = String(value.client_token || "");
-    if (!/^[A-Za-z0-9_-]{8,100}$/.test(token)) return c.json({ error: "草稿确认令牌无效，请重新生成" }, 400);
-    if (tokens.has(token)) return c.json({ error: "同一草稿不能重复确认" }, 400);
-    tokens.add(token);
-    if (value.kind !== "todo" && value.kind !== "note") return c.json({ error: "事项类型无效" }, 400);
-    if (expectedKind && expectedKind !== value.kind) return c.json({ error: "一次确认只能保存同一种事项类型" }, 400);
-    expectedKind = value.kind;
-  }
-  const confirmed = await withNotepadLock(async () => {
-    const state = await loadState();
-    const saved: LegacyItem[] = [];
-    const inserted: LegacyItem[] = [];
-    for (const draft of drafts) {
-      const value = draft as Record<string, unknown>;
-      const token = String(value.client_token);
-      const existing = state.items.find(item => item.client_token === token);
-      if (existing) { saved.push(existing); continue; }
-      const item = buildItem({
-        title: value.title,
-        brief: value.kind === "note" ? "" : value.brief,
-        detail: value.detail,
-        due: value.kind === "note" ? "" : value.due,
-        source: "ai",
-        kind: value.kind,
-        tags: value.tags,
-        autoHealth: false,
-        bucket: value.kind === "note" ? undefined : "now",
-        clientToken: token,
-      });
-      inserted.push(item);
-      saved.push(item);
-    }
-    if (inserted[0]?.kind === "note") state.items.push(...inserted);
-    else state.items.unshift(...inserted);
-    await saveState(state);
-    return saved;
-  });
-  return c.json({ items: confirmed });
-});
-
 notepadLegacyRoutes.post("/items/clear-done", async (c) => {
   const removed = await withNotepadLock(async () => {
     const state = await loadState();
@@ -879,6 +827,9 @@ notepadLegacyRoutes.post("/ai", async (c) => {
   if (text.length > (isProjectScene || isModuleScene ? 6000 : 2000)) {
     return c.json({ error: isProjectScene || isModuleScene ? "描述太长了，控制在 6000 字以内" : "一句话太长了，分几段说吧" }, 400);
   }
+  const rawRequestId = String(body.request_id || "").trim();
+  if (rawRequestId && !/^[A-Za-z0-9_-]{8,100}$/.test(rawRequestId)) return c.json({ error: "请求 ID 格式无效" }, 400);
+  const requestId = rawRequestId || `ai-${crypto.randomUUID()}`;
 
   await loadModelSettings().catch(() => undefined);
 
@@ -907,23 +858,33 @@ notepadLegacyRoutes.post("/ai", async (c) => {
 
   try {
     const state = await withNotepadLock(loadState);
+    const existing = state.items.filter(item => item.request_id === requestId);
+    if (existing.length) {
+      return c.json({ reply: "已保存，重复请求已合并", items: existing, mode: "ai", notice: "未重复创建事项", deduplicated: true });
+    }
     const cfg = configForFeature("notepad-todo", state.config);
-    const result = await (async () => {
-      if (cfg.ai_enabled === false) {
-        throw Object.assign(new Error("记事转待办的大模型解析已关闭，请在「模型与 API」中启用配置。"), { status: 503 });
+    if (cfg.ai_enabled === false) {
+      throw Object.assign(new Error("记事本 AI 整理已关闭，请在「模型与 API」中启用配置。"), { status: 503 });
+    }
+    const parsed = await aiParse(cfg, text, targetKind, requestId).catch(error => {
+      if (error instanceof Error && error.message === "NO_KEY") {
+        throw Object.assign(new Error("记事本结构化尚未配置 API Key，请在「模型与 API」中填写。"), { status: 503 });
       }
-      const parsed = await aiParse(cfg, text, targetKind).catch(error => {
-        if (error instanceof Error && error.message === "NO_KEY") {
-          throw Object.assign(new Error("记事本结构化尚未配置 API Key，请在「模型与 API」中填写。"), { status: 503 });
-        }
-        throw error;
-      });
-      return { reply: targetKind === "note" ? "记录预览已生成，确认后保存" : "待办预览已生成，确认后保存", items: parsed.items, mode: "ai", notice: "尚未保存，请检查并确认" };
-    })();
+      throw error;
+    });
+    const result = await withNotepadLock(async () => {
+      const latest = await loadState();
+      const duplicates = latest.items.filter(item => item.request_id === requestId);
+      if (duplicates.length) return { reply: "已保存，重复请求已合并", items: duplicates, mode: "ai", notice: "未重复创建事项", deduplicated: true };
+      if (targetKind === "note") latest.items.push(...parsed.items);
+      else latest.items.unshift(...parsed.items);
+      await saveState(latest);
+      return { reply: targetKind === "note" ? "记录已保存" : `已保存 ${parsed.items.length} 条待办`, items: parsed.items, mode: "ai", notice: "可直接使用普通编辑修改", deduplicated: false };
+    });
     return c.json(result);
   } catch (error) {
     const failure = routeFailure(error);
-    return c.json({ error: `AI 整理失败：${failure.message}；原始输入已保留。` }, failure.status as 502);
+    return c.json({ error: `AI 整理失败：${failure.message}；未保存，原始输入已保留。` }, failure.status as 502);
   }
 });
 
@@ -931,21 +892,19 @@ notepadLegacyRoutes.post("/ai/assess", async (c) => {
   if (!allowRequest(`legacy-ai-assess:${clientIp(c)}`, 8)) return c.json({ error: "操作太频繁了，歇一分钟再试" }, 429);
   const body = await readJson(c).catch((error: Error) => ({ __error: error.message }));
   if ("__error" in body) return c.json({ error: body.__error }, 400);
-  const scope = body.scope === "overview" ? "overview" : body.scope === "board" ? "board" : null;
   const board = body.board === "note" ? "note" : body.board === "todo" ? "todo" : null;
-  if (!scope || !board) return c.json({ error: "评估范围无效" }, 400);
+  if (!board || body.scope === "overview") return c.json({ error: "仅支持待办或记录区域评估" }, 400);
   await loadModelSettings().catch(() => undefined);
   const state = await withNotepadLock(loadState);
-  const items = scope === "overview" ? state.items : state.items.filter(item => board === "note" ? item.kind === "note" : item.kind !== "note");
+  const items = state.items.filter(item => board === "note" ? item.kind === "note" : item.kind !== "note");
   if (!items.length) return c.json({ error: "当前范围没有事项，信息不足，无法生成评估" }, 400);
   const config = configForFeature("notepad-todo", state.config);
   if (config.ai_enabled === false || !config.api_key.trim()) return c.json({ error: "AI 评估未启用或未配置模型，请在「模型与 API」中完成配置" }, 503);
   try {
-    const result = await assessNotepadItems(config, items, scope, board);
+    const result = await assessNotepadItems(config, items, board);
     return c.json({
       ...result,
       generated_at: new Date().toISOString(),
-      scope,
       board,
       count: items.length,
       source_ids: items.map(item => item.id),

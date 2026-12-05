@@ -35,6 +35,7 @@ export type LegacyItem = {
   /** 待办分组：now=马上做，waiting=等待；老数据缺省时按马上做处理。已完成事项不依赖该字段。 */
   bucket?: "now" | "waiting";
   client_token?: string;
+  request_id?: string;
 };
 
 export type LegacyConfig = {

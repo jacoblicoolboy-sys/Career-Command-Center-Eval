@@ -18,7 +18,7 @@ import { notepadLegacyRoutes } from "./notepadLegacy";
 import { loadState, saveState } from "../lib/notepadStore";
 
 const state = {
-  items: [{ id: "existing-waiting", title: "原有等待事项", bucket: "waiting" }] as Array<{ id: string; title: string; bucket?: string; kind?: "todo" | "note" }>,
+  items: [{ id: "existing-waiting", title: "原有等待事项", bucket: "waiting" }] as Array<{ id: string; title: string; bucket?: string; kind?: "todo" | "note"; request_id?: string }>,
   config: {
     ai_enabled: true,
     api_key: "old-key",
@@ -32,7 +32,19 @@ const state = {
   },
 };
 
-describe("notepad AI preview, confirmation and assessment", () => {
+function chatResponse(payload: unknown): Response {
+  return Response.json({ choices: [{ message: { content: JSON.stringify(payload) } }] });
+}
+
+function post(path: string, body: unknown) {
+  return notepadLegacyRoutes.request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("notepad direct AI save and automatic assessment API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     state.items = [{ id: "existing-waiting", title: "原有等待事项", bucket: "waiting" }];
@@ -44,21 +56,18 @@ describe("notepad AI preview, confirmation and assessment", () => {
     });
   });
 
-  it("AI 使用功能级配置生成预览，确认后才保存且重复确认不重复创建", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
-      choices: [{ message: { content: JSON.stringify({ reply: "已整理", items: [{ title: "提交周报", brief: "", detail: "", due: "", tags: [] }] }) } }],
-    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+  it("AI 直接保存待办并按请求 ID 合并重复请求", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(chatResponse({
+      reply: "已整理", items: [{ title: "提交周报", brief: "不保留独立简介", detail: "周五前提交", due: "", tags: [] }],
+    }));
     try {
-      const response = await notepadLegacyRoutes.request("/ai", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: "提醒我提交周报" }),
-      });
+      const request = () => post("/ai", { text: "提醒我提交周报", request_id: "input-test-1" });
+      const response = await request();
       expect(response.status).toBe(200);
-      const data = await response.json() as { mode: string; items: Array<{ bucket: string }> };
-      expect(data.mode).toBe("ai");
-      expect(data.items[0]?.bucket).toBe("now");
-      expect(state.items).toHaveLength(1);
-      expect(saveState).not.toHaveBeenCalled();
+      const data = await response.json() as { items: Array<{ bucket: string; brief: string; request_id: string }> };
+      expect(data.items[0]).toMatchObject({ bucket: "now", brief: "", request_id: "input-test-1" });
+      expect(state.items).toHaveLength(2);
+      expect(saveState).toHaveBeenCalledTimes(1);
       expect(fetchMock).toHaveBeenCalledWith(
         "https://feature-only.example/v1/chat/completions",
         expect.objectContaining({
@@ -66,71 +75,85 @@ describe("notepad AI preview, confirmation and assessment", () => {
           body: expect.stringContaining('"model":"feature-model"'),
         }),
       );
-      const preview = data.items[0] as unknown as { client_token: string; kind: string };
-      expect(preview.client_token).toMatch(/^draft-/);
-      const confirm = () => notepadLegacyRoutes.request("/items/confirm", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: [{ ...preview, title: "提交周报", brief: "", detail: "", due: "", tags: [] }] }),
-      });
-      expect((await confirm()).status).toBe(200);
-      expect((await confirm()).status).toBe(200);
+      const duplicate = await request();
+      expect(duplicate.status).toBe(200);
+      expect((await duplicate.json() as { deduplicated: boolean }).deduplicated).toBe(true);
       expect(state.items).toHaveLength(2);
-      expect(state.items[0]?.title).toBe("提交周报");
-      expect(state.items[0]?.bucket).toBe("now");
-      expect(state.items[1]?.id).toBe("existing-waiting");
-      expect(saveState).toHaveBeenCalledTimes(2);
-    } finally { fetchMock.mockRestore(); }
-  });
-
-  it("当前模型失败时直接报错且不写入本地兜底待办", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("provider unavailable"));
-    try {
-      const response = await notepadLegacyRoutes.request("/ai", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: "提醒我提交周报" }),
-      });
-      expect(response.status).toBe(502);
-      const data = await response.json() as { error: string; items?: unknown[] };
-      expect(data.error).toContain("原始输入已保留");
-      expect(data.items).toBeUndefined();
-      expect(state.items).toHaveLength(1);
-      expect(state.items[0]?.id).toBe("existing-waiting");
-      expect(saveState).not.toHaveBeenCalled();
+      expect(saveState).toHaveBeenCalledTimes(1);
       expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally { fetchMock.mockRestore(); }
   });
 
-  it("手动记录使用同一结构化接口生成可编辑标题和正文，但不直接保存", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
-      choices: [{ message: { content: JSON.stringify({ items: [{ title: "周末复盘", detail: "本周完成了复盘", due: "编造时间", tags: [] }] }) } }],
+  it("多条 AI 待办保持返回顺序与刷新后的存储顺序", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(chatResponse({
+      items: [{ title: "第一项", detail: "" }, { title: "第二项", detail: "" }],
     }));
     try {
-      const response = await notepadLegacyRoutes.request("/ai", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: "本周完成了复盘", kind: "note" }),
-      });
+      const response = await post("/ai", { text: "两件事", request_id: "input-order-1" });
       expect(response.status).toBe(200);
-      const data = await response.json() as { items: Array<{ title: string; detail: string; kind: string; due: string }> };
-      expect(data.items[0]).toMatchObject({ title: "周末复盘", detail: "本周完成了复盘", kind: "note", due: "" });
+      const data = await response.json() as { items: Array<{ title: string }> };
+      expect(data.items.map(item => item.title)).toEqual(["第一项", "第二项"]);
+      expect(state.items.map(item => item.title)).toEqual(["第一项", "第二项", "原有等待事项"]);
+      expect(saveState).toHaveBeenCalledTimes(1);
+    } finally { fetchMock.mockRestore(); }
+  });
+
+  it("模型失败时不保存事项并明确保留原文", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("provider unavailable"));
+    try {
+      const response = await post("/ai", { text: "提醒我提交周报", request_id: "input-failure-1" });
+      expect(response.status).toBe(502);
+      expect((await response.json() as { error: string }).error).toContain("原始输入已保留");
       expect(state.items).toHaveLength(1);
       expect(saveState).not.toHaveBeenCalled();
     } finally { fetchMock.mockRestore(); }
   });
 
-  it("总览和当前区域评估只读，建议最多三条且原事项不变", async () => {
-    state.items = [
-      { id: "todo-1", title: "待办" },
-      { id: "note-1", title: "记录", kind: "note" },
-    ];
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
-      choices: [{ message: { content: JSON.stringify({ summary: "总结", focus: "重点", advice: ["一", "二", "三", "四"] }) } }],
+  it("空结构化结果不会生成空事项", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(chatResponse({ items: [{ title: "" }] }));
+    try {
+      const response = await post("/ai", { text: "无法整理的内容", request_id: "input-empty-1" });
+      expect(response.status).toBe(502);
+      expect(state.items).toHaveLength(1);
+      expect(saveState).not.toHaveBeenCalled();
+    } finally { fetchMock.mockRestore(); }
+  });
+
+  it("手动记录使用同一接口直接保存标题和正文", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(chatResponse({
+      items: [{ title: "周末复盘", detail: "本周完成了复盘", due: "2026-01-01T09:00", tags: [] }],
     }));
     try {
-      const response = await notepadLegacyRoutes.request("/ai/assess", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scope: "board", board: "todo" }),
-      });
-      expect(response.status, await response.clone().text()).toBe(200);
+      const response = await post("/ai", { text: "本周完成了复盘", kind: "note", request_id: "input-note-1" });
+      expect(response.status).toBe(200);
+      const data = await response.json() as { items: Array<{ title: string; detail: string; kind: string; due: string }> };
+      expect(data.items[0]).toMatchObject({ title: "周末复盘", detail: "本周完成了复盘", kind: "note", due: "" });
+      expect(state.items).toHaveLength(2);
+      expect(state.items[1]).toMatchObject({ title: "周末复盘", kind: "note", request_id: "input-note-1" });
+      expect(saveState).toHaveBeenCalledTimes(1);
+    } finally { fetchMock.mockRestore(); }
+  });
+
+  it("非法请求 ID 在调用模型前被拒绝", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    const response = await post("/ai", { text: "内容", request_id: "bad id" });
+    expect(response.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(saveState).not.toHaveBeenCalled();
+    fetchMock.mockRestore();
+  });
+
+  it("旧确认保存接口已经移除", async () => {
+    const response = await post("/items/confirm", { items: [] });
+    expect(response.status).toBe(404);
+  });
+
+  it("区域评估只读且建议最多三条", async () => {
+    state.items = [{ id: "todo-1", title: "待办" }, { id: "note-1", title: "记录", kind: "note" }];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(chatResponse({ summary: "总结", focus: "重点", advice: ["一", "二", "三", "四"] }));
+    try {
+      const response = await post("/ai/assess", { board: "todo" });
+      expect(response.status).toBe(200);
       const data = await response.json() as { advice: string[]; count: number; readonly: boolean; source_ids: string[] };
       expect(data).toMatchObject({ count: 1, readonly: true, source_ids: ["todo-1"] });
       expect(data.advice).toEqual(["一", "二", "三"]);
@@ -139,41 +162,22 @@ describe("notepad AI preview, confirmation and assessment", () => {
     } finally { fetchMock.mockRestore(); }
   });
 
-  it("批量确认保持草稿顺序，重复请求不增加事项", async () => {
-    const items = ["第一项", "第二项"].map((title, index) => ({
-      title, brief: "", detail: "", due: "", tags: [], kind: "todo", client_token: `draft-order-${index}`,
-    }));
-    const confirm = () => notepadLegacyRoutes.request("/items/confirm", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }),
-    });
-    const response = await confirm();
-    expect(response.status).toBe(200);
-    const data = await response.json() as { items: Array<{ title: string }> };
-    expect(data.items.map(item => item.title)).toEqual(["第一项", "第二项"]);
-    expect(state.items.map(item => item.title)).toEqual(["第一项", "第二项", "原有等待事项"]);
-    expect((await confirm()).status).toBe(200);
-    expect(state.items.map(item => item.title)).toEqual(["第一项", "第二项", "原有等待事项"]);
-  });
-
-  it("拒绝重复令牌和混合类型确认，不产生部分保存", async () => {
-    const first = { title: "第一项", detail: "", tags: [], kind: "todo", client_token: "draft-invalid-1" };
-    const duplicate = await notepadLegacyRoutes.request("/items/confirm", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: [first, { ...first, title: "重复项" }] }),
-    });
-    expect(duplicate.status).toBe(400);
-    const mixed = await notepadLegacyRoutes.request("/items/confirm", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: [first, { ...first, kind: "note", client_token: "draft-invalid-2" }] }),
-    });
-    expect(mixed.status).toBe(400);
-    expect(state.items).toEqual([{ id: "existing-waiting", title: "原有等待事项", bucket: "waiting" }]);
+  it("总览评估被拒绝且空区域不调用模型", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    const overview = await post("/ai/assess", { scope: "overview", board: "todo" });
+    expect(overview.status).toBe(400);
+    state.items = [];
+    const empty = await post("/ai/assess", { board: "todo" });
+    expect(empty.status).toBe(400);
+    expect((await empty.json() as { error: string }).error).toContain("信息不足");
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(saveState).not.toHaveBeenCalled();
+    fetchMock.mockRestore();
   });
 
   it("拒绝非法转写提供方而不覆盖现有配置", async () => {
     const before = { ...state.config };
-    const response = await notepadLegacyRoutes.request("/config", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stt_provider: "unknown-provider" }),
-    });
+    const response = await post("/config", { stt_provider: "unknown-provider" });
     expect(response.status).toBe(400);
     expect(state.config).toEqual(before);
     expect(saveState).not.toHaveBeenCalled();
@@ -183,30 +187,10 @@ describe("notepad AI preview, confirmation and assessment", () => {
     state.config.stt_api_key = "cloud-key";
     state.config.stt_base_url = "https://api.siliconflow.cn/v1";
     state.config.stt_model = "FunAudioLLM/SenseVoiceSmall";
-    const local = await notepadLegacyRoutes.request("/config", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stt_provider: "funasr-local" }),
-    });
-    expect(local.status).toBe(200);
+    expect((await post("/config", { stt_provider: "funasr-local" })).status).toBe(200);
     expect(state.config).toMatchObject({ stt_provider: "funasr-local", stt_base_url: "http://127.0.0.1:8000/v1", stt_model: "sensevoice", stt_api_key: "" });
     state.config.stt_api_key = "proxy-token";
-    const cloud = await notepadLegacyRoutes.request("/config", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stt_provider: "siliconflow" }),
-    });
-    expect(cloud.status).toBe(200);
+    expect((await post("/config", { stt_provider: "siliconflow" })).status).toBe(200);
     expect(state.config).toMatchObject({ stt_provider: "siliconflow", stt_base_url: "https://api.siliconflow.cn/v1", stt_model: "FunAudioLLM/SenseVoiceSmall", stt_api_key: "" });
-  });
-
-  it("空数据评估明确提示信息不足且不调用模型", async () => {
-    state.items = [];
-    const fetchMock = vi.spyOn(globalThis, "fetch");
-    const response = await notepadLegacyRoutes.request("/ai/assess", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scope: "overview", board: "todo" }),
-    });
-    expect(response.status).toBe(400);
-    expect((await response.json() as { error: string }).error).toContain("信息不足");
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(saveState).not.toHaveBeenCalled();
-    fetchMock.mockRestore();
   });
 });
