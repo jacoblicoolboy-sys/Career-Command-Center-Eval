@@ -31,6 +31,7 @@ dist-ssr
 *.sqlite
 *.sqlite3
 db/migrations/*.sql
+!db/migrations/profile_library.sql
 # TypeScript cache
 *.tsbuildinfo
 # Build outputs

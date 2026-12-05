@@ -19,6 +19,7 @@ import { loanStatisticsRoutes } from "./loanStatisticsRouter";
 import { notepadLegacyRoutes } from "./routes/notepadLegacy";
 import { platformAuthRoutes, requirePlatformAuth } from "./routes/platformAuth";
 import { modelSettingsRoutes } from "./routes/modelSettings";
+import { profileResumeGuard, profileRoutes } from "./routes/profileLibrary";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -94,6 +95,10 @@ app.post(
 // 必须先于 aiRoutes 注册：它占用了 POST /api/ai 这个精确路径，而简历路由挂在
 // /api/ai/* 之下，先注册精确路径后两者才能共存。
 app.route("/api", notepadLegacyRoutes);
+app.route("/api/profile", profileRoutes);
+app.use("/api/resumes/*", profileResumeGuard);
+app.use("/api/ai/resume*", profileResumeGuard);
+app.use("/resumes/*", profileResumeGuard);
 // 企业官网岗位检索与 GitHub 只读连接，必须早于 /api/* 404。
 app.route("/api/jobs", jobsRoutes);
 app.route("/api/github", githubRoutes);

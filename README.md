@@ -68,6 +68,8 @@
 
 ## 本地运行
 
+个人资料库部署所需的加密密钥、独立解锁会话、MySQL 迁移、私有附件与 AI 边界见 `docs/profile-library.md`。未配置 `PROFILE_DATA_KEY` 时，新增资料接口会安全失败，不会降级保存明文。
+
 记事本语音转写默认使用硅基流动，也支持 FunASR＋官方 SenseVoiceSmall 自托管；配置、部署、手动回退和 mock 验证边界见 `docs/notepad-funasr.md`。
 
 要求 Node.js 22。
