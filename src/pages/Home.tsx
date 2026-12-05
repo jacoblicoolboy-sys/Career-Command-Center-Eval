@@ -41,7 +41,7 @@ import ModelSettings from "@/sections/ModelSettings";
 import Notepad from "@/sections/Notepad";
 import Overview from "@/sections/Overview";
 import ProjectProgressBoard from "@/sections/ProjectProgressBoard";
-import ResumeLibrary from "@/sections/ResumeLibrary";
+import PersonalLibrary from "@/sections/PersonalLibrary";
 import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
 import TargetCompanies from "@/sections/TargetCompanies";
@@ -55,7 +55,8 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   situation: Situation,
   targetCompanies: TargetCompanies,
   actions: Actions,
-  resumes: ResumeLibrary,
+  resumes: PersonalLibrary,
+  profileLibrary: PersonalLibrary,
   careerCopilot: CareerCopilot,
   autoLab: AutoLab,
   xhsData: XhsData,
@@ -128,7 +129,7 @@ const NAV_GROUPS: Array<{ title: string; ids: string[] }> = [
   { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "iterationPlan", "changelog"] },
   // loanStatistics 是第二轮新增并要求保留的既有板块；放在“项目与实验”组末尾，不改变第三轮指定的 12 个板块归属。
   { title: "项目与实验", ids: ["progress-board", "autoLab", "xhsData", "modelSettings", "github", "loanStatistics"] },
-  { title: "求职作战", ids: ["situation", "targetCompanies", "jobs", "resumes", "careerCopilot", "strategy"] },
+  { title: "求职作战", ids: ["situation", "targetCompanies", "jobs", "profileLibrary", "careerCopilot", "strategy"] },
 ];
 
 const SECTION_MAP = new globalThis.Map(
