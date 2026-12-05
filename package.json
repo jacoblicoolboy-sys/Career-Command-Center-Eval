@@ -13,6 +13,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:eval-data": "node scripts/verify-eval-data.mjs",
+    "test:browser": "node scripts/verify-notepad-browser.mjs",
+    "test:touch": "node scripts/verify-notepad-touch.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push"

@@ -304,9 +304,9 @@ async function aiParse(cfg: LegacyConfig, text: string): Promise<{ reply: string
   return { reply, items };
 }
 
-export type AssessmentScope = "overview" | "todo" | "note";
+export type AssessmentScope = "todo" | "note";
 
-const ASSESSMENT_SCOPES: AssessmentScope[] = ["overview", "todo", "note"];
+const ASSESSMENT_SCOPES: AssessmentScope[] = ["todo", "note"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -338,15 +338,13 @@ function selectAssessmentItems(
     return body.items.filter(isRecord).slice(0, 80).map(item => pick(item as Record<string, unknown>));
   }
   return stateItems
-    .filter(item => scope === "overview" || (scope === "note" ? item.kind === "note" : item.kind !== "note"))
+    .filter(item => (scope === "note" ? item.kind === "note" : item.kind !== "note"))
     .slice(0, 80)
     .map(pick);
 }
 
 function assessmentSystemPrompt(scope: AssessmentScope): string {
-  const focus = scope === "overview"
-    ? "评估全部待办和记录：整体情况、当前重点、潜在风险、优先行动。"
-    : scope === "todo"
+  const focus = scope === "todo"
       ? "只评估当前待办：紧急程度、逾期或临近时间、依赖、下一步行动。"
       : "只评估当前记录：近期主题、反复出现的问题、可转化成的行动。";
   return [
@@ -744,59 +742,6 @@ notepadLegacyRoutes.post("/items", async (c) => {
   return c.json({ item: created });
 });
 
-const bulkSubmitTokens = new Map<string, { at: number; items: LegacyItem[] }>();
-
-notepadLegacyRoutes.post("/items/bulk", async (c) => {
-  const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
-  if ("__error" in body) return c.json({ error: body.__error }, 400);
-  if (!Array.isArray(body.items)) return c.json({ error: "items 必须是数组" }, 400);
-  if (body.items.length === 0 || body.items.length > 20) {
-    return c.json({ error: "一次最多确认 20 条草稿" }, 400);
-  }
-
-  const submitToken = String(body.submitToken || "").trim().slice(0, 120);
-  if (submitToken) {
-    const cached = bulkSubmitTokens.get(submitToken);
-    if (cached && Date.now() - cached.at < 10 * 60_000) {
-      return c.json({ items: cached.items, duplicated: true, idempotent: true });
-    }
-  }
-
-  const drafts: LegacyItem[] = [];
-  for (const entry of body.items.slice(0, 20) as unknown[]) {
-    if (!entry || typeof entry !== "object") {
-      return c.json({ error: "存在非法草稿，请检查标题和字段" }, 400);
-    }
-    const raw = entry as Record<string, unknown>;
-    const title = String(raw.title || "").trim();
-    if (!title) return c.json({ error: "草稿标题不能为空" }, 400);
-    const kind = raw.kind === "note" ? "note" : "todo";
-    drafts.push(buildItem({
-      title,
-      brief: raw.brief || "",
-      detail: raw.detail || "",
-      due: raw.due || "",
-      source: raw.source === "voice" ? "voice" : "ai",
-      kind,
-      tags: raw.tags,
-      autoHealth: !("tags" in raw),
-      bucket: raw.bucket,
-    }));
-  }
-
-  const created = await withNotepadLock(async () => {
-    const state = await loadState();
-    const todos = drafts.filter(item => item.kind === "todo");
-    const notes = drafts.filter(item => item.kind === "note");
-    if (todos.length) state.items.unshift(...todos);
-    if (notes.length) state.items.push(...notes);
-    await saveState(state);
-    return drafts;
-  });
-
-  if (submitToken) bulkSubmitTokens.set(submitToken, { at: Date.now(), items: created });
-  return c.json({ items: created, duplicated: false, idempotent: Boolean(submitToken) });
-});
 
 notepadLegacyRoutes.post("/items/clear-done", async (c) => {
   const removed = await withNotepadLock(async () => {
@@ -944,6 +889,33 @@ notepadLegacyRoutes.delete("/items/:id", async (c) => {
   return c.json({ ok: true });
 });
 
+const aiSubmitTokens = new Map<string, { at: number; result: unknown }>();
+const aiSubmitPending = new Map<string, Promise<unknown>>();
+
+async function runAiSubmitIdempotent(
+  token: string,
+  producer: () => Promise<unknown>,
+): Promise<{ result: unknown; duplicated: boolean }> {
+  const key = token.trim().slice(0, 120);
+  if (!key) return { result: await producer(), duplicated: false };
+  const cached = aiSubmitTokens.get(key);
+  if (cached && Date.now() - cached.at < 10 * 60_000) {
+    return { result: cached.result, duplicated: true };
+  }
+  const pending = aiSubmitPending.get(key);
+  if (pending) return { result: await pending, duplicated: true };
+  const promise = producer()
+    .then((result) => {
+      aiSubmitTokens.set(key, { at: Date.now(), result });
+      return result;
+    })
+    .finally(() => {
+      aiSubmitPending.delete(key);
+    });
+  aiSubmitPending.set(key, promise);
+  return { result: await promise, duplicated: false };
+}
+
 notepadLegacyRoutes.post("/ai", async (c) => {
   if (!allowRequest(`legacy-ai:${clientIp(c)}`, 12)) {
     return c.json({ error: "操作太频繁了，歇一分钟再试" }, 429);
@@ -951,7 +923,9 @@ notepadLegacyRoutes.post("/ai", async (c) => {
   const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
   if ("__error" in body) return c.json({ error: body.__error }, 400);
   const text = String(body.text || "").trim();
-  const scene = String(body.scene || body.sceneType || body.kind || "notepad").trim();
+  const submitToken = String(body.submitToken || body.clientToken || "").trim();
+  const requestedKind = body.kind === "note" || body.type === "note" ? "note" : "todo";
+  const scene = String(body.scene || body.sceneType || (requestedKind === "note" ? "note" : body.kind) || "notepad").trim();
   const isProjectScene = scene === "progress-project" || scene === "project";
   const isModuleScene = scene === "progress-module" || scene === "module";
   if (!text) return c.json({ error: "要先说点什么" }, 400);
@@ -985,92 +959,64 @@ notepadLegacyRoutes.post("/ai", async (c) => {
   }
 
   try {
-    const result = await withNotepadLock(async () => {
-      const state = await loadState();
-      const cfg = configForFeature("notepad-todo", state.config);
-      if (cfg.ai_enabled === false) {
-        throw Object.assign(new Error("记事转待办的大模型解析已关闭，请在「模型与 API」中启用配置。"), { status: 503 });
-      }
-      const parsed = await aiParse(cfg, text).catch(error => {
-        if (error instanceof Error && error.message === "NO_KEY") {
-          throw Object.assign(new Error("记事转待办尚未配置 API Key，请在「模型与 API」中填写。"), { status: 503 });
-        }
-        throw error;
-      });
-      const items = parsed.items;
-      // 保留 PR #22：AI 新待办进入「马上做」组顶部，buildItem 默认 bucket="now"。
-      state.items.unshift(...items);
-      await saveState(state);
-      return { reply: parsed.reply, items, mode: "ai", notice: "" };
-    });
-    return c.json(result);
-  } catch (error) {
-    const failure = routeFailure(error);
-    return c.json({ error: `记事转待办失败：${failure.message}；未使用其他模型或本地结果兜底。` }, failure.status as 502);
-  }
-});
+    const { result, duplicated } = await runAiSubmitIdempotent(submitToken, async () => {
+      return withNotepadLock(async () => {
+        const state = await loadState();
 
-notepadLegacyRoutes.post("/ai/draft", async (c) => {
-  if (!allowRequest(`legacy-ai-draft:${clientIp(c)}`, 24)) {
-    return c.json({ error: "操作太频繁了，歇一分钟再试" }, 429);
-  }
-  const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
-  if ("__error" in body) return c.json({ error: body.__error }, 400);
-  const text = String(body.text || body.content || body.transcript || "").trim();
-  if (!text) return c.json({ error: "原文不能为空，AI 草稿不会覆盖你的输入" }, 400);
-  if (text.length > 5000) return c.json({ error: "内容太长了，控制在 5000 字以内" }, 400);
-  const kind = body.kind === "note" || body.type === "note" ? "note" : "todo";
-
-  await loadModelSettings().catch(() => undefined);
-  try {
-    const result = await withNotepadLock(async () => {
-      const state = await loadState();
-      if (kind === "note") {
-        const cfg = configForFeature("notepad-record-title", state.config);
-        if (cfg.ai_enabled === false || !cfg.api_key.trim()) {
-          throw Object.assign(new Error("记录标题模型未启用或未配置 API Key。"), { status: 503 });
-        }
-        const title = await generateNoteTitle(cfg, text);
-        return {
-          kind,
-          text,
-          items: [{
+        if (requestedKind === "note") {
+          const noteConfig = configForFeature("notepad-record-title", state.config);
+          if (noteConfig.ai_enabled === false || !noteConfig.api_key.trim()) {
+            throw Object.assign(new Error("记录标题模型未启用或未配置 API Key。"), { status: 503 });
+          }
+          const title = await generateNoteTitle(noteConfig, text).catch(error => {
+            if (error instanceof Error && error.message === "NO_KEY") {
+              throw Object.assign(new Error("记录标题模型尚未配置 API Key。"), { status: 503 });
+            }
+            throw error;
+          });
+          const item = buildItem({
             title,
             brief: "",
             detail: text,
             due: "",
+            source: body.source === "voice" ? "voice" : "ai",
+            kind: "note",
             tags: [],
-            kind: "note" as const,
-            source: "manual",
-          }],
-        };
-      }
+          });
+          state.items.push(item);
+          await saveState(state);
+          return { reply: `已保存记录：${title}`, items: [item], kind: "note", mode: "ai", notice: "" };
+        }
 
-      const cfg = configForFeature("notepad-todo", state.config);
-      if (cfg.ai_enabled === false) {
-        throw Object.assign(new Error("记事转待办的大模型解析已关闭，请在设置中启用。"), { status: 503 });
-      }
-      if (!cfg.api_key.trim()) {
-        throw Object.assign(new Error("记事转待办尚未配置 API Key。"), { status: 503 });
-      }
-      const parsed = await aiParse(cfg, text);
-      return {
-        kind,
-        text,
-        reply: parsed.reply,
-        items: parsed.items.map(item => ({ ...item, id: undefined })),
-      };
+        const cfg = configForFeature("notepad-todo", state.config);
+        if (cfg.ai_enabled === false) {
+          throw Object.assign(new Error("记事转待办的大模型解析已关闭，请在「模型与 API」中启用配置。"), { status: 503 });
+        }
+        const parsed = await aiParse(cfg, text).catch(error => {
+          if (error instanceof Error && error.message === "NO_KEY") {
+            throw Object.assign(new Error("记事转待办尚未配置 API Key，请在「模型与 API」中填写。"), { status: 503 });
+          }
+          throw error;
+        });
+        const items = parsed.items;
+        // AI 结构化成功后直接保存；普通编辑仍可在列表中修改。
+        state.items.unshift(...items);
+        await saveState(state);
+        return { reply: parsed.reply, items, kind: "todo", mode: "ai", notice: "" };
+      });
     });
-    return c.json({ ...result, preview: true, saved: false });
+    return c.json({
+      ...(result as Record<string, unknown>),
+      duplicated,
+      idempotent: Boolean(submitToken),
+    });
   } catch (error) {
     const failure = routeFailure(error);
-    return c.json({
-      error: `AI 草稿生成失败：${failure.message}；原文已保留，未创建或修改事项。`,
-      text,
-      saved: false,
-    }, failure.status as 400 | 502 | 503);
+    const prefix = requestedKind === "note" ? "AI 记录保存失败" : "记事转待办失败";
+    return c.json({ error: `${prefix}：${failure.message}；原文已保留，未使用其他模型或本地结果兜底。` }, failure.status as 502);
   }
 });
+
 
 notepadLegacyRoutes.post("/ai/assessment", async (c) => {
   if (!allowRequest(`legacy-ai-assessment:${clientIp(c)}`, 12)) {
@@ -1078,9 +1024,9 @@ notepadLegacyRoutes.post("/ai/assessment", async (c) => {
   }
   const body = await readJson(c).catch((e: Error) => ({ __error: e.message }));
   if ("__error" in body) return c.json({ error: body.__error }, 400);
-  const scope = String(body.scope || "overview").trim() as AssessmentScope;
+  const scope = String(body.scope || "todo").trim() as AssessmentScope;
   if (!ASSESSMENT_SCOPES.includes(scope)) {
-    return c.json({ error: "评估范围只能是 overview、todo 或 note" }, 400);
+    return c.json({ error: "评估范围只能是 todo 或 note" }, 400);
   }
 
   await loadModelSettings().catch(() => undefined);
@@ -1088,7 +1034,7 @@ notepadLegacyRoutes.post("/ai/assessment", async (c) => {
   const sourceItems = selectAssessmentItems(scope, body, state.items);
   if (sourceItems.length === 0) {
     return c.json({
-      error: scope === "overview" ? "记事本还没有待办或记录，信息不足，暂不生成评估。" : "当前区域没有事项，信息不足，暂不生成评估。",
+      error: "当前区域没有事项，信息不足，暂不生成评估。",
       code: "EMPTY_SCOPE",
       scope,
       dataCount: 0,

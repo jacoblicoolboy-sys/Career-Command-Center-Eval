@@ -40,13 +40,13 @@ function baseConfig() {
   };
 }
 
-function chatResponse(content: unknown) {
+function chatJson(content: unknown) {
   return new Response(JSON.stringify({
     choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) } }],
   }), { status: 200, headers: { "Content-Type": "application/json" } });
 }
 
-describe("R4/R5 notepad AI contracts", () => {
+describe("C round: direct AI save and area-only assessment", () => {
   let state: { items: Array<Record<string, unknown>>; config: ReturnType<typeof baseConfig> };
 
   beforeEach(() => {
@@ -61,156 +61,129 @@ describe("R4/R5 notepad AI contracts", () => {
     mocks.loadState.mockResolvedValue(state);
   });
 
-  it("R5 returns editable todo draft without saving, then bulk confirm saves once", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(chatResponse({
+  it("saves todo AI result directly and merges repeated idempotent requests", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(chatJson({
       reply: "已整理",
-      items: [{ title: "明早复查血压", brief: "空腹去医院", detail: "带上市民卡", due: "2026-12-05T09:00", tags: ["健康"] }],
+      items: [{ title: "明早复查血压", brief: "", detail: "去医院复查", due: "2026-12-05T09:00", tags: ["健康"] }],
     }));
 
-    const draftRes = await notepadLegacyRoutes.request("/ai/draft", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "明早九点空腹去医院复查血压，带市民卡", kind: "todo" }),
-    });
-    expect(draftRes.status).toBe(200);
-    const draft = await draftRes.json() as { saved: boolean; items: Array<Record<string, unknown>> };
-    expect(draft.saved).toBe(false);
-    expect(draft.items[0]?.title).toBe("明早复查血压");
-    expect(draft.items[0]?.due).toBe("2026-12-05T09:00");
-    expect(draft.items[0]?.tags).toEqual(["健康"]);
-    expect(mocks.saveState).not.toHaveBeenCalled();
-    expect(state.items).toHaveLength(2);
-
-    const confirmBody = {
-      submitToken: "token-todo-confirm",
-      items: [{ ...draft.items[0], id: undefined }],
-    };
-    const first = await notepadLegacyRoutes.request("/items/bulk", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(confirmBody),
+    const payload = { text: "明早九点去医院复查血压", kind: "todo", submitToken: "todo-token-1" };
+    const first = await notepadLegacyRoutes.request("/ai", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
     });
     expect(first.status).toBe(200);
-    const firstJson = await first.json() as { duplicated: boolean; items: Array<{ id: string }> };
+    const firstJson = await first.json() as { items: Array<{ id: string }>; duplicated: boolean };
     expect(firstJson.duplicated).toBe(false);
     expect(firstJson.items).toHaveLength(1);
     expect(mocks.saveState).toHaveBeenCalledTimes(1);
+    expect(state.items[0]?.title).toBe("明早复查血压");
 
-    const second = await notepadLegacyRoutes.request("/items/bulk", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(confirmBody),
+    const second = await notepadLegacyRoutes.request("/ai", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
     });
-    const secondJson = await second.json() as { duplicated: boolean; items: unknown[] };
+    const secondJson = await second.json() as { duplicated: boolean; items: Array<{ id: string }> };
+    expect(second.status).toBe(200);
     expect(secondJson.duplicated).toBe(true);
-    expect(secondJson.items).toHaveLength(1);
-    expect(mocks.saveState).toHaveBeenCalledTimes(1);
+    expect(secondJson.items[0]?.id).toBe(firstJson.items[0]?.id);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mocks.saveState).toHaveBeenCalledTimes(1);
     fetchMock.mockRestore();
   });
 
-  it("R5 note draft keeps original text in detail and does not save before confirmation", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(chatResponse({ title: "血压复诊记录" }));
-    const original = "今天复诊，医生让继续记录早晚血压。";
-    const res = await notepadLegacyRoutes.request("/ai/draft", {
+  it("saves note AI title directly without a preview confirmation endpoint", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(chatJson({ title: "血压复诊记录" }));
+    const res = await notepadLegacyRoutes.request("/ai", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: original, kind: "note" }),
+      body: JSON.stringify({ text: "今天复诊，医生让继续记录早晚血压。", kind: "note", submitToken: "note-token-1" }),
     });
     expect(res.status).toBe(200);
-    const data = await res.json() as { items: Array<{ title: string; detail: string; kind: string }>; saved: boolean };
-    expect(data.saved).toBe(false);
-    expect(data.items[0]).toMatchObject({ title: "血压复诊记录", detail: original, kind: "note" });
-    expect(mocks.saveState).not.toHaveBeenCalled();
+    const data = await res.json() as { items: Array<{ kind: string; title: string; detail: string }> };
+    expect(data.items[0]).toMatchObject({ kind: "note", title: "血压复诊记录" });
+    expect(data.items[0]?.detail).toContain("早晚血压");
+    expect(state.items.some(item => item.kind === "note" && item.title === "血压复诊记录")).toBe(true);
     fetchMock.mockRestore();
   });
 
-  it("R4 overview assessment returns read-only contract and never saves items", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(chatResponse({
-      summary: "有一条待办和一条健康记录。",
-      highlights: ["复诊与健康标签相关", "周报有明确时间"],
-      suggestions: ["先确认复诊时间", "准备血压记录", "设置提醒", "多余建议应被截断"],
+  it("keeps original text and creates no item when AI fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("model unavailable"));
+    const before = state.items.length;
+    const res = await notepadLegacyRoutes.request("/ai", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "请整理这条待办", kind: "todo", submitToken: "fail-token" }),
+    });
+    expect(res.status).toBe(502);
+    const data = await res.json() as { error: string };
+    expect(data.error).toContain("原文已保留");
+    expect(state.items).toHaveLength(before);
+    expect(mocks.saveState).not.toHaveBeenCalled();
+  });
+
+  it("provides read-only todo and note assessments and rejects removed overview scope", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => chatJson({
+      summary: "有一条待办和一条记录。",
+      highlights: ["复诊时间明确"],
+      suggestions: ["准备血压记录", "设置提醒", "带齐资料", "多余建议应截断"],
     }));
-    const before = JSON.stringify(state.items);
-    const res = await notepadLegacyRoutes.request("/ai/assessment", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scope: "overview", items: state.items }),
+
+    const todoRes = await notepadLegacyRoutes.request("/ai/assessment", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "todo" }),
     });
-    expect(res.status).toBe(200);
-    const data = await res.json() as {
-      summary: string; highlights: string[]; suggestions: string[]; readOnly: boolean; disclaimer: string; dataCount: number;
-    };
-    expect(data.summary).toContain("健康记录");
-    expect(data.highlights.length).toBeLessThanOrEqual(4);
-    expect(data.suggestions).toHaveLength(3);
-    expect(data.readOnly).toBe(true);
-    expect(data.disclaimer).toContain("AI 建议");
-    expect(data.dataCount).toBe(2);
+    expect(todoRes.status).toBe(200);
+    const todo = await todoRes.json() as { scope: string; suggestions: string[]; readOnly: boolean };
+    expect(todo.scope).toBe("todo");
+    expect(todo.suggestions).toHaveLength(3);
+    expect(todo.readOnly).toBe(true);
+
+    const noteRes = await notepadLegacyRoutes.request("/ai/assessment", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "note" }),
+    });
+    expect(noteRes.status).toBe(200);
+    expect((await noteRes.json() as { scope: string }).scope).toBe("note");
+
+    const overviewRes = await notepadLegacyRoutes.request("/ai/assessment", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "overview" }),
+    });
+    expect(overviewRes.status).toBe(400);
     expect(mocks.saveState).not.toHaveBeenCalled();
-    expect(JSON.stringify(state.items)).toBe(before);
     fetchMock.mockRestore();
   });
 
-  it("R4 empty scope does not call model or fabricate conclusion", async () => {
+  it("does not fabricate assessment for an empty scope", async () => {
+    state.items = [];
     const fetchMock = vi.spyOn(globalThis, "fetch");
     const res = await notepadLegacyRoutes.request("/ai/assessment", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scope: "note", items: [] }),
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "note" }),
     });
     expect(res.status).toBe(400);
-    const data = await res.json() as { code: string };
-    expect(data.code).toBe("EMPTY_SCOPE");
+    expect((await res.json() as { code: string }).code).toBe("EMPTY_SCOPE");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("R5 bulk confirmation validates every draft before any save", async () => {
-    const before = state.items.length;
-    const res = await notepadLegacyRoutes.request("/items/bulk", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        submitToken: "invalid-bulk-token",
-        items: [
-          { kind: "todo", title: "合法草稿" },
-          { kind: "todo", title: "   " },
-        ],
-      }),
-    });
-    expect(res.status).toBe(400);
-    const data = await res.json() as { error: string };
-    expect(data.error).toContain("标题不能为空");
-    expect(mocks.saveState).not.toHaveBeenCalled();
-    expect(state.items).toHaveLength(before);
-  });
-
-  it("R7 config switch separates FunASR and SiliconFlow keys", async () => {
+  it("keeps FunASR and SiliconFlow key separation in config", async () => {
     state.config.stt_provider = "siliconflow";
     state.config.stt_api_key = "cloud-key";
     state.config.stt_siliconflow_api_key = "cloud-key";
     state.config.stt_funasr_api_key = "";
 
-    const switchRes = await notepadLegacyRoutes.request("/config", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+    const switched = await notepadLegacyRoutes.request("/config", {
+      method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ stt_provider: "funasr-local" }),
     });
-    expect(switchRes.status).toBe(200);
-    const switched = await switchRes.json() as { config: { stt_provider: string; has_stt_key: boolean; has_funasr_key: boolean } };
-    expect(switched.config.stt_provider).toBe("funasr-local");
-    expect(switched.config.has_stt_key).toBe(false);
-    expect(switched.config.has_funasr_key).toBe(false);
+    expect(switched.status).toBe(200);
     expect(state.config.stt_siliconflow_api_key).toBe("cloud-key");
+    expect(state.config.stt_api_key).toBe("");
 
-    const keyRes = await notepadLegacyRoutes.request("/config", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+    const savedKey = await notepadLegacyRoutes.request("/config", {
+      method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ stt_provider: "funasr-local", stt_api_key: "proxy-token" }),
     });
-    expect(keyRes.status).toBe(200);
+    expect(savedKey.status).toBe(200);
     expect(state.config.stt_funasr_api_key).toBe("proxy-token");
     expect(state.config.stt_siliconflow_api_key).toBe("cloud-key");
-    expect(state.config.stt_api_key_provider).toBe("funasr-local");
   });
 });

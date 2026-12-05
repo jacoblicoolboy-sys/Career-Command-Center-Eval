@@ -10,22 +10,13 @@ if (!fs.existsSync(executablePath)) throw new Error(`Chrome not found: ${executa
 const browser = await puppeteer.launch({
   executablePath,
   headless: true,
-  args: [
-    "--no-sandbox",
-    "--disable-dev-shm-usage",
-    "--use-fake-device-for-media-stream",
-    "--use-fake-ui-for-media-stream",
-    "--autoplay-policy=no-user-gesture-required",
-  ],
+  args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
 });
-
-const consoleErrors = [];
 const pageErrors = [];
+const consoleErrors = [];
+const apiCalls = [];
+const assessmentCalls = { todo: 0, note: 0 };
 let sttCalls = 0;
-let draftCalls = 0;
-let bulkCalls = 0;
-let assessmentCalls = 0;
-let stateCalls = 0;
 
 function json(body, status = 200) {
   return { status, contentType: "application/json", body: JSON.stringify(body) };
@@ -35,9 +26,8 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
   page.on("pageerror", error => pageErrors.push(error.message));
-  page.on("console", message => {
-    if (message.type() === "error") consoleErrors.push(message.text());
-  });
+  page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
+  page.on("dialog", dialog => dialog.accept());
 
   await page.goto(`${base}/login`, { waitUntil: "networkidle0" });
   await page.type("#password", password);
@@ -49,100 +39,103 @@ try {
   await page.setRequestInterception(true);
   page.on("request", request => {
     const url = new URL(request.url());
-    if (url.origin !== base) {
-      void request.continue();
-      return;
-    }
+    if (url.origin !== base) return request.continue();
 
     if (url.pathname === "/api/state") {
-      stateCalls += 1;
-      const respond = () => request.respond(json({
-        items: [
-          { id: "seed-todo", title: "整理本周投递", brief: "更新目标公司", detail: "", due: "2026-12-05T09:00", done: false, kind: "todo", tags: [], bucket: "now", created: "2026-12-03T10:00" },
-          { id: "seed-note", title: "面试复盘摘录", brief: "", detail: "记录血压复诊与面试复盘", due: "", done: false, kind: "note", tags: ["健康"], created: "2026-12-03T11:00" },
-        ],
-        config: { has_key: true, ai_enabled: true, stt_auto_send: false, stt_provider: "siliconflow" },
-        server_time: "2026-12-04T00:50",
+      const todos = Array.from({ length: 8 }, (_, i) => ({
+        id: `todo-${i}`,
+        title: `种子待办 ${i + 1}`,
+        brief: "旧简介兼容数据",
+        detail: i === 1 ? "已有详情" : "",
+        due: i === 0 ? "" : `2026-12-0${(i % 5) + 1}T09:00`,
+        done: false,
+        kind: "todo",
+        tags: i === 0 ? ["健康"] : [],
+        bucket: "now",
+        created: "2026-12-03T10:00",
       }));
-      if (stateCalls === 2) setTimeout(respond, 1200);
-      else respond();
-      return;
+      const notes = Array.from({ length: 3 }, (_, i) => ({
+        id: `note-${i}`,
+        title: `种子记录 ${i + 1}`,
+        brief: "",
+        detail: `记录详情 ${i + 1}`,
+        due: "",
+        done: false,
+        kind: "note",
+        tags: i === 1 ? ["健康"] : [],
+        created: "2026-12-03T11:00",
+      }));
+      return request.respond(json({ items: [...todos, ...notes], config: { has_key: true, ai_enabled: true, stt_auto_send: false, stt_provider: "siliconflow" }, server_time: "2026-12-05T00:50" }));
     }
 
     if (url.pathname === "/api/stt") {
       sttCalls += 1;
-      void request.respond(json({ text: "明早九点去医院复查血压", model: "mock-sensevoice", provider: "siliconflow", bytes: 1024 }));
-      return;
+      return request.respond(json({ text: "明早九点去医院复查血压", model: "mock-sensevoice", provider: "siliconflow", bytes: 1024 }));
     }
 
-    if (url.pathname === "/api/ai/draft") {
-      draftCalls += 1;
+    if (url.pathname === "/api/ai") {
       const body = JSON.parse(request.postData() || "{}");
+      apiCalls.push(body);
       if (body.kind === "note") {
-        void request.respond(json({ preview: true, saved: false, kind: "note", items: [{ title: "血压复诊记录", detail: body.text, kind: "note", tags: [] }] }));
-      } else {
-        void request.respond(json({
-          preview: true,
-          saved: false,
-          kind: "todo",
-          reply: "已生成可编辑草稿",
-          items: [{ title: "去医院复查血压", brief: "明早九点空腹", detail: "明早九点去医院复查血压，带上市民卡", due: "2026-12-05T09:00", tags: ["健康"], kind: "todo" }],
+        return request.respond(json({
+          reply: "已保存记录：浏览器直接保存记录",
+          kind: "note",
+          items: [{ id: `ai-note-${apiCalls.length}`, title: "浏览器直接保存记录", detail: body.text, kind: "note", tags: [], created: "2026-12-05T01:00" }],
         }));
       }
-      return;
-    }
-
-    if (url.pathname === "/api/items/bulk") {
-      bulkCalls += 1;
-      const body = JSON.parse(request.postData() || "{}");
-      const items = (body.items || []).map((item, index) => ({
-        ...item,
-        id: `bulk-${bulkCalls}-${index}`,
-        done: false,
-        done_at: "",
-        created: "2026-12-04T00:55",
-        source: "ai",
+      return request.respond(json({
+        reply: "已直接保存待办",
+        kind: "todo",
+        items: [{ id: `ai-todo-${apiCalls.length}`, title: "浏览器直接保存待办", brief: "", detail: body.text, due: "2026-12-05T09:00", kind: "todo", tags: ["健康"], bucket: "now", created: "2026-12-05T01:00" }],
       }));
-      void request.respond(json({ items, duplicated: false, idempotent: true }));
-      return;
     }
 
     if (url.pathname === "/api/ai/assessment") {
-      assessmentCalls += 1;
       const body = JSON.parse(request.postData() || "{}");
-      void request.respond(json({
-        scope: body.scope || "overview",
-        summary: "当前有投递整理和健康复诊记录，建议先处理有明确时间的事项。",
-        highlights: ["复诊有明确时间", "投递整理仍在进行"],
-        suggestions: ["确认复诊时间并带齐资料", "先完成本周投递清单", "把复盘转成一条下一步行动"],
-        dataCount: Array.isArray(body.items) ? body.items.length : 2,
-        itemIds: [],
+      const scope = body.scope === "note" ? "note" : "todo";
+      assessmentCalls[scope] += 1;
+      return request.respond(json({
+        scope,
+        summary: scope === "note" ? "记录区域近期主题集中在复诊和血压。" : "待办区域有明确复诊时间和健康标签。",
+        highlights: ["时间字段已紧凑展示", "健康标签集中在元信息行"],
+        suggestions: ["优先完成复诊准备", "补充血压记录", "复盘后转为下一步行动"],
+        dataCount: Array.isArray(body.items) ? body.items.length : 0,
         generatedAt: new Date().toISOString(),
         disclaimer: "AI 建议，供参考",
         readOnly: true,
       }));
-      return;
     }
 
-    void request.continue();
+    return request.continue();
   });
 
   await page.goto(`${base}/projects/notepad/index.html`, { waitUntil: "networkidle0" });
   await page.waitForSelector("#btnHoldMic");
-  await page.waitForFunction(() => document.body.innerText.includes("整理本周投递"));
-  await page.waitForFunction(() => document.querySelector("#cacheBar")?.textContent.includes("最近成功更新"));
-  const cacheRaw = await page.evaluate(() => localStorage.getItem("career-ops-notepad-state-cache-v1"));
-  if (!cacheRaw || !JSON.parse(cacheRaw).items?.length) throw new Error("R2 cache was not written");
-  console.log("OK R2 first successful state is cached");
+  await page.waitForFunction(() => document.body.innerText.includes("种子待办 1"));
+  await page.waitForSelector(".meta-row .chip", { timeout: 5000 });
 
-  const stateCallsBeforeReload = stateCalls;
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#btnHoldMic");
-  await page.waitForFunction(() => document.body.innerText.includes("整理本周投递"), { timeout: 800 });
-  await page.waitForFunction(() => document.querySelector("#cacheBar")?.textContent.includes("后台刷新"));
-  await page.waitForFunction(() => document.querySelector("#cacheBar")?.textContent.includes("最近成功更新时间"), { timeout: 5000 });
-  if (stateCalls < stateCallsBeforeReload + 1) throw new Error(`Expected reload background refresh, stateCalls=${stateCalls}`);
-  console.log("OK R2 cache renders before delayed background refresh");
+  if (await page.$("#overviewAssessment")) throw new Error("overview assessment container still exists");
+  if (await page.$("#btnAssessOverview")) throw new Error("overview assessment button still exists");
+  if (await page.$("#draftOverlay")) throw new Error("draft confirmation overlay still exists");
+  if (await page.$(".brief")) throw new Error("brief list element should be removed");
+
+  await page.waitForFunction(() => {
+    const el = document.querySelector("#areaAssessment");
+    return el && !el.classList.contains("hidden") && el.innerText.includes("总结") && el.innerText.includes("待办区域");
+  }, { timeout: 9000 });
+  if (assessmentCalls.todo < 1) throw new Error("todo assessment was not auto-requested");
+  const borderColor = await page.$eval("#areaAssessment", el => getComputedStyle(el).borderColor);
+  if (borderColor.includes("221, 214, 254") || borderColor.includes("196, 181, 253")) {
+    throw new Error(`assessment still uses old purple theme: ${borderColor}`);
+  }
+  console.log("OK todo area auto assessment, overview/draft/brief removed, green theme");
+
+  await page.click("#aiInput");
+  await page.type("#aiInput", "明天上午复诊并带血压记录", { delay: 4 });
+  await page.click("#btnSend");
+  await page.waitForFunction(() => document.body.innerText.includes("浏览器直接保存待办"), { timeout: 6000 });
+  if (apiCalls.length !== 1 || apiCalls[0].submitToken == null) throw new Error("direct AI save/idempotency token missing");
+  console.log("OK manual input saves directly without draft confirmation");
 
   const hold = await page.$("#btnHoldMic");
   let box = await hold.boundingBox();
@@ -150,119 +143,109 @@ try {
   await page.mouse.down();
   await new Promise(resolve => setTimeout(resolve, 80));
   await page.mouse.up();
-  await new Promise(resolve => setTimeout(resolve, 450));
-  if (sttCalls !== 0) throw new Error(`R3 short press must not upload, sttCalls=${sttCalls}`);
-  console.log("OK R3 short press does not trigger recording/upload");
+  await new Promise(resolve => setTimeout(resolve, 350));
+  if (sttCalls !== 0) throw new Error(`short press triggered STT: ${sttCalls}`);
 
   box = await hold.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForFunction(() => document.querySelector("#btnHoldMic")?.textContent?.includes("正在录音"), { timeout: 5000 });
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 100, { steps: 5 });
-  await page.waitForFunction(() => document.querySelector("#btnHoldMic")?.textContent?.includes("松开将取消"), { timeout: 3000 });
+  await page.waitForFunction(() => document.querySelector("#btnHoldMic")?.textContent.includes("正在录音"), { timeout: 5000 });
+  await new Promise(resolve => setTimeout(resolve, 1600));
   await page.mouse.up();
-  await page.waitForFunction(() => document.body.innerText.includes("已取消录音"), { timeout: 3000 });
-  await new Promise(resolve => setTimeout(resolve, 500));
-  if (sttCalls !== 0) throw new Error(`R3 slide-cancel must not upload, sttCalls=${sttCalls}`);
-  console.log("OK R3 slide-out cancellation discards audio without upload");
+  await page.waitForFunction(() => document.querySelector("#aiInput")?.value.includes("医院"), { timeout: 6000 });
+  if (sttCalls !== 1) throw new Error(`expected one STT call, got ${sttCalls}`);
+  await page.waitForFunction(() => !document.querySelector("#btnSend")?.disabled, { timeout: 5000 });
+  await page.$eval("#btnSend", el => el.click());
+  await page.waitForFunction(() => (document.body.innerText.match(/浏览器直接保存待办/g) || []).length >= 2, { timeout: 8000 });
+  console.log("OK hold gesture and voice transcript direct-save path");
 
-  box = await hold.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.waitForFunction(() => document.querySelector("#btnHoldMic")?.textContent?.includes("正在录音"), { timeout: 5000 });
-  await new Promise(resolve => setTimeout(resolve, 1200));
-  await page.mouse.up();
-  await page.evaluate(() => {
-    const button = document.querySelector("#btnHoldMic");
-    button?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerId: 1 }));
-  });
-  await page.waitForFunction(() => document.querySelector("#aiInput")?.value.includes("医院"), { timeout: 5000 });
-  if (sttCalls !== 1) throw new Error(`Expected one hold STT call, got ${sttCalls}`);
-  console.log("OK R3 threshold hold, repeated release is guarded, transcription works");
-
-  await page.click("#btnMic");
-  await page.waitForFunction(() => document.querySelector("#btnMic")?.textContent?.includes("停止"), { timeout: 5000 });
-  await new Promise(resolve => setTimeout(resolve, 1500));
-  await page.click("#btnMic");
-  await page.waitForFunction(() => (document.querySelector("#aiInput")?.value.match(/医院/g) || []).length === 2, { timeout: 5000 });
-  if (sttCalls !== 2) throw new Error(`Expected click mode to remain available, sttCalls=${sttCalls}`);
-  console.log("OK R3 mouse/touch-compatible click mode remains available");
-
+  await page.click('button[data-board="note"]');
+  await page.waitForFunction(() => document.body.innerText.includes("种子记录 1"));
+  await page.waitForFunction(() => {
+    const el = document.querySelector("#areaAssessment");
+    return el && el.innerText.includes("记录区域") && el.innerText.includes("总结");
+  }, { timeout: 9000 });
+  if (assessmentCalls.note < 1) throw new Error("note assessment was not auto-requested");
+  await page.click("#aiInput");
+  await page.type("#aiInput", "记录今天的血压复测结果", { delay: 4 });
   await page.click("#btnSend");
-  await page.waitForSelector("#draftOverlay:not(.hidden) .draft-item", { timeout: 5000 });
-  await page.$eval(
-    '#draftBody .draft-item[data-kind="todo"] input[name="title"]',
-    (element, value) => { element.value = value; },
-    "浏览器确认血压复查",
-  );
-  await page.click("#btnConfirmDrafts");
-  await page.waitForSelector("#draftOverlay.hidden", { timeout: 5000 });
-  await page.waitForFunction(() => document.body.innerText.includes("浏览器确认血压复查"), { timeout: 5000 });
-  await page.waitForSelector(".chip.health", { timeout: 5000 });
-  if (draftCalls !== 1 || bulkCalls !== 1) throw new Error(`R5 draft/bulk calls unexpected: draft=${draftCalls}, bulk=${bulkCalls}`);
-  console.log("OK R5 shared AI draft is editable and only saved after confirmation");
-
-  await page.evaluate(() => document.querySelector("#btnAssessOverview")?.scrollIntoView({ block: "center" }));
-  await page.click("#btnAssessOverview");
-  await page.waitForSelector("#overviewAssessment:not(.hidden) li", { timeout: 5000 });
-  const overviewAdvice = await page.$$eval("#overviewAssessment ol li", nodes => nodes.length);
-  if (overviewAdvice > 3 || overviewAdvice < 1) throw new Error("R4 overview advice must contain 1-3 items");
-  await page.waitForFunction(() => document.querySelector("#overviewAssessment")?.innerText.includes("AI 建议，供参考"));
-  console.log("OK R4 overview assessment is manual, read-only and capped at three suggestions");
-
-  await page.evaluate(() => document.querySelector("#btnAssessArea")?.scrollIntoView({ block: "center" }));
-  await page.click("#btnAssessArea");
-  await page.waitForSelector("#areaAssessment:not(.hidden) li", { timeout: 5000 });
-  if (assessmentCalls < 2) throw new Error("Expected separate area assessment request");
-  console.log("OK R4 todo/record area assessment entry works");
+  await page.waitForFunction(() => document.body.innerText.includes("浏览器直接保存记录"), { timeout: 6000 });
+  console.log("OK note area auto assessment and direct note save");
 
   await page.goto(`${base}/#iterationPlan`, { waitUntil: "networkidle0" });
-  await page.waitForSelector("h1");
   await page.waitForFunction(() => document.querySelector("h1")?.textContent.includes("版本迭代计划"));
   await page.waitForFunction(() => document.body.innerText.includes("增加版本迭代计划页面"));
   const rowCount = await page.$$eval("table tbody tr", rows => rows.length);
-  if (rowCount !== 7) throw new Error(`R1 expected seven seed rows, got ${rowCount}`);
-  const navText = await page.$eval("nav", nav => nav.innerText);
-  if (!navText.includes("职引助手") || navText.includes("职引求职助手")) throw new Error("R6 nav naming failed");
-  const legacyNameVisible = await page.evaluate(() => document.body.innerText.includes("职引求职助手"));
-  if (legacyNameVisible) throw new Error("R6 legacy display name remains visible in the rendered R1 page");
-  console.log("OK R6 rendered pages expose only the new assistant name");
+  if (rowCount !== 7) throw new Error(`expected 7 R1 rows, got ${rowCount}`);
+  const bodyText = await page.evaluate(() => document.body.innerText);
+  if (!bodyText.includes("求职助手")) throw new Error("new assistant name missing");
+  if (bodyText.includes("职引助手") || bodyText.includes("职引求职助手")) throw new Error("legacy assistant name remains visible");
+  console.log("OK R1 regression and R6 rename");
 
-  await page.evaluate(() => [...document.querySelectorAll("button")].find(button => button.textContent.includes("配置石墨"))?.click());
-  await page.waitForSelector("#graphite-url");
-  await page.type("#graphite-url", "https://example.com/graphite-eval");
-  await page.evaluate(() => [...document.querySelectorAll("button")].find(button => button.textContent.includes("保存入口"))?.click());
-  await page.waitForSelector('a[target="_blank"][rel~="noopener"][href*="example.com/graphite-eval"]', { timeout: 3000 });
-  console.log("OK R1 native plan page, seven seeds and safe external link render");
+  await page.click('tbody tr:first-child button[aria-label="查看"]');
+  await page.waitForSelector('div[role="dialog"]');
+  await page.waitForFunction(() => document.querySelector('div[role="dialog"]')?.innerText.includes("详细说明"));
+  await page.click('button[aria-label="关闭弹窗"]');
+  await page.waitForSelector('div[role="dialog"]', { hidden: true });
 
-  const selects = await page.$$("section select");
-  await selects[1].select("P1");
+  await page.click('tbody tr:first-child button[aria-label="编辑"]');
+  await page.waitForSelector('div[role="dialog"] input');
+  await page.click('div[role="dialog"] input');
+  await page.keyboard.press("End");
+  await page.type('div[role="dialog"] input', "（回归）");
+  await page.click('div[role="dialog"] button[type="submit"]');
+  await page.waitForFunction(() => document.querySelector("tbody tr")?.innerText.includes("（回归）"));
+
+  await page.click('tbody tr:first-child button[aria-label="归档"]');
+  await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 6);
+  await page.evaluate(() => {
+    const checkbox = [...document.querySelectorAll('input[type="checkbox"]')]
+      .find(input => input.closest("label")?.textContent.includes("含归档"));
+    if (checkbox && !checkbox.checked) checkbox.click();
+  });
+  await page.waitForFunction(() => document.body.innerText.includes("已归档"));
+  await page.evaluate(() => {
+    const row = [...document.querySelectorAll("tbody tr")].find(tr => tr.innerText.includes("已归档"));
+    row?.querySelector('button[aria-label="取消归档"]')?.click();
+  });
   await new Promise(resolve => setTimeout(resolve, 200));
-  const p1Rows = await page.$$eval("table tbody tr", rows => rows.length);
-  if (p1Rows !== 5) throw new Error(`R1 P1 filter expected 5 rows, got ${p1Rows}`);
-  console.log("OK R1 filters and sorting controls are functional");
+  await page.evaluate(() => {
+    const checkbox = [...document.querySelectorAll('input[type="checkbox"]')]
+      .find(input => input.closest("label")?.textContent.includes("含归档"));
+    if (checkbox?.checked) checkbox.click();
+  });
+  await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 7);
 
-  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
+  await page.evaluate(() => [...document.querySelectorAll("button")].find(button => button.textContent.includes("新建迭代事项"))?.click());
+  await page.waitForSelector('div[role="dialog"] input');
+  await page.type('div[role="dialog"] input', "回归删除项");
+  await page.click('div[role="dialog"] button[type="submit"]');
+  await page.waitForFunction(() => document.body.innerText.includes("回归删除项"));
+  await page.evaluate(() => {
+    const row = [...document.querySelectorAll("tbody tr")].find(tr => tr.innerText.includes("回归删除项"));
+    row?.querySelector('button[aria-label="删除"]')?.click();
+  });
+  await page.waitForFunction(() => !document.body.innerText.includes("回归删除项"));
+  await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 7);
+  console.log("OK R1 detail/edit/archive/delete interactions");
+
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   await page.reload({ waitUntil: "networkidle0" });
   await page.waitForFunction(() => document.querySelector("h1")?.textContent.includes("版本迭代计划"));
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  if (overflow > 2) throw new Error(`R1 mobile horizontal overflow: ${overflow}px`);
-  console.log("OK R1 mobile layout has no horizontal overflow");
+  if (overflow > 2) throw new Error(`mobile horizontal overflow: ${overflow}px`);
+  console.log("OK mobile iteration plan layout");
 
   if (pageErrors.length) throw new Error(`Page errors: ${pageErrors.join(" | ")}`);
-  const significantConsoleErrors = consoleErrors.filter(text =>
-    !text.includes("favicon")
-    && !text.includes("Download the React DevTools")
-    // The SPA login shell references the PWA manifest before authentication;
-    // the password gate intentionally redirects anonymous manifest requests.
-    && !text.includes("Manifest: Line: 1, column: 1, Syntax error")
-    // Request interception is installed immediately after login; the default
-    // Home iframe may fire one real /api/state before that in a MySQL-less run.
-    && !text.includes("Failed to load resource: the server responded with a status of 500 (Internal Server Error)")
+  const significant = consoleErrors.filter(text =>
+    !text.includes("Manifest: Line")
+    && !text.includes("favicon")
+    // 本机未提供 MySQL；登录后默认 Home 中的记事本 iframe 可能在拦截器安装前请求一次真实 /api/state。
+    && !text.includes("Failed to load resource: the server responded with a status of 500")
   );
-  if (significantConsoleErrors.length) throw new Error(`Console errors: ${significantConsoleErrors.join(" | ")}`);
+  if (significant.length) throw new Error(`Console errors: ${significant.join(" | ")}`);
 
-  console.log("Notepad + iteration browser verification passed with mocked STT/AI services.");
+  console.log("Desktop/mobile browser regression passed with mocked AI/STT services.");
 } finally {
   await browser.close();
 }

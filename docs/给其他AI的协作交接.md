@@ -23,7 +23,7 @@
 - 机会检索：src/sections/Jobs.tsx + api/routes/jobs.ts
 - 行动待办：src/sections/Actions.tsx
 - 简历库：src/sections/ResumeLibrary.tsx + api/routes/resumes.ts
-- 职引助手（内部模块 ID 仍为 careerCopilot）：src/sections/CareerCopilot.tsx + public/projects/career-copilot/
+- 求职助手（内部模块 ID 仍为 careerCopilot）：src/sections/CareerCopilot.tsx + public/projects/career-copilot/
 - 副驾实验室：src/sections/AutoLab.tsx + public/projects/auto-lab/
 - 语音对话：src/sections/VoiceDialogue.tsx + public/projects/voice-dialogue/ + api/routes/voice.ts
 - GitHub 面板：src/sections/GitHubPanel.tsx + api/routes/github.ts

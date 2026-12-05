@@ -5,7 +5,7 @@ export const ITERATION_SCHEMA_VERSION = 1;
 export const ITERATION_MODULES = [
   "整体",
   "记事本",
-  "职引助手",
+  "求职助手",
   "版本记录",
   "语音转写",
 ] as const;
@@ -148,8 +148,8 @@ export const ITERATION_SEED_ITEMS: IterationItem[] = [
   },
   {
     id: "iteration-006",
-    title: "职引求职助手更名为职引助手",
-    module: "职引助手",
+    title: "助手名称统一为求职助手",
+    module: "求职助手",
     priority: "P1",
     status: "待开发",
     description:
@@ -202,18 +202,18 @@ export function normalizeExternalUrl(value: unknown): string {
   }
 }
 
-const LEGACY_DISPLAY_NAME = "职引求职助手";
+const LEGACY_DISPLAY_NAMES = ["职引求职助手", "职引助手"];
 
 /**
  * R1 初始化数据保留附件中的需求原文；所有页面展示和进入编辑的表单初值
  * 都经过此函数，确保 R6 更名后的用户可见界面不继续混用旧名称。
  */
 export function displayIterationText(value: unknown): string {
-  const text = String(value ?? "");
-  if (text.includes("职引求职助手更名为职引助手")) {
-    return text.replace("职引求职助手更名为职引助手", "统一更名为「职引助手」");
+  let text = String(value ?? "");
+  for (const legacy of LEGACY_DISPLAY_NAMES) {
+    text = text.split(legacy).join("求职助手");
   }
-  return text.split(LEGACY_DISPLAY_NAME).join("职引助手");
+  return text;
 }
 
 function asString(value: unknown, max = 4000): string {
@@ -242,7 +242,7 @@ export function sanitizeIterationItem(raw: unknown, index = 0): IterationItem | 
   return {
     id: asString(record.id, 80) || `iteration-local-${Date.now()}-${index}`,
     title,
-    module: asString(record.module, 40) || "整体",
+    module: displayIterationText(asString(record.module, 40) || "整体"),
     priority: normalizePriority(record.priority),
     status: normalizeStatus(record.status),
     description: asString(record.description, 4000),

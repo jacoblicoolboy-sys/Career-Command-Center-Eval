@@ -110,22 +110,20 @@ describe("R1 iteration plan", () => {
     expect(saved.url).toBe("https://example.com/docs/eval");
   });
 
-  it("keeps attachment seed data but removes legacy visible naming in display text", () => {
-    const legacySeed = ITERATION_SEED_ITEMS.find(item => item.id === "iteration-006");
-    expect(legacySeed?.title).toContain("职引求职助手");
-    const visible = displayIterationText(legacySeed?.title);
-    expect(visible).not.toContain("职引求职助手");
-    expect(visible).toContain("职引助手");
-    expect(displayIterationText("职引求职助手")).toBe("职引助手");
+  it("maps all legacy assistant names to the current 求职助手 display name", () => {
+    expect(displayIterationText("职引求职助手")).toBe("求职助手");
+    expect(displayIterationText("职引助手")).toBe("求职助手");
+    const legacyModule = displayIterationText("职引助手");
+    expect(legacyModule).toBe("求职助手");
   });
 
-  it("keeps R6 internal id while user-visible navigation uses 职引助手", () => {
+  it("keeps careerCopilot internal id while user-visible navigation uses 求职助手", () => {
     const content = readFileSync("src/data/content.ts", "utf8");
     expect(content).toContain('id: "careerCopilot"');
-    expect(content).toContain('name: "职引助手"');
-    expect(content).not.toMatch(/id: "careerCopilot"[\s\S]*?职引求职助手/);
+    expect(content).toContain('name: "求职助手"');
+    expect(content).not.toContain("职引助手");
     const copilot = readFileSync("src/sections/CareerCopilot.tsx", "utf8");
-    expect(copilot).toContain("职引助手");
-    expect(copilot).not.toContain("职引求职助手");
+    expect(copilot).toContain("求职助手");
+    expect(copilot).not.toContain("职引助手");
   });
 });
