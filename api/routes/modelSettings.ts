@@ -28,7 +28,7 @@ const baseUrlSchema = z.string().trim().min(1).max(300).refine(value => {
 }, "Base URL 必须是有效的 HTTP(S) 地址");
 
 const definitions: Record<ModelTarget, Pick<ModelEndpoint, "module" | "functionName" | "requestRoute">> = {
-  "resume-tailor": { module: "职引求职助手", functionName: "简历定制生成（分析与改写）", requestRoute: "POST /api/ai/resume" },
+  "resume-tailor": { module: "求职助手", functionName: "简历定制生成（分析与改写）", requestRoute: "POST /api/ai/resume" },
   "notepad-todo": { module: "AI 记事本", functionName: "记事转待办", requestRoute: "POST /api/ai（默认场景）" },
   "notepad-record-title": { module: "AI 记事本", functionName: "语音记录标题生成", requestRoute: "POST /api/ai/record-title" },
   "progress-project": { module: "项目进度看板", functionName: "语音生成项目草稿", requestRoute: "POST /api/ai（progress-project）" },

@@ -51,12 +51,12 @@ try {
       });
       return;
     }
-    if (url.origin === base && url.pathname === "/api/ai") {
+    if (url.origin === base && url.pathname === "/api/ai" && request.method() === "POST") {
       void request.respond({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          reply: "已记下健康事项",
+          reply: "已整理",
           mode: "ai",
           items: [{
             id: "health-demo",
@@ -65,9 +65,6 @@ try {
             detail: "明早九点去医院复查血压",
             due: "",
             done: false,
-            done_at: "",
-            created: "2026-11-17T23:40",
-            source: "ai",
             kind: "todo",
             tags: ["健康"],
           }],

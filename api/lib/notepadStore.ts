@@ -34,9 +34,14 @@ export type LegacyItem = {
   tags?: string[];
   /** 待办分组：now=马上做，waiting=等待；老数据缺省时按马上做处理。已完成事项不依赖该字段。 */
   bucket?: "now" | "waiting";
+  /** 直接保存请求的幂等键，防止超时重试生成重复事项。 */
+  client_request_id?: string;
+  /** /api/ai 一次请求拆出多条待办时共享的幂等键。 */
+  ai_request_id?: string;
 };
 
 export type LegacyConfig = {
+  stt_provider: "siliconflow" | "funasr-local";
   base_url: string;
   model: string;
   api_key: string;
@@ -44,6 +49,7 @@ export type LegacyConfig = {
   stt_model: string;
   stt_base_url: string;
   stt_api_key: string;
+  stt_local_api_key: string;
   lan_token: string;
   ai_enabled: boolean;
   stt_auto_send: boolean;
@@ -61,16 +67,28 @@ function envValue(...keys: string[]): string {
 function defaultConfig(): LegacyConfig {
   const baseUrl = envValue("AI_BASE_URL") || "https://api.siliconflow.cn/v1";
   const apiKey = envValue("SILICONFLOW_API_KEY", "AI_API_KEY");
+  const sttProvider = envValue("NOTEPAD_STT_PROVIDER") === "funasr-local" ? "funasr-local" : "siliconflow";
+  const sttBaseUrl = sttProvider === "funasr-local"
+    ? (envValue("FUNASR_LOCAL_STT_BASE_URL") || envValue("NOTEPAD_STT_BASE_URL") || "http://127.0.0.1:8000/v1")
+    : (envValue("NOTEPAD_STT_BASE_URL", "SILICONFLOW_STT_BASE_URL") || baseUrl);
+  const sttModel = sttProvider === "funasr-local"
+    ? (envValue("FUNASR_LOCAL_STT_MODEL") || envValue("NOTEPAD_STT_MODEL") || "sensevoice")
+    : (envValue("NOTEPAD_STT_MODEL", "SILICONFLOW_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall");
+  const sttApiKey = envValue("NOTEPAD_STT_API_KEY", "SILICONFLOW_STT_API_KEY") || apiKey;
+  const sttLocalApiKey = envValue("FUNASR_LOCAL_STT_API_KEY")
+    || (sttProvider === "funasr-local" ? envValue("NOTEPAD_STT_API_KEY") : "");
   return {
+    stt_provider: sttProvider,
     base_url: baseUrl,
     // 待办解析是轻量结构化任务，推理型模型动辄 60s+ 且会在 JSON 里夹注释；
     // 默认用指令模型，秒回且 JSON 稳定。可用 NOTEPAD_AI_MODEL 覆盖。
     model: envValue("NOTEPAD_AI_MODEL") || "Qwen/Qwen2.5-7B-Instruct",
     api_key: apiKey,
     timeout: 90,
-    stt_model: envValue("NOTEPAD_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall",
-    stt_base_url: baseUrl,
-    stt_api_key: envValue("NOTEPAD_STT_API_KEY") || apiKey,
+    stt_model: sttModel,
+    stt_base_url: sttBaseUrl,
+    stt_api_key: sttApiKey,
+    stt_local_api_key: sttLocalApiKey,
     lan_token: "",
     ai_enabled: true,
     stt_auto_send: false,

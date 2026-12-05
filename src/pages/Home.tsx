@@ -14,6 +14,7 @@ import {
   ListChecks,
   LogOut,
   Map,
+  Milestone,
   NotebookPen,
   Radar,
   SearchCheck,
@@ -33,19 +34,21 @@ import AutoLab from "@/sections/AutoLab";
 import CareerCopilot from "@/sections/CareerCopilot";
 import Changelog from "@/sections/Changelog";
 import GitHubPanel from "@/sections/GitHubPanel";
+import IterationPlan from "@/sections/IterationPlan";
 import Jobs from "@/sections/Jobs";
 import LoanStatistics from "@/sections/LoanStatistics";
 import ModelSettings from "@/sections/ModelSettings";
 import Notepad from "@/sections/Notepad";
 import Overview from "@/sections/Overview";
 import ProjectProgressBoard from "@/sections/ProjectProgressBoard";
-import ResumeLibrary from "@/sections/ResumeLibrary";
+import PersonalLibrary from "@/sections/PersonalLibrary";
 import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
 import TargetCompanies from "@/sections/TargetCompanies";
 import VoiceDialogue from "@/sections/VoiceDialogue";
 import XhsData from "@/sections/XhsData";
 import { buildHash, parseHash, type GoFn } from "@/lib/navigation";
+import { normalizeAssistantSection } from "@/lib/brand";
 
 const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   overview: Overview,
@@ -53,7 +56,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   situation: Situation,
   targetCompanies: TargetCompanies,
   actions: Actions,
-  resumes: ResumeLibrary,
+  resumes: PersonalLibrary,
   careerCopilot: CareerCopilot,
   autoLab: AutoLab,
   xhsData: XhsData,
@@ -64,6 +67,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   loanStatistics: LoanStatistics,
   strategy: Strategy,
   changelog: Changelog,
+  iterationPlan: IterationPlan,
   modelSettings: ModelSettings,
   // 兼容旧版导航链接，全部归入求职策略。
   targets: Strategy,
@@ -88,6 +92,7 @@ const SECTION_ICONS: Record<SectionIcon, LucideIcon> = {
   loan: Landmark,
   strategy: Map,
   history: History,
+  iteration: Milestone,
   cpu: Cpu,
   target: Building2,
 };
@@ -121,7 +126,7 @@ const DEFAULT_SECTION = "notepad";
 
 // 第三轮导航分组：12 个既有板块全部保留，不新增/改名；顺序按用户指定类别组织。
 const NAV_GROUPS: Array<{ title: string; ids: string[] }> = [
-  { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "changelog"] },
+  { title: "记录与执行", ids: ["notepad", "voiceDialogue", "overview", "actions", "changelog", "iterationPlan"] },
   // loanStatistics 是第二轮新增并要求保留的既有板块；放在“项目与实验”组末尾，不改变第三轮指定的 12 个板块归属。
   { title: "项目与实验", ids: ["progress-board", "autoLab", "xhsData", "modelSettings", "github", "loanStatistics"] },
   { title: "求职作战", ids: ["situation", "targetCompanies", "jobs", "resumes", "careerCopilot", "strategy"] },
@@ -135,7 +140,8 @@ function initialSection(): string {
   // 保留工作台既有的 hash 路由，同时兼容合入包要求的 /progress-board 直达路径。
   const pathname = window.location.pathname.replace(/\/+$/, "");
   if (pathname === "/progress-board") return "progress-board";
-  const { section } = parseHash(window.location.hash);
+  const { section: rawSection } = parseHash(window.location.hash);
+  const section = normalizeAssistantSection(rawSection);
   // 无 hash、未知 hash 都默认/回退到记事本；有效模块链接仍由 SECTION_COMPONENTS 放行。
   return SECTION_COMPONENTS[section] ? section : DEFAULT_SECTION;
 }
@@ -172,7 +178,8 @@ export default function Home() {
 
   useEffect(() => {
     const onHash = () => {
-      const { section } = parseHash(window.location.hash);
+      const { section: rawSection } = parseHash(window.location.hash);
+      const section = normalizeAssistantSection(rawSection);
       if (SECTION_COMPONENTS[section]) setActive(section);
       else if (section) setActive(DEFAULT_SECTION);
     };
