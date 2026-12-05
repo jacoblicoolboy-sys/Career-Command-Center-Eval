@@ -3,19 +3,23 @@ import puppeteer from "puppeteer-core";
 
 const base = process.env.TEST_BASE_URL || "http://127.0.0.1:3100";
 const password = process.env.TEST_PLATFORM_PASSWORD || "test-password";
+const browserURL = process.env.BROWSER_URL || process.env.BROWSER_WS_ENDPOINT || "";
 const executablePath = process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-if (!fs.existsSync(executablePath)) throw new Error(`Chrome not found: ${executablePath}`);
+if (!browserURL && !fs.existsSync(executablePath)) throw new Error(`Chrome not found: ${executablePath}`);
 
-const browser = await puppeteer.launch({
-  executablePath,
-  headless: true,
-  args: [
-    "--no-sandbox",
-    "--use-fake-device-for-media-stream",
-    "--use-fake-ui-for-media-stream",
-    "--autoplay-policy=no-user-gesture-required",
-  ],
-});
+const browser = browserURL
+  ? await puppeteer.connect({ browserURL })
+  : await puppeteer.launch({
+      executablePath,
+      headless: true,
+      args: [
+        "--no-sandbox",
+        "--use-fake-device-for-media-stream",
+        "--use-fake-ui-for-media-stream",
+        "--autoplay-policy=no-user-gesture-required",
+      ],
+    });
+const shouldCloseBrowser = !browserURL;
 
 try {
   const page = await browser.newPage();
@@ -27,6 +31,7 @@ try {
   ]);
 
   let sttCalls = 0;
+  const stateItems = [];
   await page.setRequestInterception(true);
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -35,7 +40,7 @@ try {
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          items: [],
+          items: stateItems,
           config: { has_key: true, ai_enabled: true, stt_auto_send: false },
           server_time: "2026-11-17T23:40",
         }),
@@ -48,6 +53,19 @@ try {
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({ text: "明早九点去医院复查血压", model: "fake-stt", bytes: 1024 }),
+      });
+      return;
+    }
+    if (url.origin === base && url.pathname === "/api/ai/assessment" && request.method() === "POST") {
+      void request.respond({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          summary: "自动区域评估",
+          highlights: ["重点一"],
+          suggestions: ["建议一", "建议二"],
+          readOnly: true,
+        }),
       });
       return;
     }
@@ -101,12 +119,15 @@ try {
   console.log("OK original click-to-record mode still works");
 
   await page.click("#btnSend");
-  await page.waitForSelector(".chip.health", { timeout: 5000 });
+  await page.waitForSelector(".chip.health", { timeout: 10000 });
   const healthLabel = await page.$eval(".chip.health", (element) => element.textContent);
-  if (healthLabel !== "健康") throw new Error("Health tag did not render");
-  console.log("OK AI health tag renders in the todo list");
+  if (healthLabel !== "健康") throw new Error("Health tag did not render after direct AI save");
+  if (await page.$("#draftOverlay")) throw new Error("Draft confirmation flow should be removed");
+  await page.waitForSelector('[data-testid="board-assessment-panel"] .assessment-section', { timeout: 10000 });
+  console.log("OK direct AI save renders health tag and automatic area assessment");
 
   console.log("Notepad browser interaction test passed (simulated microphone and mocked AI/STT).");
 } finally {
-  await browser.close();
+  if (shouldCloseBrowser) await browser.close();
+  else await browser.disconnect();
 }

@@ -30,17 +30,22 @@ export type LegacyItem = {
   created: string;
   source: string;
   kind: "todo" | "note";
+  /** 前端预览确认时生成的幂等 ID；旧数据没有该字段。 */
+  client_id?: string;
   /** 旧数据可能没有此字段；新事项目前支持“健康”标签。 */
   tags?: string[];
   /** 待办分组：now=马上做，waiting=等待；老数据缺省时按马上做处理。已完成事项不依赖该字段。 */
   bucket?: "now" | "waiting";
 };
 
+export type SttProvider = "siliconflow" | "funasr-local";
+
 export type LegacyConfig = {
   base_url: string;
   model: string;
   api_key: string;
   timeout: number;
+  stt_provider: SttProvider;
   stt_model: string;
   stt_base_url: string;
   stt_api_key: string;
@@ -61,6 +66,17 @@ function envValue(...keys: string[]): string {
 function defaultConfig(): LegacyConfig {
   const baseUrl = envValue("AI_BASE_URL") || "https://api.siliconflow.cn/v1";
   const apiKey = envValue("SILICONFLOW_API_KEY", "AI_API_KEY");
+  const sttProvider: SttProvider =
+    envValue("NOTEPAD_STT_PROVIDER") === "funasr-local" ? "funasr-local" : "siliconflow";
+  const funasrBaseUrl = "http://127.0.0.1:8000/v1";
+  const sttBaseUrl =
+    sttProvider === "funasr-local"
+      ? envValue("NOTEPAD_STT_BASE_URL") || funasrBaseUrl
+      : envValue("NOTEPAD_STT_BASE_URL") || baseUrl;
+  const sttModel =
+    sttProvider === "funasr-local"
+      ? "sensevoice"
+      : envValue("NOTEPAD_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall";
   return {
     base_url: baseUrl,
     // 待办解析是轻量结构化任务，推理型模型动辄 60s+ 且会在 JSON 里夹注释；
@@ -68,16 +84,24 @@ function defaultConfig(): LegacyConfig {
     model: envValue("NOTEPAD_AI_MODEL") || "Qwen/Qwen2.5-7B-Instruct",
     api_key: apiKey,
     timeout: 90,
-    stt_model: envValue("NOTEPAD_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall",
-    stt_base_url: baseUrl,
-    stt_api_key: envValue("NOTEPAD_STT_API_KEY") || apiKey,
+    stt_provider: sttProvider,
+    stt_model: sttModel,
+    stt_base_url: sttBaseUrl,
+    stt_api_key:
+      envValue("NOTEPAD_STT_API_KEY") || (sttProvider === "siliconflow" ? apiKey : ""),
     lan_token: "",
     ai_enabled: true,
     stt_auto_send: false,
   };
 }
 
-type State = { items: LegacyItem[]; config: LegacyConfig };
+export type AiRequestRecord = { at: string; response: unknown };
+
+type State = {
+  items: LegacyItem[];
+  config: LegacyConfig;
+  requestKeys?: Record<string, AiRequestRecord>;
+};
 
 function parseJsonColumn<T>(value: unknown, fallback: T): T {
   if (value == null) return fallback;
@@ -91,7 +115,7 @@ function parseJsonColumn<T>(value: unknown, fallback: T): T {
   return value as T;
 }
 
-type RawRow = { items?: unknown; config?: unknown };
+type RawRow = { items?: unknown; config?: unknown; requestKeys?: unknown };
 
 async function rawSelect(): Promise<RawRow[]> {
   const result = await getDb().execute(sql`SELECT items, config FROM notepad_state WHERE id = 1`);
@@ -156,6 +180,7 @@ export async function loadState(): Promise<State> {
     return seeded;
   }
   const parsedItems = parseJsonColumn<LegacyItem[]>(row.items, []);
+  const parsedRequestKeys = parseJsonColumn<Record<string, AiRequestRecord>>(row.requestKeys, {});
   const storedConfig = parseJsonColumn<Partial<LegacyConfig>>(row.config, {});
   // 读取时即过滤历史推荐 chips 可能生成的三条示例；不整表清空，其他真实记录与配置原样保留。
   // 后续任意一次保存会把过滤后的 items 随单行 JSON upsert 持久化。
@@ -163,6 +188,7 @@ export async function loadState(): Promise<State> {
   return {
     items,
     config: { ...defaultConfig(), ...storedConfig },
+    requestKeys: parsedRequestKeys && typeof parsedRequestKeys === "object" ? parsedRequestKeys : {},
   };
 }
 
