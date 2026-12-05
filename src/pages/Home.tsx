@@ -41,7 +41,7 @@ import ModelSettings from "@/sections/ModelSettings";
 import Notepad from "@/sections/Notepad";
 import Overview from "@/sections/Overview";
 import ProjectProgressBoard from "@/sections/ProjectProgressBoard";
-import ResumeLibrary from "@/sections/ResumeLibrary";
+import PersonalLibrary from "@/sections/PersonalLibrary";
 import Situation from "@/sections/Situation";
 import Strategy from "@/sections/Strategy";
 import TargetCompanies from "@/sections/TargetCompanies";
@@ -56,7 +56,7 @@ const SECTION_COMPONENTS: Record<string, React.ComponentType<{ go: GoFn }>> = {
   situation: Situation,
   targetCompanies: TargetCompanies,
   actions: Actions,
-  resumes: ResumeLibrary,
+  resumes: PersonalLibrary,
   careerCopilot: CareerCopilot,
   autoLab: AutoLab,
   xhsData: XhsData,

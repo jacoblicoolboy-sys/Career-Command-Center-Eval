@@ -13,6 +13,10 @@ import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 import { jobsRoutes } from "./routes/jobs";
 import { githubRoutes } from "./routes/github";
 import { resumeRoutes } from "./routes/resumes";
+import { createPersonalLibraryRoutes } from "./routes/personalLibrary";
+import { MySqlLibraryRepository } from "./lib/personalLibraryMysqlStore";
+import { MemoryLibraryRepository } from "./lib/personalLibraryStore";
+import { storage } from "./lib/storage";
 import { aiRoutes } from "./routes/ai";
 import { voiceRoutes } from "./routes/voice";
 import { loanStatisticsRoutes } from "./loanStatisticsRouter";
@@ -98,6 +102,10 @@ app.route("/api", notepadLegacyRoutes);
 app.route("/api/jobs", jobsRoutes);
 app.route("/api/github", githubRoutes);
 app.route("/api/resumes", resumeRoutes);
+const libraryRepository = process.env.PERSONAL_LIBRARY_STORE === "memory"
+  ? new MemoryLibraryRepository()
+  : new MySqlLibraryRepository();
+app.route("/api/library", createPersonalLibraryRoutes({ repository: libraryRepository, attachmentStorage: storage }));
 app.route("/api/ai", aiRoutes);
 app.route("/api/voice", voiceRoutes);
 app.route("/api/model-settings", modelSettingsRoutes);
